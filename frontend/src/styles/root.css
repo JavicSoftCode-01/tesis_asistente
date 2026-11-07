@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-primary: #F6F4EC;
+    --bg-card: #FFFFFF;
+    --bg-card-secondary: #ECE8DD;
+    --bg-card-hover: #E2DDD0;
+    
+    --color-primary: #2B5784;
+    --color-primary-hover: #1E3E5F;
+    --color-primary-light: #E7EFF6;
+    
+    --color-sos: #F1A68E;
+    --color-sos-deep: #D94834;
+    --color-sos-light: #FDE8E1;
+    
+    --color-amber: #D9822B;
+    --color-amber-light: #FEF3C7;
+    
+    --color-success: #16A34A;
+    --color-success-light: #DCFCE7;
+    
+    --text-primary: #1C2B38;
+    --text-secondary: #586B7B;
+    --text-muted: #7E8E9E;
+    
+    --border-subtle: #D8D2C2;
+    --border-strong: #2B5784;
+
+    --touch-target-min: 52px;
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Accessibility and minimum 52px touch targets */
+.touch-target {
+  min-height: 52px;
+  min-width: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* High contrast focus ring for screen readers and keyboard navigation */
+*:focus-visible {
+  outline: 3px solid #2B5784;
+  outline-offset: 2px;
+}
+
+/* Base custom utility helpers matching the UI prototype */
+.bg-app-cream {
+  background-color: #F6F4EC;
+}
+
+.bg-app-blue {
+  background-color: #2B5784;
+}
+
+.text-app-blue {
+  color: #2B5784;
+}
+
+.bg-app-sos {
+  background-color: #F1A68E;
+}
+
+.text-app-sos-deep {
+  color: #D94834;
+}
+
+.border-app-subtle {
+  border-color: #D8D2C2;
+}

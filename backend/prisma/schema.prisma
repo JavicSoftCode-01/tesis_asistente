@@ -1,0 +1,375 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------------------------------------------------
+// 1. Roles y Usuarios
+// -------------------------------------------------------------
+
+model Rol {
+  id_rol      Int       @id @default(autoincrement()) @map("id_rol")
+  nombre      String    @unique @db.VarChar(50) @map("nombre")
+  descripcion String?   @db.VarChar(255) @map("descripcion")
+  activo      Boolean   @default(true) @map("activo")
+
+  usuarios    Usuario[]
+
+  @@map("roles")
+}
+
+model Usuario {
+  id_usuario       BigInt                 @id @default(autoincrement()) @map("id_usuario")
+  id_rol           Int                    @map("id_rol")
+  nombres          String                 @db.VarChar(100) @map("nombres")
+  apellidos        String                 @db.VarChar(100) @map("apellidos")
+  correo           String                 @unique @db.VarChar(150) @map("correo")
+  telefono         String?                @db.VarChar(20) @map("telefono")
+  fecha_nacimiento DateTime?              @db.Date @map("fecha_nacimiento")
+  edad             Int?                   @map("edad")
+  password_hash    String?                @db.VarChar(255) @map("password_hash")
+  google_sub       String?                @unique @db.VarChar(255) @map("google_sub")
+  activo           Boolean                @default(true) @map("activo")
+  creado_en        DateTime               @default(now()) @db.Timestamptz @map("creado_en")
+  actualizado_en   DateTime               @updatedAt @db.Timestamptz @map("actualizado_en")
+  eliminado_en     DateTime?              @db.Timestamptz @map("eliminado_en")
+
+  rol                  Rol                    @relation(fields: [id_rol], references: [id_rol])
+  configuracion        ConfiguracionUsuario?
+  contactos_emergencia ContactoEmergencia[]
+  sesiones             SesionAsistencia[]
+  alertas              Alerta[]
+  logs_auditoria       LogAuditoria[]
+
+  @@index([id_rol], name: "idx_usuarios_rol")
+  @@index([activo, eliminado_en], name: "idx_usuarios_estado")
+  @@map("usuarios")
+}
+
+model ConfiguracionUsuario {
+  id_config          BigInt   @id @default(autoincrement()) @map("id_config")
+  id_usuario         BigInt   @unique @map("id_usuario")
+  velocidad_voz      Decimal  @default(1.00) @db.Decimal(3, 2) @map("velocidad_voz")
+  palabra_activacion String   @default("Asistente") @db.VarChar(50) @map("palabra_activacion")
+  vibracion_activa   Boolean  @default(true) @map("vibracion_activa")
+  actualizado_en     DateTime @updatedAt @db.Timestamptz @map("actualizado_en")
+
+  usuario Usuario @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade)
+
+  @@map("configuraciones_usuario")
+}
+
+model ContactoEmergencia {
+  id_contacto    BigInt    @id @default(autoincrement()) @map("id_contacto")
+  id_usuario     BigInt    @map("id_usuario")
+  nombre         String    @db.VarChar(150) @map("nombre")
+  parentesco     String    @db.VarChar(50) @map("parentesco")
+  telefono       String    @db.VarChar(20) @map("telefono")
+  correo         String?   @db.VarChar(150) @map("correo")
+  activo         Boolean   @default(true) @map("activo")
+  creado_en      DateTime  @default(now()) @db.Timestamptz @map("creado_en")
+  actualizado_en DateTime  @updatedAt @db.Timestamptz @map("actualizado_en")
+  eliminado_en   DateTime? @db.Timestamptz @map("eliminado_en")
+
+  usuario        Usuario        @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade)
+  notificaciones Notificacion[]
+
+  @@index([id_usuario, activo, eliminado_en], name: "idx_contactos_usuario")
+  @@map("contactos_emergencia")
+}
+
+// -------------------------------------------------------------
+// 2. Módulos, Conectividad y Sesiones
+// -------------------------------------------------------------
+
+model ModuloAsistencia {
+  id_modulo   Int       @id @default(autoincrement()) @map("id_modulo")
+  codigo      String    @unique @db.VarChar(50) @map("codigo")
+  nombre      String    @unique @db.VarChar(100) @map("nombre")
+  descripcion String?   @db.VarChar(255) @map("descripcion")
+  activo      Boolean   @default(true) @map("activo")
+
+  sesiones    SesionAsistencia[]
+
+  @@map("modulos_asistencia")
+}
+
+model TipoConectividad {
+  id_tipo_conectividad Int                @id @default(autoincrement()) @map("id_tipo_conectividad")
+  nombre               String             @unique @db.VarChar(50) @map("nombre")
+
+  sesiones             SesionAsistencia[]
+
+  @@map("tipos_conectividad")
+}
+
+model SesionAsistencia {
+  id_sesion            BigInt             @id @default(autoincrement()) @map("id_sesion")
+  id_usuario           BigInt             @map("id_usuario")
+  id_modulo            Int                @map("id_modulo")
+  id_tipo_conectividad Int                @map("id_tipo_conectividad")
+  fecha_inicio         DateTime           @default(now()) @db.Timestamptz @map("fecha_inicio")
+  fecha_fin            DateTime?          @db.Timestamptz @map("fecha_fin")
+  total_operaciones    Int                @default(0) @map("total_operaciones")
+  estado               String             @default("EN_PROCESO") @db.VarChar(50) @map("estado")
+  observacion          String?            @db.Text @map("observacion")
+
+  usuario           Usuario          @relation(fields: [id_usuario], references: [id_usuario])
+  modulo            ModuloAsistencia @relation(fields: [id_modulo], references: [id_modulo])
+  tipo_conectividad TipoConectividad @relation(fields: [id_tipo_conectividad], references: [id_tipo_conectividad])
+
+  eventos_deteccion  EventoDeteccion[]
+  escaneos_visuales  EscaneoVisual[]
+  alertas            Alerta[]
+
+  @@index([id_usuario, fecha_inicio], name: "idx_sesiones_usuario_fecha")
+  @@map("sesiones_asistencia")
+}
+
+// -------------------------------------------------------------
+// 3. Modelos IA y Versiones
+// -------------------------------------------------------------
+
+model ModeloIa {
+  id_modelo      Int             @id @default(autoincrement()) @map("id_modelo")
+  nombre         String          @unique @db.VarChar(100) @map("nombre")
+  proveedor      String          @db.VarChar(100) @map("proveedor")
+  tarea          String          @db.VarChar(100) @map("tarea")
+  modo_ejecucion String          @db.VarChar(50) @map("modo_ejecucion")
+  activo         Boolean         @default(true) @map("activo")
+
+  versiones      VersionModelo[]
+
+  @@map("modelos_ia")
+}
+
+model VersionModelo {
+  id_version_modelo  BigInt   @id @default(autoincrement()) @map("id_version_modelo")
+  id_modelo          Int      @map("id_modelo")
+  version            String   @db.VarChar(50) @map("version")
+  endpoint_o_ruta    String   @db.VarChar(255) @map("endpoint_o_ruta")
+  activa             Boolean  @default(true) @map("activa")
+  fecha_actualizacion DateTime @default(now()) @db.Timestamptz @map("fecha_actualizacion")
+
+  modelo             ModeloIa @relation(fields: [id_modelo], references: [id_modelo])
+  eventos_deteccion  EventoDeteccion[]
+  escaneos_visuales  EscaneoVisual[]
+
+  @@index([id_modelo, activa], name: "idx_versiones_modelo_activa")
+  @@map("versiones_modelo")
+}
+
+// -------------------------------------------------------------
+// 4. Catálogo de Objetos y Niveles de Riesgo
+// -------------------------------------------------------------
+
+model CategoriaObjeto {
+  id_categoria Int              @id @default(autoincrement()) @map("id_categoria")
+  nombre       String           @unique @db.VarChar(100) @map("nombre")
+  descripcion  String?          @db.VarChar(255) @map("descripcion")
+
+  objetos      ObjetoCatalogo[]
+
+  @@map("categorias_objeto")
+}
+
+model ObjetoCatalogo {
+  id_objeto    Int              @id @default(autoincrement()) @map("id_objeto")
+  id_categoria Int              @map("id_categoria")
+  nombre_base  String           @unique @db.VarChar(100) @map("nombre_base")
+  riesgo_base  String           @db.VarChar(50) @map("riesgo_base")
+  activo       Boolean          @default(true) @map("activo")
+
+  categoria          CategoriaObjeto   @relation(fields: [id_categoria], references: [id_categoria])
+  detalles_deteccion DetalleDeteccion[]
+
+  @@index([id_categoria], name: "idx_objetos_categoria")
+  @@map("objetos_catalogo")
+}
+
+model NivelRiesgo {
+  id_nivel_riesgo Int     @id @default(autoincrement()) @map("id_nivel_riesgo")
+  codigo          String  @unique @db.VarChar(50) @map("codigo")
+  nombre          String  @unique @db.VarChar(50) @map("nombre")
+  prioridad       Int     @unique @map("prioridad")
+
+  detalles_deteccion DetalleDeteccion[]
+  alertas            Alerta[]
+
+  @@map("niveles_riesgo")
+}
+
+// -------------------------------------------------------------
+// 5. Detecciones y Escaneos Visuales
+// -------------------------------------------------------------
+
+model EventoDeteccion {
+  id_evento           BigInt        @id @default(autoincrement()) @map("id_evento")
+  id_sesion           BigInt        @map("id_sesion")
+  id_version_modelo   BigInt        @map("id_version_modelo")
+  fecha_hora          DateTime      @default(now()) @db.Timestamptz @map("fecha_hora")
+  num_detecciones     Int           @default(0) @map("num_detecciones")
+  sector_camino_libre String?       @db.VarChar(50) @map("sector_camino_libre")
+  indicacion_voz      String?       @db.VarChar(255) @map("indicacion_voz")
+
+  sesion         SesionAsistencia   @relation(fields: [id_sesion], references: [id_sesion])
+  version_modelo VersionModelo      @relation(fields: [id_version_modelo], references: [id_version_modelo])
+  detalles       DetalleDeteccion[]
+  alertas        Alerta[]
+
+  @@index([id_sesion, fecha_hora], name: "idx_eventos_sesion_fecha")
+  @@map("eventos_deteccion")
+}
+
+model DetalleDeteccion {
+  id_detalle         BigInt          @id @default(autoincrement()) @map("id_detalle")
+  id_evento          BigInt          @map("id_evento")
+  id_objeto          Int?            @map("id_objeto")
+  id_nivel_riesgo    Int             @map("id_nivel_riesgo")
+  etiqueta_detectada String          @db.VarChar(100) @map("etiqueta_detectada")
+  confianza          Decimal         @db.Decimal(5, 4) @map("confianza")
+  distancia_m        Decimal         @db.Decimal(5, 2) @map("distancia_m")
+  fuente_distancia   String          @db.VarChar(50) @map("fuente_distancia")
+  direccion          String          @db.VarChar(50) @map("direccion")
+  fecha_deteccion    DateTime        @default(now()) @db.Timestamptz @map("fecha_deteccion")
+
+  evento       EventoDeteccion @relation(fields: [id_evento], references: [id_evento], onDelete: Cascade)
+  objeto       ObjetoCatalogo? @relation(fields: [id_objeto], references: [id_objeto])
+  nivel_riesgo NivelRiesgo     @relation(fields: [id_nivel_riesgo], references: [id_nivel_riesgo])
+
+  @@index([id_evento], name: "idx_detalles_evento")
+  @@index([id_objeto], name: "idx_detalles_objeto")
+  @@map("detalles_deteccion")
+}
+
+model EscaneoVisual {
+  id_escaneo             BigInt        @id @default(autoincrement()) @map("id_escaneo")
+  id_sesion              BigInt        @map("id_sesion")
+  id_version_modelo      BigInt        @map("id_version_modelo")
+  modo_escaneo           String        @db.VarChar(50) @map("modo_escaneo")
+  tipo_superficie_origen String?       @db.VarChar(50) @map("tipo_superficie_origen")
+  texto_o_descripcion    String        @db.Text @map("texto_o_descripcion")
+  intentos_api_cloud     Int           @default(0) @map("intentos_api_cloud")
+  uso_fallback_local     Boolean       @default(false) @map("uso_fallback_local")
+  fecha_hora             DateTime      @default(now()) @db.Timestamptz @map("fecha_hora")
+
+  sesion         SesionAsistencia @relation(fields: [id_sesion], references: [id_sesion])
+  version_modelo VersionModelo    @relation(fields: [id_version_modelo], references: [id_version_modelo])
+
+  @@index([id_sesion, fecha_hora], name: "idx_escaneos_sesion_fecha")
+  @@map("escaneos_visuales")
+}
+
+// -------------------------------------------------------------
+// 6. Alertas y Notificaciones
+// -------------------------------------------------------------
+
+model TipoAlerta {
+  id_tipo_alerta Int      @id @default(autoincrement()) @map("id_tipo_alerta")
+  codigo         String   @unique @db.VarChar(50) @map("codigo")
+  nombre         String   @unique @db.VarChar(100) @map("nombre")
+  descripcion    String?  @db.VarChar(255) @map("descripcion")
+
+  alertas        Alerta[]
+
+  @@map("tipos_alerta")
+}
+
+model Alerta {
+  id_alerta              BigInt             @id @default(autoincrement()) @map("id_alerta")
+  id_usuario             BigInt             @map("id_usuario")
+  id_sesion              BigInt?            @map("id_sesion")
+  id_evento              BigInt?            @map("id_evento")
+  id_tipo_alerta         Int                @map("id_tipo_alerta")
+  id_nivel_riesgo        Int                @map("id_nivel_riesgo")
+  estado                 String             @default("PENDIENTE") @db.VarChar(50) @map("estado")
+  metodo_cancelacion     String?            @db.VarChar(50) @map("metodo_cancelacion")
+  latitud                Decimal            @db.Decimal(10, 8) @map("latitud")
+  longitud               Decimal            @db.Decimal(11, 8) @map("longitud")
+  precision_gps_m        Decimal            @db.Decimal(6, 2) @map("precision_gps_m")
+  pico_aceleracion_g     Decimal?           @db.Decimal(6, 3) @map("pico_aceleracion_g")
+  pico_giroscopio_rad_s  Decimal?           @db.Decimal(6, 3) @map("pico_giroscopio_rad_s")
+  fecha_creacion         DateTime           @default(now()) @db.Timestamptz @map("fecha_creacion")
+  fecha_resolucion       DateTime?          @db.Timestamptz @map("fecha_resolucion")
+
+  usuario        Usuario            @relation(fields: [id_usuario], references: [id_usuario])
+  sesion         SesionAsistencia?  @relation(fields: [id_sesion], references: [id_sesion])
+  evento         EventoDeteccion?   @relation(fields: [id_evento], references: [id_evento])
+  tipo_alerta    TipoAlerta         @relation(fields: [id_tipo_alerta], references: [id_tipo_alerta])
+  nivel_riesgo   NivelRiesgo        @relation(fields: [id_nivel_riesgo], references: [id_nivel_riesgo])
+  notificaciones Notificacion[]
+
+  @@index([id_usuario, estado, fecha_creacion], name: "idx_alertas_usuario_estado")
+  @@map("alertas")
+}
+
+model CanalNotificacion {
+  id_canal                Int            @id @default(autoincrement()) @map("id_canal")
+  codigo                  String         @unique @db.VarChar(50) @map("codigo")
+  nombre                  String         @unique @db.VarChar(50) @map("nombre")
+  implementado_produccion Boolean        @default(false) @map("implementado_produccion")
+  leyenda_estado          String         @db.VarChar(255) @map("leyenda_estado")
+
+  notificaciones          Notificacion[]
+
+  @@map("canales_notificacion")
+}
+
+model Notificacion {
+  id_notificacion      BigInt                @id @default(autoincrement()) @map("id_notificacion")
+  id_alerta            BigInt                @map("id_alerta")
+  id_contacto          BigInt                @map("id_contacto")
+  id_canal             Int                   @map("id_canal")
+  destino              String                @db.VarChar(150) @map("destino")
+  estado               String                @default("PENDIENTE") @db.VarChar(50) @map("estado")
+  fecha_creacion       DateTime              @default(now()) @db.Timestamptz @map("fecha_creacion")
+  fecha_ultimo_intento DateTime?             @db.Timestamptz @map("fecha_ultimo_intento")
+
+  alerta               Alerta                @relation(fields: [id_alerta], references: [id_alerta], onDelete: Cascade)
+  contacto             ContactoEmergencia    @relation(fields: [id_contacto], references: [id_contacto])
+  canal                CanalNotificacion     @relation(fields: [id_canal], references: [id_canal])
+  intentos             IntentoNotificacion[]
+
+  @@index([id_alerta], name: "idx_notificaciones_alerta")
+  @@index([estado], name: "idx_notificaciones_estado")
+  @@map("notificaciones")
+}
+
+model IntentoNotificacion {
+  id_intento          BigInt       @id @default(autoincrement()) @map("id_intento")
+  id_notificacion     BigInt       @map("id_notificacion")
+  numero_intento      Int          @map("numero_intento")
+  fecha_intento       DateTime     @default(now()) @db.Timestamptz @map("fecha_intento")
+  estado              String       @db.VarChar(50) @map("estado")
+  respuesta_proveedor String?      @db.Text @map("respuesta_proveedor")
+  mensaje_error       String?      @db.Text @map("mensaje_error")
+
+  notificacion        Notificacion @relation(fields: [id_notificacion], references: [id_notificacion], onDelete: Cascade)
+
+  @@index([id_notificacion], name: "idx_intentos_notificacion")
+  @@map("intentos_notificacion")
+}
+
+// -------------------------------------------------------------
+// 7. Auditoría
+// -------------------------------------------------------------
+
+model LogAuditoria {
+  id_log                 BigInt   @id @default(autoincrement()) @map("id_log")
+  id_usuario             BigInt?  @map("id_usuario")
+  categoria              String   @db.VarChar(50) @map("categoria")
+  accion                 String   @db.VarChar(100) @map("accion")
+  comando_voz_escuchado  String?  @db.VarChar(255) @map("comando_voz_escuchado")
+  detalle_contexto       Json     @map("detalle_contexto")
+  fecha_hora             DateTime @default(now()) @db.Timestamptz @map("fecha_hora")
+
+  usuario Usuario? @relation(fields: [id_usuario], references: [id_usuario])
+
+  @@index([id_usuario, fecha_hora], name: "idx_logs_usuario_fecha")
+  @@index([categoria, accion], name: "idx_logs_categoria_accion")
+  @@map("logs_auditoria")
+}

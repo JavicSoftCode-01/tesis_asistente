@@ -1,0 +1,79 @@
+import cors from '@fastify/cors';
+import fastifyJwt from '@fastify/jwt';
+import Fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { env } from './config/env.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { contactsRoutes } from './modules/contacts/contacts.routes.js';
+import { sosRoutes } from './modules/sos/sos.routes.js';
+import { visionRoutes } from './modules/vision/vision.routes.js';
+
+// Polyfill seguro BigInt toJSON para serialización Fastify
+if (typeof BigInt !== 'undefined' && !(BigInt.prototype as any).toJSON) {
+  (BigInt.prototype as any).toJSON = function () {
+    return this.toString();
+  };
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}
+
+declare module '@fastify/jwt' {
+  interface FastifyJWT {
+    payload: { id_usuario: string; correo: string; rol: string };
+    user: { id_usuario: string; correo: string; rol: string };
+  }
+}
+
+export function buildApp(): FastifyInstance {
+  const app = Fastify({
+    logger: {
+      level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
+    },
+  });
+
+  // CORS
+  app.register(cors, {
+    origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN,
+  });
+
+  // JWT Plugin
+  app.register(fastifyJwt, {
+    secret: env.JWT_SECRET,
+    sign: {
+      expiresIn: env.JWT_EXPIRES_IN,
+    },
+  });
+
+  // Decorador de autenticación reutilizable
+  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.status(401).send({
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Token de acceso no válido o ausente',
+      });
+    }
+  });
+
+  // Healthcheck
+  app.get('/health', async () => {
+    return {
+      status: 'ok',
+      service: 'tesis-asistente-backend',
+      timestamp: new Date().toISOString(),
+    };
+  });
+
+  // Registro de Módulos REST
+  app.register(authRoutes, { prefix: '/api/auth' });
+  app.register(contactsRoutes, { prefix: '/api/contacts' });
+  app.register(sosRoutes, { prefix: '/api/sos' });
+  app.register(visionRoutes, { prefix: '/api/vision' });
+
+  return app;
+}
