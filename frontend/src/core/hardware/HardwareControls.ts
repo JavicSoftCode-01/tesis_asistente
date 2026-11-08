@@ -27,6 +27,7 @@ export interface HardwareControlsPluginInterface {
   stopBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
   getServiceStatus(): Promise<ServiceStatusResult>;
   triggerEmergencyHaptics(): Promise<{ vibrating: boolean }>;
+  installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
   addListener(
     eventName: 'volumeKeyPressed',
     listenerFunc: (event: VolumeKeyEvent) => void
@@ -61,6 +62,11 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
         navigator.vibrate([400, 150, 400, 150, 800]);
       }
       return { vibrating: true };
+    },
+    installApkFromUrl: async (options: { url: string }) => {
+      console.log('Web fallback: Descargando APK desde', options.url);
+      window.open(options.url, '_blank');
+      return { status: 'downloading', downloadId: 1 };
     },
     addListener: async () => ({
       remove: async () => {},

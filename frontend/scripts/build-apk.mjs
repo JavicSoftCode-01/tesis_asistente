@@ -78,6 +78,24 @@ if (fs.existsSync(sourceApk)) {
   console.log(`  -> AsistenteVisual.apk (acceso rápido)`);
   console.log(`Ubicación: ${destApkPath}`);
   console.log(`========================================\n`);
+
+  // Copiar también a la carpeta pública del backend para auto-actualización
+  const backendUpdatesDir = path.resolve(rootDir, 'backend', 'public', 'updates');
+  if (fs.existsSync(backendUpdatesDir)) {
+    const backendApkPath = path.resolve(backendUpdatesDir, 'AsistenteVisual.apk');
+    const versionJsonPath = path.resolve(backendUpdatesDir, 'version.json');
+    fs.copyFileSync(sourceApk, backendApkPath);
+    
+    const versionPayload = {
+      version,
+      apkUrl: `http://10.39.207.111:3000/public/updates/AsistenteVisual.apk`,
+      changelog: `Actualización automática v${version}`,
+      updatedAt: new Date().toISOString(),
+      mandatory: false,
+    };
+    fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));
+    console.log(`[Auto-Update] Publicado en backend/public/updates/version.json (v${version})`);
+  }
 } else {
   console.error('Error: No se encontró el APK generado en ' + sourceApk);
   process.exit(1);

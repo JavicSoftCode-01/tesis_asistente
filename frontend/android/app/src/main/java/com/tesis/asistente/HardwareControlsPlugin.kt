@@ -158,4 +158,72 @@ class HardwareControlsPlugin : Plugin() {
             call.reject("Error al activar vibración: ${e.message}", e)
         }
     }
+
+    /**
+     * Download APK and trigger native Android package installer
+     */
+    @PluginMethod
+    fun installApkFromUrl(call: PluginCall) {
+        val apkUrl = call.getString("url") ?: return call.reject("URL requerida")
+        val context = context ?: return call.reject("Context is null")
+
+        try {
+            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val uri = android.net.Uri.parse(apkUrl)
+
+            val request = android.app.DownloadManager.Request(uri).apply {
+                setTitle("Actualización Asistente Visual")
+                setDescription("Descargando nueva versión...")
+                setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_DOWNLOADS, "update.apk")
+                setMimeType("application/vnd.android.package-archive")
+            }
+
+            val downloadId = downloadManager.enqueue(request)
+
+            // Registrar BroadcastReceiver para cuando termine la descarga
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(recvContext: Context?, intent: Intent?) {
+                    val action = intent?.action
+                    if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE == action) {
+                        val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
+                        if (id == downloadId) {
+                            try {
+                                val file = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "update.apk")
+                                val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    file
+                                )
+
+                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(contentUri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(installIntent)
+                            } catch (ex: Exception) {
+                                ex.printStackTrace()
+                            } finally {
+                                try {
+                                    context.unregisterReceiver(this)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+
+            call.resolve(JSObject().put("status", "downloading").put("downloadId", downloadId))
+        } catch (e: Exception) {
+            call.reject("Error al iniciar descarga de APK: ${e.message}", e)
+        }
+    }
 }
