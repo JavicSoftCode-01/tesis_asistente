@@ -3,19 +3,20 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Loader2 } from 'lucide-react';
 import { validatePassword } from '../core/utils/passwordValidator';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
   const { login, triggerFieldFeedback } = useApp();
+  const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
 
   const passwordValidation = validatePassword(password);
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -24,10 +25,18 @@ export const LoginScreen: React.FC = () => {
     e.preventDefault();
     setSubmitted(true);
 
-    if (isEmailValid && password.length >= 8) {
-      login(email);
-      navigate('/inicio');
+    if (!isEmailValid) {
+      showToast('Por favor ingresa un correo electrónico válido.', 'warning');
+      return;
     }
+    if (password.length < 8) {
+      showToast('La contraseña debe tener al menos 8 caracteres.', 'warning');
+      return;
+    }
+
+    login(email);
+    showToast('Inicio de sesión exitoso', 'success');
+    navigate('/inicio');
   };
 
   return (
@@ -163,7 +172,6 @@ export const LoginScreen: React.FC = () => {
             disabled={googleLoading}
             onClick={async () => {
               setGoogleLoading(true);
-              setGoogleError(null);
               try {
                 await globalVoiceEngine.speak('Abriendo selector de cuentas de Google');
                 const res = await NativeGoogleAuth.signIn();
@@ -182,9 +190,9 @@ export const LoginScreen: React.FC = () => {
               } catch (err: any) {
                 console.warn('Google Sign-In:', err);
                 const msg = String(err?.message || err);
-                // No mostrar ningún mensaje si fue cancelación por el usuario
+                // No mostrar ningún mensaje si fue cancelación voluntaria por el usuario
                 if (!msg.includes('12501') && !msg.includes('cancel') && !msg.includes('16')) {
-                  setGoogleError('No se pudo conectar con el servicio de Google.');
+                  showToast('No se pudo conectar con el servicio de Google.', 'error');
                 }
               } finally {
                 setGoogleLoading(false);
@@ -199,12 +207,6 @@ export const LoginScreen: React.FC = () => {
             )}
             {googleLoading ? 'Conectando con Google...' : 'Continuar con Google'}
           </button>
-
-          {googleError && (
-            <p className="text-xs text-[#D94834] font-medium mt-2 px-1 text-center">
-              {googleError}
-            </p>
-          )}
         </div>
       </div>
 

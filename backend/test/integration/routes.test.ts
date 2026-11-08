@@ -328,7 +328,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(body.diagnostics.length).toBeGreaterThanOrEqual(3);
       expect(body.diagnostics).toContain('La contraseña debe tener al menos 8 caracteres');
       expect(body.diagnostics).toContain('La contraseña debe contener al menos una letra mayúscula');
-      expect(body.diagnostics).toContain('La contraseña debe contener al menos un carácter especial');
+      expect(body.diagnostics).toContain('La contraseña debe contener al menos una letra minúscula');
     });
 
     it('POST /api/auth/register debe registrar usuario exitosamente con contraseña diagnóstica válida', async () => {

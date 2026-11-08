@@ -19,13 +19,14 @@ export function validatePassword(password: string): PasswordValidationResult {
 
   const errors: string[] = [];
   if (!minLength) errors.push('Mínimo 8 caracteres');
-  if (!hasUpper) errors.push('Al menos una letra mayúscula');
-  if (!hasLower) errors.push('Al menos una letra minúscula');
+  if (!hasUpper || !hasLower) errors.push('Letras mayúsculas y minúsculas');
   if (!hasNumber) errors.push('Al menos un número');
-  if (!hasSpecial) errors.push('Al menos un símbolo o carácter especial (!@#$%...)');
+
+  // Los 3 requisitos visuales exigidos en la UI
+  const isValid = minLength && hasUpper && hasLower && hasNumber;
 
   return {
-    isValid: minLength && hasUpper && hasLower && hasNumber && hasSpecial,
+    isValid,
     errors,
     checks: {
       minLength,
@@ -35,4 +36,21 @@ export function validatePassword(password: string): PasswordValidationResult {
       hasSpecial,
     },
   };
+}
+
+/**
+ * Retorna los requisitos faltantes en formato hablado en español
+ */
+export function getMissingRequirementsText(password: string): string[] {
+  const missing: string[] = [];
+  if (password.length < 8) {
+    missing.push('mínimo ocho caracteres');
+  }
+  if (!(/[A-Z]/.test(password) && /[a-z]/.test(password))) {
+    missing.push('letras mayúsculas y minúsculas');
+  }
+  if (!/[0-9]/.test(password)) {
+    missing.push('al menos un número');
+  }
+  return missing;
 }

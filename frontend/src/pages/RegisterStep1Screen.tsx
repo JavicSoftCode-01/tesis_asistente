@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ChevronLeft, Volume2, Mic, AlertCircle } from 'lucide-react';
-import { validatePassword } from '../core/utils/passwordValidator';
+import { ChevronLeft, Volume2, Mic } from 'lucide-react';
+import {
+  validatePassword,
+  getMissingRequirementsText,
+} from '../core/utils/passwordValidator';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 
 export const RegisterStep1Screen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  const { showToast } = useToast();
 
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
@@ -16,7 +21,6 @@ export const RegisterStep1Screen: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
 
   const passwordVal = validatePassword(password);
   const passwordsMatch = password.length > 0 && password === confirmPassword;
@@ -24,26 +28,52 @@ export const RegisterStep1Screen: React.FC = () => {
   // Manejador táctil para micrófonos inactivos con vibración háptica
   const handleMicClick = (fieldName: string) => {
     globalVoiceEngine.triggerHapticVibration(70);
-    console.log(`[Micrófono] Campo ${fieldName} pulsado (en espera de activación de reconocimiento).`);
+    console.log(`[Micrófono] Campo ${fieldName} pulsado (en espera de activación).`);
+  };
+
+  // Validación hablada al terminar de escribir la contraseña
+  const handlePasswordBlur = () => {
+    if (!password) return;
+    const missing = getMissingRequirementsText(password);
+    if (missing.length === 0) {
+      showToast('Contraseña válida', 'success');
+    } else {
+      const msg = `Contraseña inválida, le falta: ${missing.join(', ')}.`;
+      showToast(msg, 'error');
+    }
+  };
+
+  // Validación hablada al terminar de escribir la confirmación de contraseña
+  const handleConfirmPasswordBlur = () => {
+    if (!confirmPassword) return;
+    if (confirmPassword === password) {
+      showToast('Contraseña correcta', 'success');
+    } else {
+      showToast('La confirmación de contraseña no es igual a la contraseña', 'error');
+    }
   };
 
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombres || !apellidos || !fechaNacimiento || !telefono || !email) {
-      setErrorMessage('Por favor completa todos tus datos personales.');
+      showToast('Por favor completa todos tus datos personales.', 'warning');
       return;
     }
     if (!passwordVal.isValid) {
-      setErrorMessage('La contraseña debe cumplir con los requisitos mínimos de seguridad.');
+      const missing = getMissingRequirementsText(password);
+      const detail = missing.length > 0 ? ` Le falta: ${missing.join(', ')}.` : '';
+      showToast(
+        `La contraseña debe cumplir con los requisitos mínimos de seguridad.${detail}`,
+        'error'
+      );
       return;
     }
     if (!passwordsMatch) {
-      setErrorMessage('Las contraseñas no coinciden.');
+      showToast('La confirmación de contraseña no es igual a la contraseña.', 'error');
       return;
     }
 
-    setErrorMessage('');
-    // Guardar temporalmente datos del registro en localStorage para el paso 2
+    // Guardar datos temporales para el paso 2
     localStorage.setItem(
       'asistente_pending_reg',
       JSON.stringify({ nombres, apellidos, fechaNacimiento, telefono, email })
@@ -90,13 +120,6 @@ export const RegisterStep1Screen: React.FC = () => {
             <span className="text-[#586B7B] font-medium">tus datos</span>
           </p>
         </div>
-
-        {errorMessage && (
-          <div className="mb-4 p-3 bg-red-100 border border-red-300 rounded-xl text-red-700 text-xs font-semibold flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
 
         {/* Form Grid */}
         <form onSubmit={handleNext} className="space-y-4" noValidate>
@@ -237,6 +260,7 @@ export const RegisterStep1Screen: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Contraseña')}
+                onBlur={handlePasswordBlur}
                 placeholder="••••••••"
                 className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-2xl px-3.5 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none shadow-2xs touch-target"
                 autoComplete="new-password"
@@ -253,6 +277,7 @@ export const RegisterStep1Screen: React.FC = () => {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Confirmar contraseña')}
+                onBlur={handleConfirmPasswordBlur}
                 placeholder="••••••••"
                 className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-2xl px-3.5 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none shadow-2xs touch-target"
                 autoComplete="new-password"
@@ -260,18 +285,35 @@ export const RegisterStep1Screen: React.FC = () => {
             </div>
           </div>
 
-          {/* Diagnóstico de contraseña opcional si se está escribiendo */}
-          {password.length > 0 && !passwordVal.isValid && (
-            <div className="p-2.5 bg-white border border-[#D8D2C2] rounded-xl text-xs space-y-1 text-[#586B7B]">
+          {/* Requisitos visuales de contraseña */}
+          {password.length > 0 && (
+            <div className="p-3 bg-white border border-[#D8D2C2] rounded-2xl text-xs space-y-1.5 shadow-2xs">
               <p className="font-bold text-[#2B5784]">Requisitos de contraseña:</p>
-              <p className={passwordVal.checks.minLength ? 'text-green-600' : 'text-red-500'}>
-                • Mínimo 8 caracteres
+              <p
+                className={`font-semibold flex items-center gap-1.5 ${
+                  passwordVal.checks.minLength ? 'text-green-600' : 'text-red-500'
+                }`}
+              >
+                <span>{passwordVal.checks.minLength ? '✓' : '•'}</span> Mínimo 8 caracteres
               </p>
-              <p className={passwordVal.checks.hasUpper && passwordVal.checks.hasLower ? 'text-green-600' : 'text-red-500'}>
-                • Letras mayúsculas y minúsculas
+              <p
+                className={`font-semibold flex items-center gap-1.5 ${
+                  passwordVal.checks.hasUpper && passwordVal.checks.hasLower
+                    ? 'text-green-600'
+                    : 'text-red-500'
+                }`}
+              >
+                <span>
+                  {passwordVal.checks.hasUpper && passwordVal.checks.hasLower ? '✓' : '•'}
+                </span>{' '}
+                Letras mayúsculas y minúsculas
               </p>
-              <p className={passwordVal.checks.hasNumber ? 'text-green-600' : 'text-red-500'}>
-                • Al menos un número
+              <p
+                className={`font-semibold flex items-center gap-1.5 ${
+                  passwordVal.checks.hasNumber ? 'text-green-600' : 'text-red-500'
+                }`}
+              >
+                <span>{passwordVal.checks.hasNumber ? '✓' : '•'}</span> Al menos un número
               </p>
             </div>
           )}

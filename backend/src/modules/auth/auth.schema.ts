@@ -15,9 +15,6 @@ export function validatePasswordDiagnostics(password: string) {
   if (!/[0-9]/.test(password)) {
     diagnostics.push('La contraseña debe contener al menos un número');
   }
-  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(password)) {
-    diagnostics.push('La contraseña debe contener al menos un carácter especial');
-  }
 
   return {
     isValid: diagnostics.length === 0,

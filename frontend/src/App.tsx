@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
+import { ToastProvider } from './context/ToastContext';
 import { AppLayout } from './components/AppLayout';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 
@@ -102,9 +103,11 @@ const AppRoutes: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <AppProvider>
-      {/* Auto-Update Modal activo en toda la app */}
-      <UpdateNotificationModal />
-      <AppRoutes />
+      <ToastProvider>
+        {/* Auto-Update Modal activo en toda la app */}
+        <UpdateNotificationModal />
+        <AppRoutes />
+      </ToastProvider>
     </AppProvider>
   );
 };
