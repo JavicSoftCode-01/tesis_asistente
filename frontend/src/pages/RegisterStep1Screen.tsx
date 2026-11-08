@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ChevronLeft, Volume2, Mic } from 'lucide-react';
 import {
@@ -14,13 +14,40 @@ export const RegisterStep1Screen: React.FC = () => {
   const { triggerFieldFeedback } = useApp();
   const { showToast } = useToast();
 
-  const [nombres, setNombres] = useState('');
-  const [apellidos, setApellidos] = useState('');
-  const [fechaNacimiento, setFechaNacimiento] = useState('');
-  const [telefono, setTelefono] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const savedStep1 = (() => {
+    try {
+      const raw =
+        localStorage.getItem('asistente_step1_data') ||
+        localStorage.getItem('asistente_pending_reg');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const [nombres, setNombres] = useState(savedStep1?.nombres || '');
+  const [apellidos, setApellidos] = useState(savedStep1?.apellidos || '');
+  const [fechaNacimiento, setFechaNacimiento] = useState(savedStep1?.fechaNacimiento || '');
+  const [telefono, setTelefono] = useState(savedStep1?.telefono || '');
+  const [email, setEmail] = useState(savedStep1?.email || '');
+  const [password, setPassword] = useState(savedStep1?.password || '');
+  const [confirmPassword, setConfirmPassword] = useState(savedStep1?.confirmPassword || '');
+
+  // Sincronizar borrador automáticamente para que nunca se pierda al retroceder
+  useEffect(() => {
+    localStorage.setItem(
+      'asistente_step1_data',
+      JSON.stringify({
+        nombres,
+        apellidos,
+        fechaNacimiento,
+        telefono,
+        email,
+        password,
+        confirmPassword,
+      })
+    );
+  }, [nombres, apellidos, fechaNacimiento, telefono, email, password, confirmPassword]);
 
   const passwordVal = validatePassword(password);
   const passwordsMatch = password.length > 0 && password === confirmPassword;
@@ -73,7 +100,19 @@ export const RegisterStep1Screen: React.FC = () => {
       return;
     }
 
-    // Guardar datos temporales para el paso 2
+    // Guardar datos temporales para el paso 2 y persistencia al volver
+    localStorage.setItem(
+      'asistente_step1_data',
+      JSON.stringify({
+        nombres,
+        apellidos,
+        fechaNacimiento,
+        telefono,
+        email,
+        password,
+        confirmPassword,
+      })
+    );
     localStorage.setItem(
       'asistente_pending_reg',
       JSON.stringify({ nombres, apellidos, fechaNacimiento, telefono, email })

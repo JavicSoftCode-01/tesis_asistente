@@ -36,6 +36,7 @@ declare module '@fastify/jwt' {
 
 export function buildApp(): FastifyInstance {
   const app = Fastify({
+    bodyLimit: 10 * 1024 * 1024,
     logger: {
       level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
     },

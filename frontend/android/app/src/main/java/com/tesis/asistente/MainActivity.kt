@@ -52,7 +52,7 @@ class MainActivity : BridgeActivity() {
         val action = event.action
 
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-            if (action == KeyEvent.ACTION_DOWN) {
+            if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 dispatchVolumeEventToWeb("UP")
                 HardwareControlsPlugin.notifyVolumeKey("UP")
             }
@@ -60,7 +60,7 @@ class MainActivity : BridgeActivity() {
         }
 
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (action == KeyEvent.ACTION_DOWN) {
+            if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 dispatchVolumeEventToWeb("DOWN")
                 HardwareControlsPlugin.notifyVolumeKey("DOWN")
             }

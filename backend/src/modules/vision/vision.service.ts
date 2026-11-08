@@ -3,10 +3,10 @@ import { GeminiService } from './gemini.service.js';
 import { DescribeInput, OcrScanInput } from './vision.schema.js';
 
 export const OCR_SYSTEM_PROMPT =
-  'Eres el módulo de visión OCR de un asistente para personas con discapacidad visual. Tu función es transcribir y estructurar todo el texto visible en la imagen. Identifica qué tipo de superficie, envase o letrero es (ej. envase de leche, medicamento, cartel de calle, documento). Sé directo, claro y conciso.';
+  'Asistente visual para personas ciegas. Analiza la imagen en máximo 40 palabras: indica primero de dónde proviene el texto (ej. "El texto proviene de una hoja y dice:", "El texto proviene de una botella de agua y dice:") y enseguida lee textualmente lo que dice en voz natural sin símbolos raros ni markdown. Si no hay texto visible, responde exactamente: "No se detectó ningún texto frente a la cámara."';
 
 export const DESCRIBE_SYSTEM_PROMPT =
-  'Eres el módulo de asistencia visual para personas con discapacidad visual. Describe de forma concisa y prioritaria: 1) qué objeto principal ves, 2) material y color, 3) atributos relevantes y advertencias de seguridad para la persona no vidente. Sé directo y útil.';
+  'Asistente visual para personas ciegas. Describe en máximo 35 palabras el objeto principal frente a la cámara: qué es, marca si se ve, de qué material o envase está hecho (ej. vidrio retornable, plástico, lata, papel) y su color o detalle clave. Sé directo, en español natural sin markdown ni introducciones.';
 
 export class VisionService {
   constructor(
@@ -16,8 +16,8 @@ export class VisionService {
 
   async scanOcr(id_usuario: bigint | null, input: OcrScanInput) {
     const userPrompt = input.tipo_superficie
-      ? `Transcribe el texto visible. Superficie reportada: ${input.tipo_superficie}.`
-      : 'Transcribe todo el texto visible e indica la superficie.';
+      ? `Indica de qué superficie (${input.tipo_superficie}) proviene el texto y léelo.`
+      : 'Indica de qué objeto o superficie proviene el texto y léelo.';
 
     const result = await this.geminiService.generateVisionContent(
       {
@@ -41,7 +41,7 @@ export class VisionService {
     const result = await this.geminiService.generateVisionContent(
       {
         systemPrompt: DESCRIBE_SYSTEM_PROMPT,
-        userPrompt: 'Describe los objetos principales, materiales y posibles riesgos para una persona no vidente.',
+        userPrompt: 'Describe el objeto principal frente a la cámara, su material, marca y color.',
         imageBase64: input.imagen_base64,
       },
       3
@@ -65,22 +65,30 @@ export class VisionService {
   }) {
     const { id_usuario, id_sesion, modo_escaneo, tipo_superficie, result } = params;
 
-    // Obtener versión modelo Gemini para registro
-    const versionModelo = await this.auditoriaRepo.findActiveVersionModelo('Gemini');
+    let versionModelo: any = null;
+    try {
+      versionModelo = await this.auditoriaRepo.findActiveVersionModelo('Gemini');
+    } catch {
+      // Continuar sin bloquear la respuesta de visión si la BD de auditoría no está disponible
+    }
 
     if (!result.success) {
       // Registrar fallo en LogAuditoria
-      await this.auditoriaRepo.createLog({
-        id_usuario,
-        categoria: 'VISION_CLOUD',
-        accion: 'FALLO_GEMINI_FALLBACK',
-        detalle_contexto: {
-          error: result.error,
-          intentos_realizados: result.attempts,
-          modo_escaneo,
-          timestamp: new Date().toISOString(),
-        },
-      });
+      try {
+        await this.auditoriaRepo.createLog({
+          id_usuario,
+          categoria: 'VISION_CLOUD',
+          accion: 'FALLO_GEMINI_FALLBACK',
+          detalle_contexto: {
+            error: result.error,
+            intentos_realizados: result.attempts,
+            modo_escaneo,
+            timestamp: new Date().toISOString(),
+          },
+        });
+      } catch {
+        // Ignorar si la BD de auditoría no responde
+      }
 
       // Si existe id_sesion, registrar el escaneo con fallback local requerido
       if (id_sesion && versionModelo) {

@@ -65,7 +65,7 @@ interface AppContextType {
 
   // Global Audio / Feedback triggers
   speakAnnouncement: (text: string) => Promise<void>;
-  triggerFieldFeedback: (fieldName: string) => Promise<void>;
+  triggerFieldFeedback: (fieldName?: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);

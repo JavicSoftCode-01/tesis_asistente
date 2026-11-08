@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -17,11 +17,34 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
   const { addContact, login, triggerFieldFeedback } = useApp();
   const { showToast } = useToast();
 
-  const [contactName, setContactName] = useState('');
-  const [relationship, setRelationship] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [isPrimary, setIsPrimary] = useState(true);
+  const savedStep2 = (() => {
+    try {
+      const raw = localStorage.getItem('asistente_step2_data');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const [contactName, setContactName] = useState(savedStep2?.contactName || '');
+  const [relationship, setRelationship] = useState(savedStep2?.relationship || '');
+  const [phone, setPhone] = useState(savedStep2?.phone || '');
+  const [email, setEmail] = useState(savedStep2?.email || '');
+  const [isPrimary, setIsPrimary] = useState(savedStep2?.isPrimary ?? true);
+
+  // Sincronizar borrador automáticamente
+  useEffect(() => {
+    localStorage.setItem(
+      'asistente_step2_data',
+      JSON.stringify({
+        contactName,
+        relationship,
+        phone,
+        email,
+        isPrimary,
+      })
+    );
+  }, [contactName, relationship, phone, email, isPrimary]);
 
   // Manejador táctil para micrófonos inactivos con vibración háptica
   const handleMicClick = (fieldName: string) => {
@@ -51,13 +74,17 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
       try {
         const parsed = JSON.parse(pending);
         login(parsed.email, parsed.nombres);
-        localStorage.removeItem('asistente_pending_reg');
       } catch (_e) {
         login(email.trim(), contactName.trim());
       }
     } else {
       login(email.trim(), contactName.trim());
     }
+
+    // Limpiar borradores al completar el registro con éxito
+    localStorage.removeItem('asistente_step1_data');
+    localStorage.removeItem('asistente_step2_data');
+    localStorage.removeItem('asistente_pending_reg');
 
     showToast('Cuenta creada exitosamente', 'success');
     navigate('/inicio');
@@ -83,6 +110,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
     setPhone('');
     setEmail('');
     setIsPrimary(false);
+    localStorage.removeItem('asistente_step2_data');
     showToast('Contacto guardado. Ingresa los datos del nuevo contacto.', 'info');
   };
 
@@ -93,7 +121,19 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
         <div className="flex items-center justify-between mb-4">
           <button
             type="button"
-            onClick={() => navigate('/registro')}
+            onClick={() => {
+              localStorage.setItem(
+                'asistente_step2_data',
+                JSON.stringify({
+                  contactName,
+                  relationship,
+                  phone,
+                  email,
+                  isPrimary,
+                })
+              );
+              navigate('/registro');
+            }}
             aria-label="Regresar a datos personales"
             className="w-12 h-12 rounded-full bg-[#EAE7DC] flex items-center justify-center text-[#1C2B38] hover:bg-[#DDD8CB] active:scale-95 transition-all cursor-pointer touch-target"
           >
@@ -281,7 +321,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             <div className="flex items-center justify-between p-3.5 bg-gray-50 border border-gray-300 rounded-xl opacity-75">
               <div className="flex items-center gap-3">
                 <MessageSquare className="w-6 h-6 text-gray-500 shrink-0" />
-                <span className="text-sm font-semibold text-gray-700">SMS (Mensajes de texto)</span>
+                <span className="text-sm font-semibold text-gray-700">SMS</span>
               </div>
               <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
                 No disponible
