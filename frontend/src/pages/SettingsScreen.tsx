@@ -37,7 +37,6 @@ export const SettingsScreen: React.FC = () => {
 
   const handleLogout = () => {
     logout();
-    speakAnnouncement('Sesión cerrada correctamente.');
     navigate('/login');
   };
 

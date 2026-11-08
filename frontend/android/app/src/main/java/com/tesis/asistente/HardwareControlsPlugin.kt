@@ -2,10 +2,12 @@ package com.tesis.asistente
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
@@ -13,9 +15,13 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.util.Locale
 
 @CapacitorPlugin(name = "HardwareControls")
-class HardwareControlsPlugin : Plugin() {
+class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     companion object {
         private var instance: HardwareControlsPlugin? = null
@@ -45,12 +51,75 @@ class HardwareControlsPlugin : Plugin() {
     override fun load() {
         super.load()
         instance = this
+        try {
+            val appCtx = context?.applicationContext ?: context
+            tts = TextToSpeech(appCtx, this)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            tts?.let { engine ->
+                val res = engine.setLanguage(Locale("es", "ES"))
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.setLanguage(Locale.getDefault())
+                }
+                ttsReady = true
+            }
+        }
+    }
+
+    @PluginMethod
+    fun speak(call: PluginCall) {
+        val text = call.getString("text") ?: return call.reject("Texto requerido")
+        val rate = call.getFloat("rate") ?: 1.0f
+
+        val engine = tts
+        if (engine != null && ttsReady) {
+            engine.setSpeechRate(rate)
+            val params = android.os.Bundle().apply {
+                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+            }
+            val utteranceId = "utt_${System.currentTimeMillis()}"
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+            call.resolve(JSObject().put("success", true))
+        } else {
+            // Reintentar inicialización inmediata
+            try {
+                val appCtx = context?.applicationContext ?: context
+                tts = TextToSpeech(appCtx) { st ->
+                    if (st == TextToSpeech.SUCCESS) {
+                        tts?.setLanguage(Locale("es", "ES"))
+                        ttsReady = true
+                        val params = android.os.Bundle().apply {
+                            putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+                        }
+                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "utt_fallback")
+                    }
+                }
+            } catch (_: Exception) {}
+            call.resolve(JSObject().put("success", true))
+        }
+    }
+
+    @PluginMethod
+    fun stopSpeaking(call: PluginCall) {
+        try {
+            tts?.stop()
+        } catch (_: Exception) {}
+        call.resolve(JSObject().put("success", true))
     }
 
     override fun handleOnDestroy() {
         if (instance == this) {
             instance = null
         }
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {}
         super.handleOnDestroy()
     }
 

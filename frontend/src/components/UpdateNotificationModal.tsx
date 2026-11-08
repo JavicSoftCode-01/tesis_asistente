@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { HardwareControls } from '../core/hardware/HardwareControls';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { useApp } from '../context/AppContext';
-import { Download, RefreshCw, X, ShieldAlert } from 'lucide-react';
+import { Download, RefreshCw, ShieldAlert } from 'lucide-react';
 import { APP_VERSION } from '../version';
 
 interface VersionInfo {
@@ -18,7 +18,6 @@ export const UpdateNotificationModal: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState<VersionInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadReady, setDownloadReady] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     let sub: any = null;
@@ -59,7 +58,7 @@ export const UpdateNotificationModal: React.FC = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  if (!updateAvailable || dismissed) return null;
+  if (!updateAvailable) return null;
 
   const handleInstall = async () => {
     setIsDownloading(true);
@@ -89,30 +88,25 @@ export const UpdateNotificationModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in select-none"
+      onClick={(e) => e.stopPropagation()}
     >
-      <div className="w-full max-w-sm bg-[#FFFFFF] rounded-3xl p-6 shadow-2xl border-2 border-[#2B5784] space-y-4">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#E7EFF6] flex items-center justify-center text-[#2B5784]">
-              <RefreshCw className="w-6 h-6 animate-spin" />
-            </div>
-            <div>
-              <span className="text-[11px] font-bold text-[#D9822B] uppercase tracking-wider">
-                Actualización lista
-              </span>
-              <h3 id="update-title" className="text-xl font-black text-[#1C2B38]">
-                Versión {updateAvailable.version}
-              </h3>
-            </div>
+      <div
+        className="w-full max-w-sm bg-[#FFFFFF] rounded-3xl p-6 shadow-2xl border-2 border-[#2B5784] space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#E7EFF6] flex items-center justify-center text-[#2B5784] shrink-0">
+            <RefreshCw className="w-6 h-6 animate-spin" />
           </div>
-          <button
-            onClick={() => setDismissed(true)}
-            aria-label="Cerrar aviso de actualización"
-            className="p-2 text-[#586B7B] hover:text-[#1C2B38] rounded-full hover:bg-slate-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div>
+            <span className="text-[11px] font-bold text-[#D9822B] uppercase tracking-wider">
+              Actualización requerida
+            </span>
+            <h3 id="update-title" className="text-xl font-black text-[#1C2B38]">
+              Versión {updateAvailable.version}
+            </h3>
+          </div>
         </div>
 
         <p className="text-xs font-semibold text-[#586B7B] leading-relaxed">
@@ -127,11 +121,11 @@ export const UpdateNotificationModal: React.FC = () => {
           </p>
         </div>
 
-        <div className="pt-2 flex flex-col gap-2">
+        <div className="pt-2">
           <button
             onClick={handleInstall}
             disabled={isDownloading}
-            className="w-full bg-[#2B5784] hover:bg-[#214468] text-white font-bold py-3.5 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer touch-target"
+            className="w-full bg-[#2B5784] hover:bg-[#214468] text-white font-bold py-4 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer touch-target"
           >
             <Download className="w-5 h-5" />
             {isDownloading
@@ -139,13 +133,6 @@ export const UpdateNotificationModal: React.FC = () => {
               : downloadReady
               ? 'Toca aquí o en la barra para Instalar'
               : 'Descargar e Instalar'}
-          </button>
-
-          <button
-            onClick={() => setDismissed(true)}
-            className="w-full py-2.5 text-xs font-bold text-[#586B7B] hover:text-[#1C2B38]"
-          >
-            Recordármelo más tarde
           </button>
         </div>
       </div>

@@ -28,6 +28,8 @@ export interface HardwareControlsPluginInterface {
   getServiceStatus(): Promise<ServiceStatusResult>;
   triggerEmergencyHaptics(): Promise<{ vibrating: boolean }>;
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
+  speak(options: { text: string; rate?: number }): Promise<{ success: boolean }>;
+  stopSpeaking(): Promise<{ success: boolean }>;
   addListener(
     eventName: 'volumeKeyPressed',
     listenerFunc: (event: VolumeKeyEvent) => void
@@ -72,6 +74,8 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
       window.open(options.url, '_blank');
       return { status: 'downloading', downloadId: 1 };
     },
+    speak: async (_options: { text: string; rate?: number }) => ({ success: true }),
+    stopSpeaking: async () => ({ success: true }),
     addListener: async () => ({
       remove: async () => {},
     }),

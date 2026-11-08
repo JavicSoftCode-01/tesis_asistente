@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { HardwareControls } from '../hardware/HardwareControls';
 import { VoiceIntentRouter } from './VoiceIntentRouter';
 import type { RecognizedIntent } from './VoiceIntentRouter';
 
@@ -146,9 +148,20 @@ export class VoiceEngine {
   }
 
   /**
-   * Speaks text using window.speechSynthesis
+   * Speaks text using native Android TextToSpeech when running in APK,
+   * with fallback to window.speechSynthesis in web browsers.
    */
-  public speak(text: string, onEnd?: () => void): Promise<void> {
+  public async speak(text: string, onEnd?: () => void): Promise<void> {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await HardwareControls.speak({ text, rate: this.speechRate });
+        if (onEnd) onEnd();
+        return;
+      } catch (err) {
+        console.warn('Native Android TTS failed, attempting Web Speech fallback:', err);
+      }
+    }
+
     return new Promise((resolve) => {
       if (
         typeof window === 'undefined' ||
@@ -188,6 +201,9 @@ export class VoiceEngine {
    * Stop active speech output
    */
   public stopSpeaking(): void {
+    if (Capacitor.isNativePlatform()) {
+      HardwareControls.stopSpeaking().catch(() => {});
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }

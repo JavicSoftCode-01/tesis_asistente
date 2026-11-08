@@ -1,7 +1,7 @@
 {
-  "version": "1.0.14",
+  "version": "1.0.18",
   "apkUrl": "http://10.39.207.111:3000/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización automática v1.0.14",
-  "updatedAt": "2026-11-08T17:37:45.690Z",
-  "mandatory": false
+  "changelog": "Actualización requerida v1.0.18",
+  "updatedAt": "2026-11-08T18:54:27.010Z",
+  "mandatory": true
 }

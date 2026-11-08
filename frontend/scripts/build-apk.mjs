@@ -98,9 +98,9 @@ if (fs.existsSync(sourceApk)) {
     const versionPayload = {
       version,
       apkUrl: `http://10.39.207.111:3000/public/updates/AsistenteVisual.apk`,
-      changelog: `Actualización automática v${version}`,
+      changelog: `Actualización requerida v${version}`,
       updatedAt: new Date().toISOString(),
-      mandatory: false,
+      mandatory: true,
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));
     console.log(`[Auto-Update] Publicado en backend/public/updates/version.json (v${version})`);

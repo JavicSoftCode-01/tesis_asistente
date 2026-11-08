@@ -5,7 +5,6 @@ import { validatePassword } from '../core/utils/passwordValidator';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
-import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -35,7 +34,6 @@ export const LoginScreen: React.FC = () => {
     }
 
     login(email);
-    showToast('Inicio de sesión exitoso', 'success');
     navigate('/inicio');
   };
 
@@ -173,7 +171,6 @@ export const LoginScreen: React.FC = () => {
             onClick={async () => {
               setGoogleLoading(true);
               try {
-                await globalVoiceEngine.speak('Abriendo selector de cuentas de Google');
                 const res = await NativeGoogleAuth.signIn();
                 
                 // Si el usuario canceló voluntariamente, retorno limpio sin errores
@@ -184,7 +181,6 @@ export const LoginScreen: React.FC = () => {
                 if (res?.email) {
                   const displayName = res.name || res.email.split('@')[0];
                   login(res.email, displayName);
-                  await globalVoiceEngine.speak(`Bienvenido, ${displayName}`);
                   navigate('/inicio');
                 }
               } catch (err: any) {
