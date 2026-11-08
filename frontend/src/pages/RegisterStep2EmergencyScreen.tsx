@@ -7,7 +7,6 @@ import {
   Plus,
   Mail,
   MessageSquare,
-  PhoneCall,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
@@ -22,7 +21,6 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
   const [relationship, setRelationship] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [notifyBy, setNotifyBy] = useState<'whatsapp' | 'sms' | 'email'>('whatsapp');
   const [isPrimary, setIsPrimary] = useState(true);
 
   // Manejador táctil para micrófonos inactivos con vibración háptica
@@ -43,7 +41,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
       relationship: relationship.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      notifyBy,
+      notifyBy: 'email',
       isPrimary,
     });
 
@@ -76,7 +74,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
       relationship: relationship.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      notifyBy,
+      notifyBy: 'email',
       isPrimary,
     });
 
@@ -246,82 +244,47 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Avisar por - Segmented Buttons */}
-          <div>
-            <label className="block text-sm font-bold text-[#1C2B38] mb-1.5">
-              Avisar por
-            </label>
-            <div className="bg-[#EEF2F6] p-1.5 rounded-2xl flex items-center justify-between gap-1 border border-[#D8D2C2]">
-              <button
-                type="button"
-                onClick={() => setNotifyBy('whatsapp')}
-                className={`flex-1 py-2 px-3 rounded-xl text-sm font-bold transition-all cursor-pointer touch-target text-center ${
-                  notifyBy === 'whatsapp'
-                    ? 'bg-white text-[#2B5784] shadow-xs'
-                    : 'text-[#586B7B] hover:text-[#1C2B38]'
-                }`}
-              >
-                WhatsApp
-              </button>
-              <button
-                type="button"
-                onClick={() => setNotifyBy('sms')}
-                className={`flex-1 py-2 px-3 rounded-xl text-sm font-bold transition-all cursor-pointer touch-target text-center ${
-                  notifyBy === 'sms'
-                    ? 'bg-white text-[#2B5784] shadow-xs'
-                    : 'text-[#586B7B] hover:text-[#1C2B38]'
-                }`}
-              >
-                SMS
-              </button>
-              <button
-                type="button"
-                onClick={() => setNotifyBy('email')}
-                className={`flex-1 py-2 px-3 rounded-xl text-sm font-bold transition-all cursor-pointer touch-target text-center ${
-                  notifyBy === 'email'
-                    ? 'bg-white text-[#2B5784] shadow-xs'
-                    : 'text-[#586B7B] hover:text-[#1C2B38]'
-                }`}
-              >
-                Correo
-              </button>
-            </div>
-          </div>
-
           {/* Cuadro informativo de estado en producción de vías de alertas */}
-          <div className="bg-white border-2 border-[#D8D2C2] rounded-2xl p-4 shadow-2xs space-y-2.5">
+          <div className="bg-white border-2 border-[#D8D2C2] rounded-2xl p-4 shadow-2xs space-y-3">
             <p className="text-xs font-bold text-[#1C2B38]">Estado de las vías de alerta:</p>
             
-            {/* Correo (Activo) */}
-            <div className="flex items-center justify-between p-3 bg-[#DCFCE7] border border-[#16A34A] rounded-xl">
-              <div className="flex items-center gap-2.5">
-                <Mail className="w-5 h-5 text-[#16A34A]" />
-                <span className="text-xs font-bold text-[#1C2B38]">Correo electrónico</span>
+            {/* Correo (Disponible) */}
+            <div className="flex items-center justify-between p-3.5 bg-[#DCFCE7] border border-[#16A34A] rounded-xl">
+              <div className="flex items-center gap-3">
+                <Mail className="w-6 h-6 text-[#16A34A] shrink-0" />
+                <span className="text-sm font-bold text-[#1C2B38]">Correo electrónico</span>
               </div>
-              <span className="text-[11px] font-black uppercase text-[#16A34A] bg-white px-2 py-0.5 rounded-full border border-[#16A34A]">
-                Activo · En producción
+              <span className="text-xs font-bold text-[#16A34A] bg-white px-3 py-1 rounded-full border border-[#16A34A] shadow-2xs">
+                Disponible
               </span>
             </div>
 
-            {/* WhatsApp (Aún no implementado) */}
-            <div className="flex items-center justify-between p-3 bg-gray-50 border border-gray-300 rounded-xl opacity-75">
-              <div className="flex items-center gap-2.5">
-                <MessageSquare className="w-5 h-5 text-gray-500" />
-                <span className="text-xs font-semibold text-gray-600">WhatsApp</span>
+            {/* WhatsApp (No disponible) */}
+            <div className="flex items-center justify-between p-3.5 bg-gray-50 border border-gray-300 rounded-xl opacity-75">
+              <div className="flex items-center gap-3">
+                <svg
+                  className="w-6 h-6 text-[#25D366] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2ZM12.05 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15C10.56 20.15 9.11 19.76 7.85 19.01L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 14.99 3.81 13.47 3.81 11.91C3.81 7.37 7.5 3.67 12.05 3.67ZM8.83 7.35C8.65 7.35 8.35 7.42 8.1 7.69C7.86 7.96 7.17 8.6 7.17 9.91C7.17 11.23 8.13 12.5 8.27 12.69C8.41 12.87 10.15 15.56 12.82 16.71C13.45 16.99 13.95 17.15 14.34 17.27C14.97 17.47 15.54 17.45 15.99 17.38C16.5 17.3 17.56 16.74 17.78 16.12C18.01 15.5 18.01 14.97 17.94 14.86C17.87 14.75 17.68 14.68 17.4 14.54C17.12 14.4 15.75 13.73 15.49 13.64C15.24 13.55 15.05 13.5 14.87 13.78C14.68 14.06 14.15 14.68 13.99 14.86C13.82 15.05 13.66 15.07 13.38 14.93C13.1 14.79 12.2 14.5 11.14 13.55C10.31 12.81 9.75 11.89 9.61 11.66C9.47 11.43 9.6 11.3 9.74 11.16C9.87 11.03 10.03 10.82 10.17 10.66C10.31 10.49 10.35 10.37 10.44 10.19C10.53 10.01 10.49 9.85 10.42 9.71C10.35 9.57 9.8 8.21 9.57 7.66C9.34 7.13 9.11 7.2 8.94 7.2L8.83 7.35Z"/>
+                </svg>
+                <span className="text-sm font-semibold text-gray-700">WhatsApp</span>
               </div>
-              <span className="text-[10px] font-bold text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full">
-                Aún no implementado - No está en producción
+              <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
+                No disponible
               </span>
             </div>
 
-            {/* SMS (Aún no implementado) */}
-            <div className="flex items-center justify-between p-3 bg-gray-50 border border-gray-300 rounded-xl opacity-75">
-              <div className="flex items-center gap-2.5">
-                <PhoneCall className="w-5 h-5 text-gray-500" />
-                <span className="text-xs font-semibold text-gray-600">SMS (Mensajes de texto)</span>
+            {/* SMS (No disponible) */}
+            <div className="flex items-center justify-between p-3.5 bg-gray-50 border border-gray-300 rounded-xl opacity-75">
+              <div className="flex items-center gap-3">
+                <MessageSquare className="w-6 h-6 text-gray-500 shrink-0" />
+                <span className="text-sm font-semibold text-gray-700">SMS (Mensajes de texto)</span>
               </div>
-              <span className="text-[10px] font-bold text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full">
-                Aún no implementado - No está en producción
+              <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
+                No disponible
               </span>
             </div>
           </div>
