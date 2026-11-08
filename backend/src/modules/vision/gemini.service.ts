@@ -6,28 +6,36 @@ export interface GeminiVisionRequest {
   imageBase64: string;
 }
 
+export type VisionErrorCode =
+  | 'QUOTA_EXCEEDED'
+  | 'SERVICE_UNAVAILABLE'
+  | 'TIMEOUT'
+  | 'NETWORK_ERROR'
+  | 'AUTH_ERROR'
+  | 'API_ERROR';
+
 export interface GeminiVisionResult {
   success: boolean;
   text?: string;
   modelUsed?: string;
+  usedFallbackModel?: boolean;
   attempts: number;
   error?: string;
+  errorCode?: VisionErrorCode;
+  userFriendlyError?: string;
 }
-
-const FALLBACK_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.8-flash',
-];
 
 export class GeminiService {
   private readonly apiKey: string;
   private readonly primaryModel: string;
+  private readonly fallbackModels: string[];
 
   constructor() {
     this.apiKey = env.GEMINI_API_KEY;
-    this.primaryModel = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    this.primaryModel = env.GEMINI_MODEL;
+    this.fallbackModels = env.GEMINI_FALLBACK_MODELS.split(',')
+      .map((m) => m.trim())
+      .filter(Boolean);
   }
 
   private cleanBase64(raw: string): { mimeType: string; data: string } {
@@ -45,11 +53,74 @@ export class GeminiService {
   }
 
   private getModelChain(): string[] {
-    const unique = [
+    return [
       this.primaryModel,
-      ...FALLBACK_MODELS.filter((m) => m !== this.primaryModel),
+      ...this.fallbackModels.filter((m) => m !== this.primaryModel),
     ];
-    return unique;
+  }
+
+  private classifyError(err: any, status?: number): {
+    code: VisionErrorCode;
+    userMessage: string;
+  } {
+    const msg = String(err?.message || err || '').toLowerCase();
+
+    if (err?.name === 'AbortError' || msg.includes('abort') || msg.includes('timeout')) {
+      return {
+        code: 'TIMEOUT',
+        userMessage:
+          'La conexión a internet está lenta y el análisis tardó demasiado. Intenta nuevamente.',
+      };
+    }
+
+    if (status === 429 || msg.includes('429') || msg.includes('quota') || msg.includes('rate')) {
+      return {
+        code: 'QUOTA_EXCEEDED',
+        userMessage:
+          'El servicio de inteligencia artificial está saturado por límite de peticiones. Espera unos segundos e intenta de nuevo.',
+      };
+    }
+
+    if (
+      status === 503 ||
+      status === 502 ||
+      status === 500 ||
+      msg.includes('503') ||
+      msg.includes('unavailable') ||
+      msg.includes('high demand')
+    ) {
+      return {
+        code: 'SERVICE_UNAVAILABLE',
+        userMessage:
+          'Los servidores de inteligencia artificial presentan alta demanda o caída temporal. Intenta en unos instantes.',
+      };
+    }
+
+    if (status === 401 || status === 403 || msg.includes('401') || msg.includes('403')) {
+      return {
+        code: 'AUTH_ERROR',
+        userMessage: 'Error de autenticación con el servicio de visión en la nube.',
+      };
+    }
+
+    if (
+      msg.includes('fetch failed') ||
+      msg.includes('enotfound') ||
+      msg.includes('econnrefused') ||
+      msg.includes('network') ||
+      msg.includes('socket')
+    ) {
+      return {
+        code: 'NETWORK_ERROR',
+        userMessage:
+          'Sin acceso a internet hacia el servidor de inteligencia artificial. Verifica tu conexión de red.',
+      };
+    }
+
+    return {
+      code: 'API_ERROR',
+      userMessage: 'No se pudo procesar la imagen en este momento. Intenta capturar nuevamente.',
+    };
   }
 
   async generateVisionContent(
@@ -63,11 +134,14 @@ export class GeminiService {
         error: !this.apiKey
           ? 'GEMINI_API_KEY no configurada en el entorno'
           : 'Modo test activo (sin llamada externa)',
+        errorCode: 'API_ERROR',
+        userFriendlyError: 'Servicio en la nube no disponible.',
       };
     }
 
     const { mimeType, data } = this.cleanBase64(req.imageBase64);
     const modelChain = this.getModelChain();
+    const totalAttempts = Math.max(maxAttempts, modelChain.length);
 
     const payload = {
       system_instruction: {
@@ -93,14 +167,17 @@ export class GeminiService {
     };
 
     let lastError = '';
+    let lastErrorCode: VisionErrorCode = 'API_ERROR';
+    let lastUserMessage =
+      'No se pudo procesar la imagen tras probar los modelos de respaldo. Verifica tu conexión.';
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       const targetModel = modelChain[(attempt - 1) % modelChain.length];
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
 
         const res = await fetch(url, {
           method: 'POST',
@@ -116,12 +193,14 @@ export class GeminiService {
 
         if (!res.ok) {
           const errText = await res.text();
+          const classified = this.classifyError(errText, res.status);
+          lastErrorCode = classified.code;
+          lastUserMessage = classified.userMessage;
           throw new Error(`[${targetModel}] HTTP ${res.status}: ${errText.substring(0, 200)}`);
         }
 
         const dataJson: any = await res.json();
         const parts: any[] = dataJson?.candidates?.[0]?.content?.parts || [];
-        // Tomar la parte de texto final (ignorando partes intermedias de pensamiento si existen)
         const textParts = parts.filter((p) => typeof p?.text === 'string' && !p?.thought);
         const generatedText =
           (textParts.length > 0 ? textParts[textParts.length - 1].text : parts[0]?.text) || '';
@@ -134,11 +213,19 @@ export class GeminiService {
           success: true,
           text: generatedText.trim(),
           modelUsed: targetModel,
+          usedFallbackModel: attempt > 1,
           attempts: attempt,
         };
       } catch (err: any) {
         lastError = err.message || 'Error de conexión con Gemini API';
-        if (attempt < maxAttempts) {
+        if (!lastError.startsWith('[')) {
+          const classified = this.classifyError(err);
+          lastErrorCode = classified.code;
+          lastUserMessage = classified.userMessage;
+        }
+        console.warn(`[GeminiService] Intento ${attempt}/${totalAttempts} falló en ${targetModel}: ${lastError}`);
+
+        if (attempt < totalAttempts) {
           await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
         }
       }
@@ -146,8 +233,10 @@ export class GeminiService {
 
     return {
       success: false,
-      attempts: maxAttempts,
+      attempts: totalAttempts,
       error: lastError,
+      errorCode: lastErrorCode,
+      userFriendlyError: lastUserMessage,
     };
   }
 }

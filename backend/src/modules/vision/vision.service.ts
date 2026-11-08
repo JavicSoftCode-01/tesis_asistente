@@ -61,7 +61,16 @@ export class VisionService {
     id_sesion?: string | number | bigint;
     modo_escaneo: string;
     tipo_superficie?: string;
-    result: { success: boolean; text?: string; attempts: number; error?: string };
+    result: {
+      success: boolean;
+      text?: string;
+      modelUsed?: string;
+      usedFallbackModel?: boolean;
+      attempts: number;
+      error?: string;
+      errorCode?: string;
+      userFriendlyError?: string;
+    };
   }) {
     const { id_usuario, id_sesion, modo_escaneo, tipo_superficie, result } = params;
 
@@ -81,6 +90,7 @@ export class VisionService {
           accion: 'FALLO_GEMINI_FALLBACK',
           detalle_contexto: {
             error: result.error,
+            codigo_error: result.errorCode,
             intentos_realizados: result.attempts,
             modo_escaneo,
             timestamp: new Date().toISOString(),
@@ -111,6 +121,10 @@ export class VisionService {
         fallback_local_required: true,
         mensaje:
           'Servicio en la nube no disponible tras 3 intentos. Fallback local requerido en dispositivo móvil.',
+        mensaje_usuario:
+          result.userFriendlyError ||
+          'No se pudo procesar la imagen tras probar todos los modelos de respaldo.',
+        codigo_error_cloud: result.errorCode || 'API_ERROR',
         texto_o_descripcion: null,
         intentos_api_cloud: result.attempts,
         error_cloud: result.error,
@@ -138,6 +152,8 @@ export class VisionService {
       fallback_local_required: false,
       tipo_superficie_origen: tipo_superficie || null,
       texto_o_descripcion: result.text,
+      modelo_usado: result.modelUsed,
+      uso_modelo_respaldo: Boolean(result.usedFallbackModel),
       intentos_api_cloud: result.attempts,
     };
   }

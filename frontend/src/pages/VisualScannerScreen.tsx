@@ -147,9 +147,14 @@ export const VisualScannerScreen: React.FC = () => {
     return canvas.toDataURL('image/jpeg', 0.82);
   };
 
-  // Procesar captura hacia Gemini API (vía Backend)
+  // Procesar captura hacia Gemini API (vía Backend con cadena de modelos de respaldo)
   const handleCaptureAndAnalyze = useCallback(async () => {
     if (isProcessingRef.current) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast('Sin conexión a internet. Verifica tu red Wi-Fi o datos móviles.', 'error');
+      return;
+    }
 
     const frameBase64 = captureVideoFrameBase64();
     if (!frameBase64) {
@@ -169,6 +174,9 @@ export const VisualScannerScreen: React.FC = () => {
         ? `${BACKEND_BASE_URL}/api/vision/ocr-scan`
         : `${BACKEND_BASE_URL}/api/vision/describe`;
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
+
     try {
       await globalVoiceEngine.speak('Analizando imagen...');
 
@@ -180,28 +188,61 @@ export const VisualScannerScreen: React.FC = () => {
         body: JSON.stringify({
           imagen_base64: frameBase64,
         }),
+        signal: controller.signal,
       });
 
-      const data = await res.json();
+      clearTimeout(timeoutId);
 
-      if (res.ok && data?.texto_o_descripcion) {
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error('INVALID_JSON_RESPONSE');
+      }
+
+      if (res.ok && data?.texto_o_descripcion && !data?.fallback_local_required) {
         const resultText = String(data.texto_o_descripcion).trim();
         if (currentMode === 'text') {
           setRecognizedText(resultText);
         } else {
           setDescribedObject(resultText);
         }
+
+        if (data?.uso_modelo_respaldo) {
+          showToast('Procesado con modelo de respaldo por alta demanda.', 'info', {
+            speak: false,
+          });
+        }
+
         setIsPlaying(true);
         await globalVoiceEngine.speak(resultText);
         setIsPlaying(false);
       } else {
-        const errMsg =
-          'No se pudo analizar la imagen en este momento. Intenta capturar nuevamente.';
-        showToast(errMsg, 'error');
+        const errorMsg =
+          data?.mensaje_usuario ||
+          data?.message ||
+          'El servicio de visión está saturado o sin conexión temporalmente. Intenta de nuevo.';
+        const toastType =
+          data?.codigo_error_cloud === 'QUOTA_EXCEEDED' ||
+          data?.codigo_error_cloud === 'TIMEOUT'
+            ? 'warning'
+            : 'error';
+        showToast(errorMsg, toastType);
       }
-    } catch (err) {
+    } catch (err: any) {
+      clearTimeout(timeoutId);
       console.error('Error al consultar servicio de visión:', err);
-      showToast('Error de conexión con el servidor de visión.', 'error');
+      if (err?.name === 'AbortError') {
+        showToast(
+          'Tu conexión a internet está muy lenta y se agotó el tiempo de espera. Intenta de nuevo.',
+          'warning'
+        );
+      } else {
+        showToast(
+          'No se pudo conectar con el servidor de asistencia. Verifica tu conexión Wi-Fi o internet.',
+          'error'
+        );
+      }
     } finally {
       setIsProcessing(false);
       isProcessingRef.current = false;
