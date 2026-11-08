@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Loader2 } from 'lucide-react';
 import { validatePassword } from '../core/utils/passwordValidator';
 import { useApp } from '../context/AppContext';
-import { NativeGoogleAuth, GOOGLE_CLIENT_ID } from '../core/auth/GoogleAuth';
+import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 
 export const LoginScreen: React.FC = () => {
@@ -166,7 +166,7 @@ export const LoginScreen: React.FC = () => {
               setGoogleError(null);
               try {
                 await globalVoiceEngine.speak('Abriendo selector de cuentas de Google');
-                const res = await NativeGoogleAuth.signIn({ serverClientId: GOOGLE_CLIENT_ID });
+                const res = await NativeGoogleAuth.signIn();
                 
                 // Si el usuario canceló voluntariamente, retorno limpio sin errores
                 if (res?.cancelled) {

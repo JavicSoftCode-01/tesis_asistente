@@ -257,11 +257,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await globalVoiceEngine.speak(text);
   };
 
-  const triggerFieldFeedback = async (fieldName: string) => {
+  const triggerFieldFeedback = async (_fieldName?: string) => {
     if (vibrateEnabled) {
-      globalVoiceEngine.triggerHapticVibration(80);
+      globalVoiceEngine.triggerHapticVibration(50);
     }
-    await globalVoiceEngine.announceField(fieldName);
+    // No hablar por voz al enfocar; TalkBack se encarga de la lectura nativa accesible
   };
 
   return (

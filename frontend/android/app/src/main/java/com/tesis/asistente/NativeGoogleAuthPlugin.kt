@@ -19,18 +19,12 @@ class NativeGoogleAuthPlugin : Plugin() {
     fun signIn(call: PluginCall) {
         val act = activity ?: return call.reject("Activity no disponible")
         try {
-            val serverClientId = call.getString("serverClientId")
-
-            val gsoBuilder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            // GoogleSignInOptions con email y perfil nativo vinculando el SHA-1 de Android registrado
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                 .requestEmail()
                 .requestProfile()
+                .build()
 
-            if (!serverClientId.isNullOrBlank()) {
-                gsoBuilder.requestIdToken(serverClientId)
-                gsoBuilder.requestServerAuthCode(serverClientId)
-            }
-
-            val gso = gsoBuilder.build()
             val client = GoogleSignIn.getClient(act, gso)
 
             // Desconectar sesión previa para que el usuario siempre pueda seleccionar cuenta

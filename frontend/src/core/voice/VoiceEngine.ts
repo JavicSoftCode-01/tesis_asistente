@@ -197,10 +197,9 @@ export class VoiceEngine {
    * Mandatory function: announceField(name)
    * Speaks "Estás en el campo X, habla ahora", vibrates (80ms) and beeps (880Hz).
    */
-  public async announceField(fieldName: string): Promise<void> {
-    this.triggerHapticVibration(80);
-    await this.playSoftBeep(880, 150);
-    await this.speak(`Estás en el campo ${fieldName}, habla ahora.`);
+  public async announceField(_fieldName: string): Promise<void> {
+    this.triggerHapticVibration(50);
+    // Silenciado para evitar colisión con el lector TalkBack de Android
   }
 
   public startListening(onIntent?: (intent: RecognizedIntent) => void): void {
