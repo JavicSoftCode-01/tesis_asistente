@@ -1,18 +1,21 @@
 {
   "engine": "Google-MLKit-Bundled-Edge-VLM",
-  "version": "1.0.26",
+  "version": "1.0.27",
   "executionMode": "LOCAL_ON_DEVICE_AND_EDGE",
   "models": {
     "ocr": {
       "id": "google-mlkit-text-recognition-v2-bundled",
       "task": "OCR_TEXTO",
+      "detectorFile": "mlkit-google-ocr-models/taser/detector/rpn_text_detector_mobile_space_to_depth_quantized_mbv2_v1.tflite",
+      "recognizerFile": "mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb",
+      "langIdFile": "mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/tflite_langid.tflite",
       "promptTemplate": "El texto proviene de {superficie} y dice: {texto}"
     },
     "describe": {
       "id": "google-mlkit-image-labeling-bundled",
       "task": "DESCRIPCION_OBJETO",
-      "promptTemplate": "Frente a la cámara se detecta: {descripcion}"
+      "classifierFile": "mlkit_label_default_model/mobile_ica_8bit_with_metadata_tflite",
+      "promptTemplate": "Frente a la cámara se observa {descripcion}"
     }
   }
 }
-
