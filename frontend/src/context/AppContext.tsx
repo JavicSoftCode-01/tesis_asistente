@@ -40,7 +40,7 @@ interface AppContextType {
   userName: string;
   userEmail: string;
   isLoggedIn: boolean;
-  login: (email: string) => void;
+  login: (email: string, name?: string) => void;
   logout: () => void;
   
   // Settings

@@ -14,20 +14,20 @@ export const RegisterStep1Screen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback, speakAnnouncement } = useApp();
 
-  const [nombres, setNombres] = useState('Melanie');
-  const [apellidos, setApellidos] = useState('Bermeo');
-  const [telefono, setTelefono] = useState('0991234567');
-  const [email, setEmail] = useState('melanie.bermeo@gmail.com');
+  const [nombres, setNombres] = useState('');
+  const [apellidos, setApellidos] = useState('');
+  const [telefono, setTelefono] = useState('');
+  const [email, setEmail] = useState('');
 
   // Spoken 3-step date state
-  const [birthDay, setBirthDay] = useState<number | null>(19);
-  const [birthMonth, setBirthMonth] = useState<number | null>(10);
-  const [birthYear, setBirthYear] = useState<number | null>(2002);
+  const [birthDay, setBirthDay] = useState<number | null>(null);
+  const [birthMonth, setBirthMonth] = useState<number | null>(null);
+  const [birthYear, setBirthYear] = useState<number | null>(null);
   const [voiceStep, setVoiceStep] = useState<'idle' | 'day' | 'month' | 'year' | 'done'>('idle');
   const [spokenPromptText, setSpokenPromptText] = useState('');
 
-  const [password, setPassword] = useState('Pass1234!');
-  const [confirmPassword, setConfirmPassword] = useState('Pass1234!');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 

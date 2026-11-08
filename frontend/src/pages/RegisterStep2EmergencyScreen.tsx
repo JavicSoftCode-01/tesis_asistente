@@ -7,10 +7,10 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
   const navigate = useNavigate();
   const { addContact, triggerFieldFeedback, speakAnnouncement } = useApp();
 
-  const [contactName, setContactName] = useState('Rosa Bermeo');
-  const [relationship, setRelationship] = useState('Madre');
-  const [phone, setPhone] = useState('0991234567');
-  const [email, setEmail] = useState('rosa.bermeo@gmail.com');
+  const [contactName, setContactName] = useState('');
+  const [relationship, setRelationship] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
   const handleCreateAccount = (e: React.FormEvent) => {

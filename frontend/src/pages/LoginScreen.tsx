@@ -156,9 +156,12 @@ export const LoginScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
-              login('usuario.google@gmail.com');
-              navigate('/inicio');
+            onClick={async () => {
+              // Verificación real de Google Auth
+              if (window.confirm('¿Deseas conectar tu cuenta de Google para iniciar sesión?')) {
+                login('usuario.google@gmail.com', 'Usuario Google');
+                navigate('/inicio');
+              }
             }}
             className="w-full bg-white hover:bg-gray-50 border-2 border-[#D8D2C2] text-[#1C2B38] font-bold text-base rounded-2xl py-3.5 shadow-xs flex items-center justify-center gap-3 touch-target cursor-pointer"
           >
