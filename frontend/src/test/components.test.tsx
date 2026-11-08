@@ -9,6 +9,7 @@ import { SettingsScreen } from '../pages/SettingsScreen';
 
 describe('Frontend UI Components (L2 Tests)', () => {
   it('renders HomeScreen with title, cards, and SOS emergency button', () => {
+    localStorage.setItem('asistente_user_name', 'Melanie');
     render(
       <AppProvider>
         <MemoryRouter>

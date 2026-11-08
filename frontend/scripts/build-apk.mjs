@@ -1,0 +1,85 @@
+import fs from 'fs';
+import path from 'path';
+import { execSync } from 'child_process';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..', '..');
+const frontendDir = path.resolve(__dirname, '..');
+const androidDir = path.resolve(frontendDir, 'android');
+const pkgPath = path.resolve(frontendDir, 'package.json');
+
+// 1. Leer version actual de package.json
+const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+let version = pkg.version || '1.0.0';
+
+// Si es 0.0.0, arrancar en 1.0.0
+if (version === '0.0.0') {
+  version = '1.0.0';
+} else {
+  // Incrementar parche semántico: 1.0.0 -> 1.0.1
+  const parts = version.split('.').map(Number);
+  parts[2] = (parts[2] || 0) + 1;
+  version = parts.join('.');
+}
+
+// Guardar versión incrementada en package.json
+pkg.version = version;
+fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+console.log(`\n========================================`);
+console.log(`Compilando APK Versionada: v${version}`);
+console.log(`========================================\n`);
+
+// 2. Configurar variables de entorno con JDK 21 portable
+const javaHome = path.resolve(rootDir, 'android-tools', 'jdk-21.0.6+7');
+const androidHome = path.resolve(rootDir, 'android-tools');
+const env = {
+  ...process.env,
+  JAVA_HOME: javaHome,
+  ANDROID_HOME: androidHome,
+  PATH: `${path.resolve(javaHome, 'bin')};${process.env.PATH}`,
+};
+
+// 3. Ejecutar gradle assembleDebug
+console.log('[1/2] Ejecutando Gradle assembleDebug...');
+const gradlewCmd = process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew';
+execSync(`${gradlewCmd} assembleDebug --no-daemon`, {
+  cwd: androidDir,
+  env,
+  stdio: 'inherit',
+});
+
+// 4. Copiar APK con nombre versionado exacto
+const sourceApk = path.resolve(
+  androidDir,
+  'app',
+  'build',
+  'outputs',
+  'apk',
+  'debug',
+  'app-debug.apk'
+);
+
+const destApkName = `AsistenteVisual_v${version}.apk`;
+const destApkPath = path.resolve(rootDir, destApkName);
+const latestApkPath = path.resolve(rootDir, 'AsistenteVisual.apk');
+
+if (fs.existsSync(sourceApk)) {
+  fs.copyFileSync(sourceApk, destApkPath);
+  fs.copyFileSync(sourceApk, latestApkPath);
+  
+  const stats = fs.statSync(destApkPath);
+  const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);
+  
+  console.log(`\n========================================`);
+  console.log(`✓ APK Generada con éxito:`);
+  console.log(`  -> ${destApkName} (${sizeMb} MB)`);
+  console.log(`  -> AsistenteVisual.apk (acceso rápido)`);
+  console.log(`Ubicación: ${destApkPath}`);
+  console.log(`========================================\n`);
+} else {
+  console.error('Error: No se encontró el APK generado en ' + sourceApk);
+  process.exit(1);
+}
+

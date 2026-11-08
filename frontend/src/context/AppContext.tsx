@@ -71,99 +71,87 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [userName] = useState('Melanie');
-  const [userEmail, setUserEmail] = useState('melanie.bermeo@gmail.com');
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
+  // 1. User state con persistencia local real
+  const [userName, setUserName] = useState<string>(() => {
+    return localStorage.getItem('asistente_user_name') || '';
+  });
+  const [userEmail, setUserEmail] = useState<string>(() => {
+    return localStorage.getItem('asistente_user_email') || '';
+  });
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
+    return localStorage.getItem('asistente_is_logged_in') === 'true';
+  });
 
-  // Settings
-  const [speechRate, setSpeechRateState] = useState(1.0);
-  const [wakeWord, setWakeWordState] = useState('Asistente');
-  const [vibrateEnabled, setVibrateEnabled] = useState(true);
+  // 2. Settings con persistencia
+  const [speechRate, setSpeechRateState] = useState<number>(() => {
+    const saved = localStorage.getItem('asistente_speech_rate');
+    return saved ? parseFloat(saved) : 1.0;
+  });
+  const [wakeWord, setWakeWordState] = useState<string>(() => {
+    return localStorage.getItem('asistente_wake_word') || 'Asistente';
+  });
+  const [vibrateEnabled, setVibrateEnabledState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('asistente_vibrate_enabled');
+    return saved !== null ? saved === 'true' : true;
+  });
 
-  // Initial contacts based on prototype
-  const [contacts, setContacts] = useState<EmergencyContact[]>([
-    {
-      id: 'c1',
-      name: 'Rosa Bermeo',
-      relationship: 'Madre',
-      phone: '0991234567',
-      email: 'rosa.bermeo@gmail.com',
-      notifyBy: 'email',
-      isPrimary: true,
-      isDeleted: false,
-    },
-    {
-      id: 'c2',
-      name: 'Carlos Bermeo',
-      relationship: 'Hermano',
-      phone: '0987654321',
-      email: 'carlos@gmail.com',
-      notifyBy: 'email',
-      isPrimary: false,
-      isDeleted: false,
-    },
-  ]);
+  // 3. Contactos reales (inicialmente vacíos o los que el usuario guarde)
+  const [contacts, setContacts] = useState<EmergencyContact[]>(() => {
+    try {
+      const saved = localStorage.getItem('asistente_contacts_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
-  // Initial sessions & alerts history
-  const [sessions] = useState<HistorySession[]>([
-    {
-      id: 's1',
-      type: 'detection',
-      title: 'Detección de objetos',
-      dateGroup: 'HOY',
-      timeRange: '18:05 – 18:31',
-      countDetail: '32 detecciones',
-      status: 'Finalizada',
-    },
-    {
-      id: 's2',
-      type: 'scanner',
-      title: 'Escáner visual',
-      dateGroup: 'HOY',
-      timeRange: '11:20 – 11:22',
-      countDetail: '1 lectura',
-      status: 'Finalizada',
-    },
-    {
-      id: 's3',
-      type: 'detection',
-      title: 'Detección de objetos',
-      dateGroup: 'AYER',
-      timeRange: '06:30 – 06:42',
-      countDetail: '14 detecciones',
-      status: 'Finalizada',
-    },
-    {
-      id: 's4',
-      type: 'scanner',
-      title: 'Escáner visual',
-      dateGroup: 'AYER',
-      timeRange: '06:15 – 06:18',
-      countDetail: '3 lecturas',
-      status: 'Finalizada',
-    },
-  ]);
+  // 4. Historial real (inicialmente vacío o el que el usuario genere)
+  const [sessions] = useState<HistorySession[]>(() => {
+    try {
+      const saved = localStorage.getItem('asistente_sessions_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
-  const [alerts, setAlerts] = useState<HistoryAlert[]>([
-    {
-      id: 'a1',
-      timestamp: '06:40',
-      dateGroup: 'HOY',
-      contactsNotifiedCount: 2,
-      severity: 'Alta',
-      location: 'Milagro, Guayas (-2.1497, -79.6036)',
-      coords: { lat: -2.1497, lng: -79.6036 },
-    },
-  ]);
+  const [alerts, setAlerts] = useState<HistoryAlert[]>(() => {
+    try {
+      const saved = localStorage.getItem('asistente_alerts_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Guardar en almacenamiento del teléfono automáticamente
+  useEffect(() => {
+    localStorage.setItem('asistente_contacts_v1', JSON.stringify(contacts));
+  }, [contacts]);
+
+  useEffect(() => {
+    localStorage.setItem('asistente_sessions_v1', JSON.stringify(sessions));
+  }, [sessions]);
+
+  useEffect(() => {
+    localStorage.setItem('asistente_alerts_v1', JSON.stringify(alerts));
+  }, [alerts]);
+
+  const setVibrateEnabled = (v: boolean) => {
+    setVibrateEnabledState(v);
+    localStorage.setItem('asistente_vibrate_enabled', String(v));
+  };
 
   // Sync settings with voice engine
   const setSpeechRate = (rate: number) => {
     setSpeechRateState(rate);
+    localStorage.setItem('asistente_speech_rate', String(rate));
     globalVoiceEngine.setSpeechRate(rate);
   };
 
   const setWakeWord = (word: string) => {
     setWakeWordState(word);
+    localStorage.setItem('asistente_wake_word', word);
     globalVoiceEngine.setWakeWord(word);
   };
 
@@ -202,13 +190,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const login = (email: string) => {
+  const login = (email: string, name?: string) => {
+    const finalName = name || email.split('@')[0] || 'Usuario';
     setUserEmail(email);
+    setUserName(finalName);
     setIsLoggedIn(true);
+    localStorage.setItem('asistente_user_email', email);
+    localStorage.setItem('asistente_user_name', finalName);
+    localStorage.setItem('asistente_is_logged_in', 'true');
   };
 
   const logout = () => {
     setIsLoggedIn(false);
+    localStorage.setItem('asistente_is_logged_in', 'false');
   };
 
   const addContact = (c: Omit<EmergencyContact, 'id'>) => {

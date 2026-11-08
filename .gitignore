@@ -7,3 +7,12 @@ android/app/build/
 android/.gradle/
 *.log
 
+# Herramientas de compilacion portables locales (no subir a Git)
+android-tools/
+*.zip
+*.apk
+local.properties
+.gradle/
+build/
+
+
