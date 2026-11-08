@@ -58,10 +58,19 @@ class NativeGoogleAuthPlugin : Plugin() {
                 put("photoUrl", account.photoUrl?.toString() ?: "")
                 put("idToken", account.idToken ?: "")
                 put("serverAuthCode", account.serverAuthCode ?: "")
+                put("cancelled", false)
             }
             call.resolve(ret)
         } catch (e: ApiException) {
-            call.reject("Google Sign-In cancelado o con error (Código ${e.statusCode}): ${e.message}", e)
+            // Cancelación voluntaria del usuario (12501 = SIGN_IN_CANCELLED, 16 = CANCELED, 12502 = CURRENTLY_IN_PROGRESS)
+            if (e.statusCode == 12501 || e.statusCode == 16 || e.statusCode == 12502) {
+                val ret = JSObject().apply {
+                    put("cancelled", true)
+                }
+                call.resolve(ret)
+                return
+            }
+            call.reject("No se pudo iniciar sesión con Google (Código ${e.statusCode})", e)
         }
     }
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AppProvider } from './context/AppContext';
+import { AppProvider, useApp } from './context/AppContext';
 import { AppLayout } from './components/AppLayout';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 
@@ -17,38 +17,94 @@ import { SettingsScreen } from './pages/SettingsScreen';
 import { VoicePracticeScreen } from './pages/VoicePracticeScreen';
 import { HistoryScreen } from './pages/HistoryScreen';
 
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isLoggedIn } = useApp();
+  if (!isLoggedIn) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+};
+
+const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isLoggedIn } = useApp();
+  if (isLoggedIn) {
+    return <Navigate to="/inicio" replace />;
+  }
+  return <>{children}</>;
+};
+
+const RootRedirect: React.FC = () => {
+  const { isLoggedIn } = useApp();
+  return <Navigate to={isLoggedIn ? '/inicio' : '/login'} replace />;
+};
+
+const AppRoutes: React.FC = () => {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Raíz redirige según estado de sesión */}
+        <Route path="/" element={<RootRedirect />} />
+
+        {/* Rutas de autenticación públicas */}
+        <Route
+          path="/login"
+          element={
+            <PublicRoute>
+              <LoginScreen />
+            </PublicRoute>
+          }
+        />
+        <Route
+          path="/registro"
+          element={
+            <PublicRoute>
+              <RegisterStep1Screen />
+            </PublicRoute>
+          }
+        />
+        <Route
+          path="/registro-contacto"
+          element={
+            <PublicRoute>
+              <RegisterStep2EmergencyScreen />
+            </PublicRoute>
+          }
+        />
+
+        {/* Flujos de emergencia (siempre accesibles) */}
+        <Route path="/sos" element={<SendingAlertScreen />} />
+        <Route path="/alerta-enviada" element={<AlertSentScreen />} />
+
+        {/* Aplicación principal protegida (requiere login) */}
+        <Route
+          element={
+            <ProtectedRoute>
+              <AppLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/inicio" element={<HomeScreen />} />
+          <Route path="/deteccion" element={<ObjectDetectionScreen />} />
+          <Route path="/escaner" element={<VisualScannerScreen />} />
+          <Route path="/contactos" element={<ContactsCrudScreen />} />
+          <Route path="/ajustes" element={<SettingsScreen />} />
+          <Route path="/practica-voz" element={<VoicePracticeScreen />} />
+          <Route path="/historial" element={<HistoryScreen />} />
+        </Route>
+
+        {/* Fallback */}
+        <Route path="*" element={<RootRedirect />} />
+      </Routes>
+    </BrowserRouter>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <AppProvider>
       {/* Auto-Update Modal activo en toda la app */}
       <UpdateNotificationModal />
-      <BrowserRouter>
-        <Routes>
-          {/* Public / Auth routes */}
-          <Route path="/" element={<Navigate to="/inicio" replace />} />
-          <Route path="/login" element={<LoginScreen />} />
-          <Route path="/registro" element={<RegisterStep1Screen />} />
-          <Route path="/registro-contacto" element={<RegisterStep2EmergencyScreen />} />
-
-          {/* Emergency full-screen flows */}
-          <Route path="/sos" element={<SendingAlertScreen />} />
-          <Route path="/alerta-enviada" element={<AlertSentScreen />} />
-
-          {/* Main App with persistent navigation layout */}
-          <Route element={<AppLayout />}>
-            <Route path="/inicio" element={<HomeScreen />} />
-            <Route path="/deteccion" element={<ObjectDetectionScreen />} />
-            <Route path="/escaner" element={<VisualScannerScreen />} />
-            <Route path="/contactos" element={<ContactsCrudScreen />} />
-            <Route path="/ajustes" element={<SettingsScreen />} />
-            <Route path="/practica-voz" element={<VoicePracticeScreen />} />
-            <Route path="/historial" element={<HistoryScreen />} />
-          </Route>
-
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/inicio" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <AppRoutes />
     </AppProvider>
   );
 };

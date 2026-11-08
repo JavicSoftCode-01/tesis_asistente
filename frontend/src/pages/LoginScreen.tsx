@@ -167,31 +167,24 @@ export const LoginScreen: React.FC = () => {
               try {
                 await globalVoiceEngine.speak('Abriendo selector de cuentas de Google');
                 const res = await NativeGoogleAuth.signIn({ serverClientId: GOOGLE_CLIENT_ID });
-                if (res && res.email) {
+                
+                // Si el usuario canceló voluntariamente, retorno limpio sin errores
+                if (res?.cancelled) {
+                  return;
+                }
+
+                if (res?.email) {
                   const displayName = res.name || res.email.split('@')[0];
                   login(res.email, displayName);
                   await globalVoiceEngine.speak(`Bienvenido, ${displayName}`);
                   navigate('/inicio');
-                } else {
-                  throw new Error('No se recibió correo de la cuenta Google');
                 }
               } catch (err: any) {
-                console.warn('Google Sign-In fallback:', err);
-                const msg = err.message || String(err);
-                setGoogleError(msg);
-                
-                // Fallback interactivo accesible para no bloquear al usuario
-                const ingresarManual = window.confirm(
-                  `Google Sign-In en Android requiere credenciales registradas.\n\n¿Deseas vincular tu correo de Google directamente ahora?`
-                );
-                if (ingresarManual) {
-                  const correo = window.prompt('Introduce tu correo de Google (@gmail.com):');
-                  if (correo && correo.includes('@')) {
-                    const nombre = window.prompt('Introduce tu nombre:') || correo.split('@')[0];
-                    login(correo, nombre);
-                    await globalVoiceEngine.speak(`Bienvenido, ${nombre}`);
-                    navigate('/inicio');
-                  }
+                console.warn('Google Sign-In:', err);
+                const msg = String(err?.message || err);
+                // No mostrar ningún mensaje si fue cancelación por el usuario
+                if (!msg.includes('12501') && !msg.includes('cancel') && !msg.includes('16')) {
+                  setGoogleError('No se pudo conectar con el servicio de Google.');
                 }
               } finally {
                 setGoogleLoading(false);

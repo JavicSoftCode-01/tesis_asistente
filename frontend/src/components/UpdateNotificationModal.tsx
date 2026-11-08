@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { HardwareControls } from '../core/hardware/HardwareControls';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
-import { Download, RefreshCw, X } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { Download, RefreshCw, X, ShieldAlert } from 'lucide-react';
 import { APP_VERSION } from '../version';
 
 interface VersionInfo {
@@ -13,6 +14,7 @@ interface VersionInfo {
 export const CURRENT_APP_VERSION = APP_VERSION;
 
 export const UpdateNotificationModal: React.FC = () => {
+  const { logout } = useApp();
   const [updateAvailable, setUpdateAvailable] = useState<VersionInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadReady, setDownloadReady] = useState(false);
@@ -61,7 +63,11 @@ export const UpdateNotificationModal: React.FC = () => {
 
   const handleInstall = async () => {
     setIsDownloading(true);
-    await globalVoiceEngine.speak('Descargando actualización. Toca la notificación superior cuando termine o espera el instalador.');
+    // Cerrar sesión antes de instalar para que la nueva versión arranque en login
+    logout();
+    await globalVoiceEngine.speak(
+      'Descargando actualización. Al terminar, la sesión se cerrará y deberás volver a iniciar sesión.'
+    );
 
     try {
       await HardwareControls.installApkFromUrl({ url: updateAvailable.apkUrl });
@@ -112,6 +118,14 @@ export const UpdateNotificationModal: React.FC = () => {
         <p className="text-xs font-semibold text-[#586B7B] leading-relaxed">
           {updateAvailable.changelog || 'Hay una nueva versión disponible con mejoras de navegación y rendimiento.'}
         </p>
+
+        {/* Mensaje de cierre de sesión por actualización */}
+        <div className="bg-[#FFF8E7] border border-[#F1A68E] rounded-xl p-3 flex items-start gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-[#D9822B] shrink-0 mt-0.5" />
+          <p className="text-[11px] text-[#7A3E26] font-medium leading-relaxed">
+            Después de descargar la última actualización la sesión se cerrará. Vuelva a iniciar sesión después de la actualización.
+          </p>
+        </div>
 
         <div className="pt-2 flex flex-col gap-2">
           <button

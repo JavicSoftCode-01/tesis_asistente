@@ -3,14 +3,15 @@ import { registerPlugin } from '@capacitor/core';
 export const GOOGLE_CLIENT_ID = '1076463098041-9e6ddc7oj2vcf44eu8jjsjf5upejuqv8.apps.googleusercontent.com';
 
 export interface GoogleAuthUser {
-  id: string;
-  email: string;
-  name: string;
+  id?: string;
+  email?: string;
+  name?: string;
   givenName?: string;
   familyName?: string;
   photoUrl?: string;
   idToken?: string;
   serverAuthCode?: string;
+  cancelled?: boolean;
 }
 
 export interface NativeGoogleAuthPlugin {
