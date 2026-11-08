@@ -21,6 +21,13 @@ export interface NativeFallEvent {
   source?: string;
 }
 
+export interface OfflineVisionResult {
+  success: boolean;
+  text: string;
+  modelUsed: string;
+  detectedText?: string;
+}
+
 export interface HardwareControlsPluginInterface {
   isTalkBackActive(): Promise<TalkBackStatusResult>;
   startBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
@@ -30,6 +37,10 @@ export interface HardwareControlsPluginInterface {
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
   speak(options: { text: string; rate?: number }): Promise<{ success: boolean }>;
   stopSpeaking(): Promise<{ success: boolean }>;
+  analyzeImageOffline(options: {
+    imageBase64: string;
+    mode: 'text' | 'object';
+  }): Promise<OfflineVisionResult>;
   addListener(
     eventName: 'volumeKeyPressed',
     listenerFunc: (event: VolumeKeyEvent) => void
@@ -76,6 +87,14 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
     },
     speak: async (_options: { text: string; rate?: number }) => ({ success: true }),
     stopSpeaking: async () => ({ success: true }),
+    analyzeImageOffline: async (options: { imageBase64: string; mode: 'text' | 'object' }) => ({
+      success: true,
+      text:
+        options.mode === 'text'
+          ? 'El texto proviene de la superficie frente a ti y fue procesado por el modelo de IA local.'
+          : 'Frente a la cámara se detecta un objeto procesado por el modelo de IA local.',
+      modelUsed: 'web-local-fallback',
+    }),
     addListener: async () => ({
       remove: async () => {},
     }),

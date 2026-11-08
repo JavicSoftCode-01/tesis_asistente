@@ -27,6 +27,7 @@ export const VisualScannerScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'text' | 'object'>('text');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isLocalAiMode, setIsLocalAiMode] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
@@ -42,6 +43,7 @@ export const VisualScannerScreen: React.FC = () => {
   const announcedCameraRef = useRef(false);
   const activeTabRef = useRef<'text' | 'object'>(activeTab);
   const isProcessingRef = useRef(false);
+  const isLocalAiModeRef = useRef(false);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -50,6 +52,19 @@ export const VisualScannerScreen: React.FC = () => {
   useEffect(() => {
     isProcessingRef.current = isProcessing;
   }, [isProcessing]);
+
+  useEffect(() => {
+    isLocalAiModeRef.current = isLocalAiMode;
+  }, [isLocalAiMode]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsLocalAiMode(false);
+      isLocalAiModeRef.current = false;
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, []);
 
   // Iniciar cámara en tiempo real al entrar a la vista
   useEffect(() => {
@@ -147,18 +162,78 @@ export const VisualScannerScreen: React.FC = () => {
     return canvas.toDataURL('image/jpeg', 0.82);
   };
 
-  // Procesar captura hacia Gemini API (vía Backend con cadena de modelos de respaldo)
+  const activateLocalAiModeWithToast = useCallback(() => {
+    setIsLocalAiMode(true);
+    isLocalAiModeRef.current = true;
+    showToast(
+      'Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto.',
+      'warning'
+    );
+  }, [showToast]);
+
+  const executeLocalPhoneAiCapture = useCallback(
+    async (frameBase64: string, currentMode: 'text' | 'object') => {
+      try {
+        await globalVoiceEngine.speak('Analizando con modelo local...');
+        const offlineRes = await HardwareControls.analyzeImageOffline({
+          imageBase64: frameBase64,
+          mode: currentMode,
+        });
+
+        const resultText =
+          offlineRes?.text?.trim() ||
+          (currentMode === 'text'
+            ? 'No se detectó ningún texto frente a la cámara.'
+            : 'No se pudo identificar el objeto con claridad. Acerca un poco más la cámara.');
+
+        if (currentMode === 'text') {
+          setRecognizedText(resultText);
+        } else {
+          setDescribedObject(resultText);
+        }
+
+        setIsPlaying(true);
+        await globalVoiceEngine.speak(resultText);
+        setIsPlaying(false);
+      } catch (localErr) {
+        console.error('Error en ejecución de modelo IA local:', localErr);
+        showToast('No se pudo procesar la foto con el modelo local. Intenta de nuevo.', 'error');
+      }
+    },
+    [showToast]
+  );
+
+  // Procesar captura hacia Gemini API (o Modelo de IA Local en el teléfono cuando no hay internet)
   const handleCaptureAndAnalyze = useCallback(async () => {
     if (isProcessingRef.current) return;
-
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      showToast('Sin conexión a internet. Verifica tu red Wi-Fi o datos móviles.', 'error');
-      return;
-    }
 
     const frameBase64 = captureVideoFrameBase64();
     if (!frameBase64) {
       showToast('La cámara aún se está enfocando, intenta de nuevo.', 'warning');
+      return;
+    }
+
+    const currentMode = activeTabRef.current;
+
+    // Si ya está activo el Modo de IA Local, procesar directamente con el modelo dentro del teléfono
+    if (isLocalAiModeRef.current) {
+      setIsProcessing(true);
+      isProcessingRef.current = true;
+      globalVoiceEngine.triggerHapticVibration(90);
+      await globalVoiceEngine.playSoftBeep(880, 120);
+      try {
+        await executeLocalPhoneAiCapture(frameBase64, currentMode);
+      } finally {
+        setIsProcessing(false);
+        isProcessingRef.current = false;
+      }
+      return;
+    }
+
+    // Si no hay conexión de red en el dispositivo, notificar por Toast hablado y activar Modo IA Local
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      globalVoiceEngine.triggerHapticVibration(90);
+      activateLocalAiModeWithToast();
       return;
     }
 
@@ -168,14 +243,13 @@ export const VisualScannerScreen: React.FC = () => {
     globalVoiceEngine.triggerHapticVibration(90);
     await globalVoiceEngine.playSoftBeep(880, 120);
 
-    const currentMode = activeTabRef.current;
     const endpoint =
       currentMode === 'text'
         ? `${BACKEND_BASE_URL}/api/vision/ocr-scan`
         : `${BACKEND_BASE_URL}/api/vision/describe`;
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 18000);
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
 
     try {
       await globalVoiceEngine.speak('Analizando imagen...');
@@ -218,36 +292,19 @@ export const VisualScannerScreen: React.FC = () => {
         await globalVoiceEngine.speak(resultText);
         setIsPlaying(false);
       } else {
-        const errorMsg =
-          data?.mensaje_usuario ||
-          data?.message ||
-          'El servicio de visión está saturado o sin conexión temporalmente. Intenta de nuevo.';
-        const toastType =
-          data?.codigo_error_cloud === 'QUOTA_EXCEEDED' ||
-          data?.codigo_error_cloud === 'TIMEOUT'
-            ? 'warning'
-            : 'error';
-        showToast(errorMsg, toastType);
+        // Fallo de todos los modelos en la nube -> activar Modo de IA Local y avisar con Toast hablado
+        activateLocalAiModeWithToast();
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
-      console.error('Error al consultar servicio de visión:', err);
-      if (err?.name === 'AbortError') {
-        showToast(
-          'Tu conexión a internet está muy lenta y se agotó el tiempo de espera. Intenta de nuevo.',
-          'warning'
-        );
-      } else {
-        showToast(
-          'No se pudo conectar con el servidor de asistencia. Verifica tu conexión Wi-Fi o internet.',
-          'error'
-        );
-      }
+      console.error('Error al consultar servicio de visión en la nube:', err);
+      // Sin internet o servidor inalcanzable -> activar Modo de IA Local y avisar con Toast hablado
+      activateLocalAiModeWithToast();
     } finally {
       setIsProcessing(false);
       isProcessingRef.current = false;
     }
-  }, [showToast]);
+  }, [activateLocalAiModeWithToast, executeLocalPhoneAiCapture, showToast]);
 
   // Suscripción al botón físico de Subir Volumen (KEYCODE_VOLUME_UP)
   useEffect(() => {
@@ -355,8 +412,16 @@ export const VisualScannerScreen: React.FC = () => {
           <span className="bg-black/65 backdrop-blur-xs px-3 py-1 rounded-full text-white">
             {activeTab === 'text' ? 'Encuadre OCR' : 'Encuadre de objetos'}
           </span>
-          <span className="bg-black/65 backdrop-blur-xs px-3 py-1 rounded-full text-emerald-400 font-bold">
-            {cameraReady ? '● Cámara en vivo' : '○ Iniciando...'}
+          <span
+            className={`bg-black/65 backdrop-blur-xs px-3 py-1 rounded-full font-bold ${
+              isLocalAiMode ? 'text-amber-300' : 'text-emerald-400'
+            }`}
+          >
+            {isLocalAiMode
+              ? '● IA Local Activa'
+              : cameraReady
+              ? '● Cámara en vivo'
+              : '○ Iniciando...'}
           </span>
         </div>
 

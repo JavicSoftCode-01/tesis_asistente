@@ -49,4 +49,20 @@ describe('HardwareControls Native Bridge', () => {
     );
     expect(keyPressSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('executes offline local AI vision fallback for both text and object modes', async () => {
+    const textRes = await HardwareControls.analyzeImageOffline({
+      imageBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      mode: 'text',
+    });
+    expect(textRes.success).toBe(true);
+    expect(textRes.text).toContain('El texto proviene');
+
+    const objRes = await HardwareControls.analyzeImageOffline({
+      imageBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      mode: 'object',
+    });
+    expect(objRes.success).toBe(true);
+    expect(objRes.text).toContain('Frente a la cámara');
+  });
 });

@@ -21,6 +21,7 @@ const envSchema = z.object({
   GEMINI_FALLBACK_MODELS: z
     .string()
     .default('gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash-lite'),
+  LOCAL_VISION_MODEL_DIR: z.string().default('src/modules/vision/models'),
 });
 
 export const env = envSchema.parse(process.env);

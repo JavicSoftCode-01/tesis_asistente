@@ -1,0 +1,18 @@
+{
+  "engine": "Google-MLKit-Bundled-Edge-VLM",
+  "version": "1.0.26",
+  "executionMode": "LOCAL_ON_DEVICE_AND_EDGE",
+  "models": {
+    "ocr": {
+      "id": "google-mlkit-text-recognition-v2-bundled",
+      "task": "OCR_TEXTO",
+      "promptTemplate": "El texto proviene de {superficie} y dice: {texto}"
+    },
+    "describe": {
+      "id": "google-mlkit-image-labeling-bundled",
+      "task": "DESCRIPCION_OBJETO",
+      "promptTemplate": "Frente a la cámara se detecta: {descripcion}"
+    }
+  }
+}
+

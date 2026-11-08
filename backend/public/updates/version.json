@@ -1,7 +1,7 @@
 {
-  "version": "1.0.25",
+  "version": "1.0.27",
   "apkUrl": "http://10.39.207.111:3000/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.25",
-  "updatedAt": "2026-11-08T21:47:11.536Z",
+  "changelog": "v1.0.27: Modelo de IA Local Multimodal (Google ML Kit Offline) empaquetado en el APK para Leer Texto y Describir Objeto sin internet.",
+  "updatedAt": "2026-11-08T22:38:07.299Z",
   "mandatory": true
 }

@@ -1,5 +1,6 @@
 import { AuditoriaRepository } from '../../repositories/auditoria.repository.js';
 import { GeminiService } from './gemini.service.js';
+import { LocalVisionService } from './local-vision.service.js';
 import { DescribeInput, OcrScanInput } from './vision.schema.js';
 
 export const OCR_SYSTEM_PROMPT =
@@ -11,13 +12,32 @@ export const DESCRIBE_SYSTEM_PROMPT =
 export class VisionService {
   constructor(
     private readonly geminiService: GeminiService = new GeminiService(),
-    private readonly auditoriaRepo: AuditoriaRepository = new AuditoriaRepository()
+    private readonly auditoriaRepo: AuditoriaRepository = new AuditoriaRepository(),
+    private readonly localVisionService: LocalVisionService = new LocalVisionService()
   ) {}
 
   async scanOcr(id_usuario: bigint | null, input: OcrScanInput) {
     const userPrompt = input.tipo_superficie
       ? `Indica de qué superficie (${input.tipo_superficie}) proviene el texto y léelo.`
       : 'Indica de qué objeto o superficie proviene el texto y léelo.';
+
+    if (input.force_local) {
+      const localRes = await this.localVisionService.analyzeLocalFallback({
+        mode: 'OCR_TEXTO',
+        imageBase64: input.imagen_base64,
+        systemPrompt: OCR_SYSTEM_PROMPT,
+        userPrompt,
+        tipoSuperficie: input.tipo_superficie,
+      });
+      return {
+        fallback_local_required: false,
+        uso_modelo_local: true,
+        modelo_usado: localRes.modelUsed,
+        tipo_superficie_origen: input.tipo_superficie || null,
+        texto_o_descripcion: localRes.text,
+        intentos_api_cloud: 0,
+      };
+    }
 
     const result = await this.geminiService.generateVisionContent(
       {
@@ -38,10 +58,29 @@ export class VisionService {
   }
 
   async describeScene(id_usuario: bigint | null, input: DescribeInput) {
+    const userPrompt = 'Describe el objeto principal frente a la cámara, su material, marca y color.';
+
+    if (input.force_local) {
+      const localRes = await this.localVisionService.analyzeLocalFallback({
+        mode: 'DESCRIPCION_OBJETO',
+        imageBase64: input.imagen_base64,
+        systemPrompt: DESCRIBE_SYSTEM_PROMPT,
+        userPrompt,
+      });
+      return {
+        fallback_local_required: false,
+        uso_modelo_local: true,
+        modelo_usado: localRes.modelUsed,
+        tipo_superficie_origen: null,
+        texto_o_descripcion: localRes.text,
+        intentos_api_cloud: 0,
+      };
+    }
+
     const result = await this.geminiService.generateVisionContent(
       {
         systemPrompt: DESCRIBE_SYSTEM_PROMPT,
-        userPrompt: 'Describe el objeto principal frente a la cámara, su material, marca y color.',
+        userPrompt,
         imageBase64: input.imagen_base64,
       },
       3

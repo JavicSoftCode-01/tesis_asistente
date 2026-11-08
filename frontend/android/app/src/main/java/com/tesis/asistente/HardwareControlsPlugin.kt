@@ -2,12 +2,14 @@ package com.tesis.asistente
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import android.util.Base64
 import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
@@ -15,6 +17,11 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
 
 @CapacitorPlugin(name = "HardwareControls")
@@ -311,6 +318,172 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             call.resolve(JSObject().put("status", "downloading").put("downloadId", downloadId))
         } catch (e: Exception) {
             call.reject("Error al iniciar descarga de APK: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Modelo de IA Local Multimodal (Google ML Kit Bundled Offline):
+     * Procesa imagen Base64 100% sin internet dentro del teléfono para Leer Texto y Describir Objeto
+     * manteniendo la misma estructura de respuesta que los prompts en la nube.
+     */
+    @PluginMethod
+    fun analyzeImageOffline(call: PluginCall) {
+        val rawBase64 = call.getString("imageBase64") ?: return call.reject("imageBase64 requerido")
+        val mode = call.getString("mode") ?: "text"
+
+        try {
+            val cleanBase64 = rawBase64.substringAfter("base64,", rawBase64)
+            val decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+            val bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+                ?: return call.reject("No se pudo decodificar la imagen capturada")
+
+            val inputImage = InputImage.fromBitmap(bitmap, 0)
+            val textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val labelerOptions = ImageLabelerOptions.Builder()
+                .setConfidenceThreshold(0.55f)
+                .build()
+            val imageLabeler = ImageLabeling.getClient(labelerOptions)
+
+            imageLabeler.process(inputImage)
+                .addOnSuccessListener { labels ->
+                    val spanishLabels = labels
+                        .map { translateLabelToSpanish(it.text) }
+                        .distinct()
+                        .take(4)
+
+                    textRecognizer.process(inputImage)
+                        .addOnSuccessListener { visionText ->
+                            val rawText = visionText.text
+                                .replace(Regex("\\s+"), " ")
+                                .trim()
+
+                            val finalResponse = if (mode == "text") {
+                                if (rawText.isEmpty()) {
+                                    "No se detectó ningún texto frente a la cámara."
+                                } else {
+                                    val surface = inferSurfaceFromLabels(spanishLabels)
+                                    val clipped = if (rawText.length > 260) rawText.take(260) + "..." else rawText
+                                    "El texto proviene de $surface y dice: $clipped"
+                                }
+                            } else {
+                                // Modo describir objeto
+                                val mainObjects = if (spanishLabels.isNotEmpty()) {
+                                    spanishLabels.joinToString(", ")
+                                } else {
+                                    "un objeto frente a ti"
+                                }
+
+                                if (rawText.isNotEmpty()) {
+                                    val brandSnippet = if (rawText.length > 75) rawText.take(75) + "..." else rawText
+                                    "Frente a la cámara se observa $mainObjects, con inscripción o marca visible: $brandSnippet."
+                                } else {
+                                    "Frente a la cámara se observa $mainObjects."
+                                }
+                            }
+
+                            val ret = JSObject().apply {
+                                put("success", true)
+                                put("text", finalResponse)
+                                put("modelUsed", "google-mlkit-offline-on-device")
+                                put("detectedText", rawText)
+                            }
+                            call.resolve(ret)
+                        }
+                        .addOnFailureListener { err ->
+                            call.reject("Error en lectura de texto local: ${err.message}", err)
+                        }
+                }
+                .addOnFailureListener { err ->
+                    // Si falla etiquetado visual, ejecutar al menos OCR de texto
+                    textRecognizer.process(inputImage)
+                        .addOnSuccessListener { visionText ->
+                            val rawText = visionText.text.replace(Regex("\\s+"), " ").trim()
+                            val fallbackText = if (mode == "text") {
+                                if (rawText.isEmpty()) {
+                                    "No se detectó ningún texto frente a la cámara."
+                                } else {
+                                    "El texto proviene de la superficie frente a ti y dice: $rawText"
+                                }
+                            } else {
+                                if (rawText.isNotEmpty()) {
+                                    "Objeto frente a la cámara con etiqueta o texto: $rawText."
+                                } else {
+                                    "No se pudo identificar el objeto con claridad. Acerca un poco más la cámara."
+                                }
+                            }
+                            val ret = JSObject().apply {
+                                put("success", true)
+                                put("text", fallbackText)
+                                put("modelUsed", "google-mlkit-offline-on-device")
+                            }
+                            call.resolve(ret)
+                        }
+                        .addOnFailureListener { innerErr ->
+                            call.reject("Error en modelo local: ${innerErr.message}", innerErr)
+                        }
+                }
+        } catch (e: Exception) {
+            call.reject("Error procesando imagen en modelo local: ${e.message}", e)
+        }
+    }
+
+    private fun inferSurfaceFromLabels(spanishLabels: List<String>): String {
+        val joined = spanishLabels.joinToString(" ").lowercase(Locale.getDefault())
+        return when {
+            joined.contains("botella") || joined.contains("bebida") || joined.contains("líquido") -> "una botella o envase"
+            joined.contains("papel") || joined.contains("documento") || joined.contains("texto") || joined.contains("libro") || joined.contains("cuaderno") -> "una hoja o documento"
+            joined.contains("pantalla") || joined.contains("monitor") || joined.contains("teléfono") || joined.contains("computadora") -> "una pantalla electrónica"
+            joined.contains("caja") || joined.contains("empaque") || joined.contains("cartón") || joined.contains("producto") -> "una caja o empaque"
+            joined.contains("lata") || joined.contains("metal") -> "un envase metálico o lata"
+            joined.contains("letrero") || joined.contains("señal") || joined.contains("cartel") -> "un letrero"
+            spanishLabels.isNotEmpty() -> spanishLabels.first()
+            else -> "la superficie frente a ti"
+        }
+    }
+
+    private fun translateLabelToSpanish(label: String): String {
+        return when (label.trim().lowercase(Locale.US)) {
+            "bottle", "water bottle", "plastic bottle", "glass bottle" -> "una botella o envase"
+            "drink", "beverage", "soft drink", "liquid" -> "un envase de bebida"
+            "glass", "wine glass", "cup", "mug", "coffee cup", "tableware", "drinkware" -> "un vaso o taza"
+            "can", "tin can", "aluminum can", "beverage can" -> "una lata metálica"
+            "paper", "paper product", "document", "letter", "receipt", "invoice" -> "una hoja de papel o documento"
+            "book", "publication", "magazine", "notebook", "novel" -> "un libro o cuaderno"
+            "box", "cardboard", "shipping box", "packaging and labeling", "package" -> "una caja o empaque"
+            "food", "snack", "fruit", "vegetable", "cuisine", "dish", "ingredient" -> "un alimento o producto comestible"
+            "medicine", "pharmaceutical drug", "pill", "prescription drug" -> "un envase de medicamento"
+            "mobile phone", "smartphone", "telephony", "communication device", "portable communications device" -> "un teléfono celular"
+            "computer", "laptop", "personal computer", "netbook", "computer hardware" -> "una computadora portátil"
+            "computer monitor", "display device", "television", "screen", "flat panel display" -> "una pantalla o monitor"
+            "computer keyboard", "keyboard", "input device", "office equipment" -> "un teclado"
+            "mouse", "computer mouse" -> "un ratón de computadora"
+            "chair", "office chair", "armchair" -> "una silla"
+            "table", "desk", "coffee table", "dining table" -> "una mesa o escritorio"
+            "furniture", "couch", "sofa", "bed" -> "un mueble"
+            "door", "doorway", "gate" -> "una puerta"
+            "window", "shade", "curtain" -> "una ventana"
+            "stairs", "step", "handrail" -> "unas escaleras"
+            "wall", "brick", "plaster" -> "una pared"
+            "floor", "flooring", "tile", "wood", "hardwood" -> "el piso o superficie de madera"
+            "person", "human", "man", "woman", "face", "hand", "finger", "arm" -> "una persona o mano"
+            "clothing", "shirt", "t-shirt", "jacket", "trousers", "jeans", "sleeve" -> "una prenda de vestir"
+            "footwear", "shoe", "sneakers", "boot" -> "calzado o zapatos"
+            "bag", "handbag", "backpack", "luggage and bags" -> "un bolso o mochila"
+            "eyeglasses", "glasses", "sunglasses", "eyewear" -> "unos lentes o gafas"
+            "watch", "clock" -> "un reloj"
+            "key", "keychain" -> "unas llaves"
+            "money", "cash", "banknote", "coin", "currency" -> "dinero o billete"
+            "car", "vehicle", "motor vehicle", "automotive", "wheel", "tire" -> "un vehículo o automóvil"
+            "bicycle", "motorcycle" -> "una bicicleta o motocicleta"
+            "plant", "houseplant", "flower", "tree", "leaf" -> "una planta"
+            "dog", "cat", "pet", "animal" -> "una mascota o animal"
+            "sign", "signage", "street sign", "poster", "banner" -> "un letrero o cartel"
+            "font", "text", "handwriting", "calligraphy" -> "texto impreso"
+            "plastic" -> "material plástico"
+            "metal", "steel", "silver", "aluminum" -> "material metálico"
+            "cosmetics", "personal care", "lotion", "perfume" -> "un artículo de cuidado personal"
+            "tool", "pen", "pencil", "office supplies", "writing implement" -> "un útil de oficina o bolígrafo"
+            else -> "un objeto (${label.lowercase(Locale.getDefault())})"
         }
     }
 }
