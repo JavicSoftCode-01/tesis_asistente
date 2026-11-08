@@ -22,8 +22,9 @@ class MainActivity : BridgeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Register custom native hardware plugin before super.onCreate
+        // Register custom native hardware and Google auth plugins before super.onCreate
         registerPlugin(HardwareControlsPlugin::class.java)
+        registerPlugin(NativeGoogleAuthPlugin::class.java)
         super.onCreate(savedInstanceState)
         activeActivity = this
     }

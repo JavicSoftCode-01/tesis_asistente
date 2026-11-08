@@ -24,12 +24,21 @@ if (version === '0.0.0') {
   version = parts.join('.');
 }
 
-// Guardar versión incrementada en package.json
+// Guardar versión incrementada en package.json y src/version.ts
 pkg.version = version;
 fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+
+const versionTsPath = path.resolve(frontendDir, 'src', 'version.ts');
+fs.writeFileSync(versionTsPath, `export const APP_VERSION = '${version}';\n`);
+
 console.log(`\n========================================`);
 console.log(`Compilando APK Versionada: v${version}`);
 console.log(`========================================\n`);
+
+// Compilar frontend con Vite y sincronizar Capacitor antes de Gradle
+console.log('[1/3] Compilando frontend web (Vite) y sincronizando Capacitor...');
+execSync('npm run build', { cwd: frontendDir, stdio: 'inherit' });
+execSync('npx cap sync android', { cwd: frontendDir, stdio: 'inherit' });
 
 // 2. Configurar variables de entorno con JDK 21 portable
 const javaHome = path.resolve(rootDir, 'android-tools', 'jdk-21.0.6+7');
@@ -42,7 +51,7 @@ const env = {
 };
 
 // 3. Ejecutar gradle assembleDebug
-console.log('[1/2] Ejecutando Gradle assembleDebug...');
+console.log('\n[2/3] Ejecutando Gradle assembleDebug...');
 const gradlewCmd = process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew';
 execSync(`${gradlewCmd} assembleDebug --no-daemon`, {
   cwd: androidDir,

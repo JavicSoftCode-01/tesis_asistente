@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { AppLayout } from './components/AppLayout';
+import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 
 import { LoginScreen } from './pages/LoginScreen';
 import { RegisterStep1Screen } from './pages/RegisterStep1Screen';
@@ -19,6 +20,8 @@ import { HistoryScreen } from './pages/HistoryScreen';
 export const App: React.FC = () => {
   return (
     <AppProvider>
+      {/* Auto-Update Modal activo en toda la app */}
+      <UpdateNotificationModal />
       <BrowserRouter>
         <Routes>
           {/* Public / Auth routes */}

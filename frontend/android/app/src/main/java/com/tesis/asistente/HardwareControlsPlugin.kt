@@ -168,12 +168,27 @@ class HardwareControlsPlugin : Plugin() {
         val context = context ?: return call.reject("Context is null")
 
         try {
+            // Verificar permiso para instalar paquetes desconocidos en Android 8+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                val permissionIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(permissionIntent)
+            }
+
+            val downloadsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+            // Limpiar descargas previas para evitar update-1.apk
+            downloadsDir?.listFiles { _, name -> name.startsWith("update") && name.endsWith(".apk") }?.forEach {
+                try { it.delete() } catch (_: Exception) {}
+            }
+
             val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val uri = android.net.Uri.parse(apkUrl)
 
             val request = android.app.DownloadManager.Request(uri).apply {
                 setTitle("Actualización Asistente Visual")
-                setDescription("Descargando nueva versión...")
+                setDescription("Descarga lista para instalar")
                 setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_DOWNLOADS, "update.apk")
                 setMimeType("application/vnd.android.package-archive")
@@ -181,7 +196,7 @@ class HardwareControlsPlugin : Plugin() {
 
             val downloadId = downloadManager.enqueue(request)
 
-            // Registrar BroadcastReceiver para cuando termine la descarga
+            // Registrar BroadcastReceiver con RECEIVER_EXPORTED para escuchar el sistema Android 14+
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(recvContext: Context?, intent: Intent?) {
                     val action = intent?.action
@@ -189,19 +204,22 @@ class HardwareControlsPlugin : Plugin() {
                         val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
                         if (id == downloadId) {
                             try {
-                                val file = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "update.apk")
-                                val contentUri = androidx.core.content.FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file
-                                )
+                                val file = java.io.File(downloadsDir, "update.apk")
+                                if (file.exists()) {
+                                    val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file
+                                    )
 
-                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(contentUri, "application/vnd.android.package-archive")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(contentUri, "application/vnd.android.package-archive")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(installIntent)
+                                    notifyListeners("apkDownloadComplete", JSObject().put("success", true))
                                 }
-                                context.startActivity(installIntent)
                             } catch (ex: Exception) {
                                 ex.printStackTrace()
                             } finally {
@@ -218,7 +236,7 @@ class HardwareControlsPlugin : Plugin() {
                 context,
                 receiver,
                 android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                ContextCompat.RECEIVER_NOT_EXPORTED
+                ContextCompat.RECEIVER_EXPORTED
             )
 
             call.resolve(JSObject().put("status", "downloading").put("downloadId", downloadId))

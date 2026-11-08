@@ -1,16 +1,12 @@
 import React from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Home, History, Users, Settings, AlertTriangle } from 'lucide-react';
-import { UpdateNotificationModal } from './UpdateNotificationModal';
 
 export const AppLayout: React.FC = () => {
   const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-[#F6F4EC] text-[#1C2B38] flex flex-col justify-between max-w-md mx-auto shadow-xl relative border-x border-[#D8D2C2]">
-      {/* Auto-Update In-App Checker */}
-      <UpdateNotificationModal currentVersion="1.0.1" />
-
       {/* Top Main Content Area */}
       <main className="flex-1 pb-24 overflow-y-auto">
         <Outlet />

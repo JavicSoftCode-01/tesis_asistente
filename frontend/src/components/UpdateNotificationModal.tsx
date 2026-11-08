@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { HardwareControls } from '../core/hardware/HardwareControls';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { Download, RefreshCw, X } from 'lucide-react';
+import { APP_VERSION } from '../version';
 
 interface VersionInfo {
   version: string;
@@ -9,45 +10,69 @@ interface VersionInfo {
   changelog: string;
 }
 
-export const UpdateNotificationModal: React.FC<{ currentVersion: string }> = ({ currentVersion }) => {
+export const CURRENT_APP_VERSION = APP_VERSION;
+
+export const UpdateNotificationModal: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState<VersionInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadReady, setDownloadReady] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    let sub: any = null;
+    try {
+      sub = HardwareControls.addListener('apkDownloadComplete', () => {
+        setIsDownloading(false);
+        setDownloadReady(true);
+      });
+    } catch (_: any) {}
+
+    return () => {
+      if (sub && sub.remove) sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const checkUpdate = async () => {
       try {
+        console.log('[AutoUpdate] Consultando servidor...');
         const res = await fetch('http://10.39.207.111:3000/api/app/latest-version');
         if (!res.ok) return;
         const data: VersionInfo = await res.json();
         
-        // Comparación simple de versiones semánticas (ej: '1.0.2' > '1.0.1')
-        if (data.version && data.version !== currentVersion) {
+        console.log('[AutoUpdate] Versión servidor:', data.version, 'Versión local:', CURRENT_APP_VERSION);
+        if (data.version && data.version !== CURRENT_APP_VERSION) {
           setUpdateAvailable(data);
           globalVoiceEngine.speak(
             `Nueva versión ${data.version} disponible. Toca el botón para actualizar.`
           );
         }
-      } catch {
-        // Modo offline silencioso si el backend no está activo
+      } catch (e) {
+        console.log('[AutoUpdate] Modo offline o backend inalcanzable:', e);
       }
     };
 
-    // Verificar al arrancar
-    const timer = setTimeout(checkUpdate, 2000);
+    // Verificar al arrancar y periódicamente
+    const timer = setTimeout(checkUpdate, 1500);
     return () => clearTimeout(timer);
-  }, [currentVersion]);
+  }, []);
 
   if (!updateAvailable || dismissed) return null;
 
   const handleInstall = async () => {
     setIsDownloading(true);
-    await globalVoiceEngine.speak('Descargando actualización. El instalador se abrirá en un momento.');
+    await globalVoiceEngine.speak('Descargando actualización. Toca la notificación superior cuando termine o espera el instalador.');
 
     try {
       await HardwareControls.installApkFromUrl({ url: updateAvailable.apkUrl });
+      // Timeout de seguridad para restaurar estado y permitir tocar instalador
+      setTimeout(() => {
+        setIsDownloading(false);
+        setDownloadReady(true);
+      }, 5000);
     } catch (err) {
       console.error('Error al descargar APK:', err);
+      setIsDownloading(false);
       // Fallback: abrir en navegador
       window.open(updateAvailable.apkUrl, '_blank');
     }
@@ -95,7 +120,11 @@ export const UpdateNotificationModal: React.FC<{ currentVersion: string }> = ({ 
             className="w-full bg-[#2B5784] hover:bg-[#214468] text-white font-bold py-3.5 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer touch-target"
           >
             <Download className="w-5 h-5" />
-            {isDownloading ? 'Descargando...' : 'Descargar e Instalar'}
+            {isDownloading
+              ? 'Descargando...'
+              : downloadReady
+              ? 'Toca aquí o en la barra para Instalar'
+              : 'Descargar e Instalar'}
           </button>
 
           <button

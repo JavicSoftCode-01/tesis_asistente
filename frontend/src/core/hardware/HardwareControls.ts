@@ -36,6 +36,10 @@ export interface HardwareControlsPluginInterface {
     eventName: 'fallDetected',
     listenerFunc: (event: NativeFallEvent) => void
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'apkDownloadComplete',
+    listenerFunc: (event: { success: boolean }) => void
+  ): Promise<PluginListenerHandle>;
 }
 
 // Register native plugin with web fallback
