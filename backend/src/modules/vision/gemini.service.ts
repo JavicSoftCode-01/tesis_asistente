@@ -59,6 +59,53 @@ export class GeminiService {
     ];
   }
 
+  async checkCloudReachable(): Promise<{
+    reachable: boolean;
+    primaryModel: string;
+    fallbackModelsCount: number;
+  }> {
+    if (!this.apiKey) {
+      return {
+        reachable: false,
+        primaryModel: this.primaryModel,
+        fallbackModelsCount: this.fallbackModels.length,
+      };
+    }
+
+    if (env.NODE_ENV === 'test') {
+      return {
+        reachable: true,
+        primaryModel: this.primaryModel,
+        fallbackModelsCount: this.fallbackModels.length,
+      };
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.primaryModel}`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'x-goog-api-key': this.apiKey,
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return {
+        reachable: res.ok,
+        primaryModel: this.primaryModel,
+        fallbackModelsCount: this.fallbackModels.length,
+      };
+    } catch {
+      return {
+        reachable: false,
+        primaryModel: this.primaryModel,
+        fallbackModelsCount: this.fallbackModels.length,
+      };
+    }
+  }
+
   private classifyError(err: any, status?: number): {
     code: VisionErrorCode;
     userMessage: string;

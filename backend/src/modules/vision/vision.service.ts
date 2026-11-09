@@ -16,6 +16,18 @@ export class VisionService {
     private readonly localVisionService: LocalVisionService = new LocalVisionService()
   ) {}
 
+  async checkModelsAvailability() {
+    const cloud = await this.geminiService.checkCloudReachable();
+    const localReady = this.localVisionService.isModelFolderReady();
+    return {
+      cloudAvailable: cloud.reachable,
+      localAvailable: localReady,
+      primaryCloudModel: cloud.primaryModel,
+      fallbackModelsCount: cloud.fallbackModelsCount,
+      recommendedMode: cloud.reachable ? 'CLOUD_API' : 'LOCAL_ON_DEVICE',
+    };
+  }
+
   async scanOcr(id_usuario: bigint | null, input: OcrScanInput) {
     const userPrompt = input.tipo_superficie
       ? `Indica de qué superficie (${input.tipo_superficie}) proviene el texto y léelo.`

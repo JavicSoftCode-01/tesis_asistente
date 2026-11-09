@@ -5,6 +5,15 @@ import { VisionService } from './vision.service.js';
 export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   const visionService = new VisionService();
 
+  // GET /api/vision/status - Verifica disponibilidad de red/modelos sin enviar frame de imagen
+  app.get('/status', async (_request, reply) => {
+    const status = await visionService.checkModelsAvailability();
+    return reply.send({
+      statusCode: 200,
+      ...status,
+    });
+  });
+
   // POST /api/vision/ocr-scan
   app.post('/ocr-scan', async (request, reply) => {
     const parseResult = ocrScanSchema.safeParse(request.body);

@@ -44,6 +44,7 @@ export const VisualScannerScreen: React.FC = () => {
   const activeTabRef = useRef<'text' | 'object'>(activeTab);
   const isProcessingRef = useRef(false);
   const isLocalAiModeRef = useRef(false);
+  const isAnnouncingToastRef = useRef(false);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -57,16 +58,114 @@ export const VisualScannerScreen: React.FC = () => {
     isLocalAiModeRef.current = isLocalAiMode;
   }, [isLocalAiMode]);
 
+  /**
+   * Activa el Modo de IA Local mostrando el Toast y esperando a que termine
+   * completamente de hablar más una pausa de 1.2 segundos antes de permitir capturas.
+   */
+  const activateLocalAiModeWithToast = useCallback(async () => {
+    if (isLocalAiModeRef.current || isAnnouncingToastRef.current) return;
+
+    setIsLocalAiMode(true);
+    isLocalAiModeRef.current = true;
+    isAnnouncingToastRef.current = true;
+
+    const toastMessage =
+      'Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto.';
+
+    showToast(toastMessage, 'warning', { speak: false, duration: 6500 });
+
+    try {
+      await globalVoiceEngine.speak(toastMessage);
+      // Breve espacio de silencio después de terminar de hablar la notificación
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    } finally {
+      isAnnouncingToastRef.current = false;
+    }
+  }, [showToast]);
+
+  /**
+   * Verifica proactivamente (sin enviar ningún frame de foto) si el teléfono tiene
+   * conexión a Wi-Fi / Datos Móviles y si los modelos en la nube están alcanzables.
+   */
+  const verifyConnectivityWithoutFrame = useCallback(async (): Promise<boolean> => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        await activateLocalAiModeWithToast();
+        return false;
+      }
+
+      const netStatus = await HardwareControls.checkInternetStatus();
+      if (!netStatus.online) {
+        await activateLocalAiModeWithToast();
+        return false;
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(`${BACKEND_BASE_URL}/api/vision/status`, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        await activateLocalAiModeWithToast();
+        return false;
+      }
+
+      const data = await res.json();
+      if (data?.cloudAvailable === false) {
+        await activateLocalAiModeWithToast();
+        return false;
+      }
+
+      if (isLocalAiModeRef.current) {
+        setIsLocalAiMode(false);
+        isLocalAiModeRef.current = false;
+      }
+      return true;
+    } catch {
+      await activateLocalAiModeWithToast();
+      return false;
+    }
+  }, [activateLocalAiModeWithToast]);
+
+  // Monitoreo continuo y eventos de red (Wi-Fi / Datos Móviles) sin necesidad de tomar foto
   useEffect(() => {
     const handleOnline = () => {
-      setIsLocalAiMode(false);
-      isLocalAiModeRef.current = false;
+      verifyConnectivityWithoutFrame();
     };
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
-  }, []);
+    const handleOffline = () => {
+      activateLocalAiModeWithToast();
+    };
 
-  // Iniciar cámara en tiempo real al entrar a la vista
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const intervalId = setInterval(async () => {
+      if (isProcessingRef.current || isAnnouncingToastRef.current || !announcedCameraRef.current) {
+        return;
+      }
+      try {
+        const net = await HardwareControls.checkInternetStatus();
+        if (!net.online && !isLocalAiModeRef.current) {
+          await activateLocalAiModeWithToast();
+        } else if (net.online && isLocalAiModeRef.current) {
+          await verifyConnectivityWithoutFrame();
+        }
+      } catch {
+        // Ignorar errores de sondeo
+      }
+    }, 3500);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      clearInterval(intervalId);
+    };
+  }, [activateLocalAiModeWithToast, verifyConnectivityWithoutFrame]);
+
+  // Iniciar cámara en tiempo real al entrar a la vista y validar disponibilidad de red/modelos
   useEffect(() => {
     let isMounted = true;
 
@@ -112,6 +211,11 @@ export const VisualScannerScreen: React.FC = () => {
           await globalVoiceEngine.speak(
             'Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen.'
           );
+          // Pausa breve tras el saludo inicial antes de verificar conexión a internet / IA local
+          await new Promise((resolve) => setTimeout(resolve, 650));
+          if (isMounted) {
+            await verifyConnectivityWithoutFrame();
+          }
         }
       } catch (err: any) {
         console.error('Error al iniciar cámara en vivo:', err);
@@ -131,7 +235,7 @@ export const VisualScannerScreen: React.FC = () => {
       }
       HardwareControls.stopSpeaking().catch(() => {});
     };
-  }, []);
+  }, [verifyConnectivityWithoutFrame]);
 
   // Extraer el frame actual del elemento <video> como JPEG en Base64
   const captureVideoFrameBase64 = (): string | null => {
@@ -161,15 +265,6 @@ export const VisualScannerScreen: React.FC = () => {
     ctx.drawImage(video, 0, 0, width, height);
     return canvas.toDataURL('image/jpeg', 0.82);
   };
-
-  const activateLocalAiModeWithToast = useCallback(() => {
-    setIsLocalAiMode(true);
-    isLocalAiModeRef.current = true;
-    showToast(
-      'Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto.',
-      'warning'
-    );
-  }, [showToast]);
 
   const executeLocalPhoneAiCapture = useCallback(
     async (frameBase64: string, currentMode: 'text' | 'object') => {
@@ -205,7 +300,8 @@ export const VisualScannerScreen: React.FC = () => {
 
   // Procesar captura hacia Gemini API (o Modelo de IA Local en el teléfono cuando no hay internet)
   const handleCaptureAndAnalyze = useCallback(async () => {
-    if (isProcessingRef.current) return;
+    // No permitir capturas mientras se procesa una imagen o mientras el Toast está hablando
+    if (isProcessingRef.current || isAnnouncingToastRef.current) return;
 
     const frameBase64 = captureVideoFrameBase64();
     if (!frameBase64) {
@@ -230,10 +326,11 @@ export const VisualScannerScreen: React.FC = () => {
       return;
     }
 
-    // Si no hay conexión de red en el dispositivo, notificar por Toast hablado y activar Modo IA Local
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    // Verificación rápida de red antes de enviar fotograma a la nube
+    const netStatus = await HardwareControls.checkInternetStatus();
+    if (!netStatus.online || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
       globalVoiceEngine.triggerHapticVibration(90);
-      activateLocalAiModeWithToast();
+      await activateLocalAiModeWithToast();
       return;
     }
 
@@ -292,14 +389,14 @@ export const VisualScannerScreen: React.FC = () => {
         await globalVoiceEngine.speak(resultText);
         setIsPlaying(false);
       } else {
-        // Fallo de todos los modelos en la nube -> activar Modo de IA Local y avisar con Toast hablado
-        activateLocalAiModeWithToast();
+        // Fallo de todos los modelos en la nube -> activar Modo de IA Local y esperar a que el Toast termine de hablar
+        await activateLocalAiModeWithToast();
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
       console.error('Error al consultar servicio de visión en la nube:', err);
-      // Sin internet o servidor inalcanzable -> activar Modo de IA Local y avisar con Toast hablado
-      activateLocalAiModeWithToast();
+      // Sin internet o servidor inalcanzable -> activar Modo de IA Local y esperar a que el Toast termine de hablar
+      await activateLocalAiModeWithToast();
     } finally {
       setIsProcessing(false);
       isProcessingRef.current = false;

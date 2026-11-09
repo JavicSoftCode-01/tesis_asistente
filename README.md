@@ -1,0 +1,2306 @@
+<div align="center">
+
+# ASISTENTE VISUAL Y DE SEGURIDAD PARA PERSONAS CON DISCAPACIDAD VISUAL (`tesis_asistente`)
+
+**Sistema móvil híbrido (Android Nativo + React/Capacitor + Fastify/PostgreSQL) de asistencia en navegación, lectura OCR/VQA multimodal con IA en la nube y local (On-Device), y despacho automático de alertas SOS ante caídas inerciales.**
+
+![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.28-2563eb)
+![Licencia](https://img.shields.io/badge/licencia-ISC-16a34a)
+![Backend](https://img.shields.io/badge/backend-Fastify%205.2%20%2B%20Prisma%206.4-0f172a)
+![Frontend](https://img.shields.io/badge/frontend-React%2019.3%20%2B%20Capacitor%208.6-0284c7)
+![Android](https://img.shields.io/badge/android-API%2034%20Kotlin%20%2B%20ML%20Kit%20Offline-7c3aed)
+![Tests](https://img.shields.io/badge/tests-61%20passed%20(26%20API%20%2B%2035%20UI)-16a34a)
+
+[Repositorio GitHub](https://github.com/JavicSoftCode-01/tesis_asistente) · [Inicio Rápido](#s0-2) · [Arquitectura C4](#s6) · [Modelos de IA Híbridos](#s7) · [Contratos de API](#s10) · [Changelog](#s25-3)
+
+</div>
+
+> [!NOTE]
+> **Estado:** MVP / Producción Académica (Tesis de Ingeniería) · **Versión actual:** `1.0.28` · **Última actualización:** `2026-11-08` · **Repositorio:** `JavicSoftCode-01/tesis_asistente`
+
+---
+
+<a id="toc"></a>
+
+## Tabla de Contenido
+
+- [0. Resumen ejecutivo y Quick Start](#s0)
+  - [0.1 Resumen (TL;DR)](#s0-1) · [0.2 Quick Start (≤ 5 comandos)](#s0-2) · [0.3 Demo y capturas](#s0-3) · [0.4 Estado y versión](#s0-4)
+- [1. Objetivos del sistema](#s1)
+  - [1.1 Problema y contexto](#s1-1) · [1.2 Objetivo general](#s1-2) · [1.3 Objetivos específicos (SMART)](#s1-3) · [1.4 Alcance (incluye / excluye)](#s1-4) · [1.5 Supuestos, restricciones y dependencias](#s1-5) · [1.6 Indicadores de éxito (KPI)](#s1-6)
+- [2. Público objetivo, actores y valor operativo](#s2)
+  - [2.1 Actores y matriz RACI](#s2-1) · [2.2 Personas y necesidades](#s2-2) · [2.3 Propuesta de valor e impacto](#s2-3)
+- [3. Módulos funcionales](#s3)
+  - [3.1 Mapa de módulos](#s3-1) · [3.2 Identidad, autenticación y autorización (IAM)](#s3-2) · [3.3 Entidades maestras](#s3-3) · [3.4 Procesamiento transaccional y flujo de negocio](#s3-4) · [3.5 Integraciones y componentes especializados](#s3-5) · [3.6 Trazabilidad, auditoría y notificaciones](#s3-6) · [3.7 Módulos propios del dominio](#s3-7)
+- [4. Estado del arte, estándares y justificación](#s4)
+  - [4.1 Marco teórico y conceptual](#s4-1) · [4.2 Estándares y buenas prácticas aplicados](#s4-2) · [4.3 Alternativas evaluadas](#s4-3) · [4.4 Justificación de decisiones clave](#s4-4)
+- [5. Pila tecnológica](#s5)
+  - [5.1 Frontend y Puente Nativo Android](#s5-1) · [5.2 Backend API](#s5-2) · [5.3 Persistencia y caché](#s5-3) · [5.4 IA / ML (Nube y Local On-Device)](#s5-4) · [5.5 Infraestructura y DevOps](#s5-5) · [5.6 Herramientas de desarrollo y calidad](#s5-6) · [5.7 Dependencias críticas y licencias](#s5-7)
+- [6. Arquitectura de software y topología](#s6)
+  - [6.1 Visión y principios](#s6-1) · [6.2 Contexto del sistema (C4-1)](#s6-2) · [6.3 Contenedores y capas (C4-2)](#s6-3) · [6.4 Componentes (C4-3)](#s6-4) · [6.5 Patrones y decisiones (ADR)](#s6-5) · [6.6 Estructura del repositorio](#s6-6) · [6.7 Topología de despliegue](#s6-7)
+- [7. Inteligencia artificial y modelos](#s7)
+  - [7.1 Clasificación del uso de IA](#s7-1) · [7.2 Inventario de modelos](#s7-2) · [7.3 Pipeline de inferencia](#s7-3) · [7.4 Integración por API externa](#s7-4) · [7.5 Modelos locales](#s7-5) · [7.6 Modelo entrenado en el proyecto](#s7-6) · [7.7 RAG, agentes y herramientas](#s7-7) · [7.8 Evaluación y métricas](#s7-8) · [7.9 Degradación y fallback](#s7-9) · [7.10 Costos, latencia y hardware](#s7-10) · [7.11 IA responsable, privacidad y licencias](#s7-11)
+- [8. Reglas de negocio y motores de procesamiento](#s8)
+  - [8.1 Reglas declarativas del dominio](#s8-1) · [8.2 Algoritmos de validación, cálculo o inferencia](#s8-2) · [8.3 Políticas de degradación y tolerancia a fallos](#s8-3) · [8.4 Parámetros configurables](#s8-4)
+- [9. Modelo de datos y persistencia](#s9)
+  - [9.1 Diagrama entidad-relación](#s9-1) · [9.2 Diccionario de datos](#s9-2) · [9.3 Índices, restricciones e integridad](#s9-3) · [9.4 Migraciones y datos semilla](#s9-4) · [9.5 Retención, respaldo y ciclo de vida del dato](#s9-5) · [9.6 Almacenes no relacionales, vectoriales y de archivos](#s9-6)
+- [10. Contratos de API e integraciones](#s10)
+  - [10.1 Convenciones](#s10-1) · [10.2 Catálogo de endpoints](#s10-2) · [10.3 Esquema de errores](#s10-3) · [10.4 Autenticación y límites de uso](#s10-4) · [10.5 Eventos, WebSocket y colas](#s10-5) · [10.6 Integraciones externas](#s10-6) · [10.7 Versionado y OpenAPI](#s10-7)
+- [11. Requerimientos](#s11)
+  - [11.1 Funcionales (RF)](#s11-1) · [11.2 No funcionales (RNF)](#s11-2) · [11.3 Restricciones](#s11-3) · [11.4 Matriz de trazabilidad](#s11-4)
+- [12. Historias de usuario](#s12)
+  - [12.1 Épicas e historias](#s12-1) · [12.2 Criterios de aceptación (Gherkin)](#s12-2)
+- [13. Casos de uso](#s13)
+  - [13.1 Diagrama de casos de uso](#s13-1) · [13.2 Especificación de casos de uso](#s13-2)
+- [14. Experiencia de usuario, guía de estilos y navegación](#s14)
+  - [14.1 Principios y guía de estilos](#s14-1) · [14.2 Tokens de diseño y accesibilidad](#s14-2) · [14.3 Topología de pantallas y navegación](#s14-3) · [14.4 Recorrido de usuario](#s14-4) · [14.5 Wireframes y capturas](#s14-5)
+- [15. Flujos operacionales, estados y recorrido de datos](#s15)
+  - [15.1 Flujo de negocio principal](#s15-1) · [15.2 Máquina de estados](#s15-2) · [15.3 Secuencia end-to-end](#s15-3) · [15.4 Flujo de datos (DFD)](#s15-4) · [15.5 Diagramas complementarios](#s15-5)
+- [16. Seguridad y privacidad](#s16)
+  - [16.1 Modelo de amenazas](#s16-1) · [16.2 Defensa en profundidad (Zero-Trust)](#s16-2) · [16.3 Autenticación y autorización](#s16-3) · [16.4 Datos sensibles, secretos y cifrado](#s16-4) · [16.5 Privacidad y cumplimiento normativo](#s16-5) · [16.6 Cadena de suministro](#s16-6) · [16.7 Seguridad específica de IA](#s16-7) · [16.8 Divulgación responsable](#s16-8)
+- [17. Calidad y pruebas](#s17)
+  - [17.1 Estrategia de pruebas](#s17-1) · [17.2 Cobertura y umbrales](#s17-2) · [17.3 Pruebas no funcionales](#s17-3) · [17.4 CI/CD y quality gates](#s17-4) · [17.5 Calidad de código](#s17-5)
+- [18. Instalación, configuración y despliegue](#s18)
+  - [18.1 Requisitos del entorno](#s18-1) · [18.2 Variables de entorno](#s18-2) · [18.3 Puesta en marcha local](#s18-3) · [18.4 Contenedores](#s18-4) · [18.5 Despliegue a producción y compilación APK](#s18-5) · [18.6 Verificación post-despliegue y rollback](#s18-6)
+- [19. Equivalencia de entornos](#s19)
+  - [19.1 Matriz desarrollo / staging / producción](#s19-1) · [19.2 Modo simulación y datos sintéticos](#s19-2)
+- [20. Operación, observabilidad y continuidad](#s20)
+  - [20.1 Logging y trazas](#s20-1) · [20.2 Métricas, SLI/SLO y alertas](#s20-2) · [20.3 Rendimiento y escalabilidad](#s20-3) · [20.4 Respaldo y recuperación ante desastres](#s20-4) · [20.5 Runbooks](#s20-5)
+- [21. Manual de usuario y protocolos operativos](#s21)
+  - [21.1 Acceso y roles](#s21-1) · [21.2 Procedimientos por rol](#s21-2) · [21.3 Mensajes del sistema y acciones recomendadas](#s21-3)
+- [22. Viabilidad y gestión de riesgos](#s22)
+  - [22.1 Técnica](#s22-1) · [22.2 Operativa](#s22-2) · [22.3 Económica (TCO)](#s22-3) · [22.4 Matriz de riesgos](#s22-4)
+- [23. Gestión del proyecto, metodología y cronograma](#s23)
+  - [23.1 Metodología](#s23-1) · [23.2 Gobernanza y roles](#s23-2) · [23.3 Ramas y revisión de código](#s23-3) · [23.4 Definition of Done](#s23-4) · [23.5 Cronograma (Gantt)](#s23-5) · [23.6 Roadmap y deuda técnica](#s23-6)
+- [24. Troubleshooting y FAQ](#s24)
+  - [24.1 Problemas comunes](#s24-1) · [24.2 Preguntas frecuentes](#s24-2) · [24.3 Cómo reportar un problema](#s24-3)
+- [25. Contribución, versionado y changelog](#s25)
+  - [25.1 Guía de contribución](#s25-1) · [25.2 Commits y versionado semántico](#s25-2) · [25.3 Changelog](#s25-3) · [25.4 Código de conducta](#s25-4)
+- [26. Licencia, créditos y citación](#s26)
+  - [26.1 Licencia](#s26-1) · [26.2 Autores y agradecimientos](#s26-2) · [26.3 Cómo citar](#s26-3)
+- [27. Glosario técnico](#s27)
+- [28. Referencias](#s28)
+- **Anexos:** [A. Matriz de trazabilidad](#sA) · [B. Registro de decisiones (ADR)](#sB) · [C. Checklist de entrega](#sC)
+
+### Navegación rápida por rol
+
+| Si eres… | Empieza por |
+| :--- | :--- |
+| **Desarrollador nuevo** | [0.2 Quick Start](#s0-2) → [18. Instalación](#s18) → [6. Arquitectura](#s6) → [9. Modelo de datos](#s9) → [25. Contribución](#s25) |
+| **DevOps / SRE** | [18. Instalación y APK](#s18) → [19. Entornos](#s19) → [20. Operación](#s20) → [6.7 Topología](#s6-7) → [17.4 Quality Gates](#s17-4) |
+| **Seguridad / Auditor** | [16. Seguridad](#s16) → [9. Persistencia](#s9) → [20.1 Auditoría](#s20-1) → [22.4 Riesgos](#s22-4) → [Anexo A](#sA) |
+| **Producto / Negocio** | [0.1 Resumen](#s0-1) → [1. Objetivos](#s1) → [2. Actores](#s2) → [11. Requerimientos](#s11) → [12. Historias](#s12) → [23.6 Roadmap](#s23-6) |
+| **Evaluador académico / Tribunal de Tesis** | [1. Objetivos SMART](#s1) → [4. Estado del arte](#s4) → [7.8 Evaluación IA](#s7-8) → [22. Viabilidad](#s22) → [28. Referencias](#s28) |
+| **Usuario final / Persona con discapacidad visual** | [0.3 Capacidades](#s0-3) → [21. Manual de usuario](#s21) → [24. Troubleshooting](#s24) |
+
+---
+
+<a id="s0"></a>
+## 0. Resumen ejecutivo y Quick Start
+
+Esta sección ofrece una síntesis inmediata del propósito del proyecto, su ficha técnica verificada y los comandos exactos para ponerlo en marcha en menos de 5 minutos.
+
+<a id="s0-1"></a>
+### 0.1 Resumen (TL;DR)
+
+`tesis_asistente` es una plataforma de asistencia tecnológica integral orientada a personas con discapacidad visual. Combina una aplicación móvil nativa empaquetada con **Capacitor 8.6 + Android Kotlin (API 34)** y un backend **Fastify 5.2 + Prisma 6.4 + PostgreSQL**. Resuelve tres problemas críticos de autonomía diaria:
+1. **Lectura de texto (OCR contextual) y descripción de objetos (VQA)** accionada mediante el botón físico de **Subir Volumen** (`KEYCODE_VOLUME_UP`), operando en **modo híbrido**: utiliza una cadena resiliente de modelos **Google Gemini 3.5 / 3.1 / 3.6 / 3.8 / 2.5** cuando existe conexión a internet, y conmuta proactivamente a un **motor de IA local empaquetado en el APK (Google ML Kit Vision `.tflite` + analizador cromático HSV + normalizador fonético anti-deletreo)** cuando el dispositivo pierde conectividad.
+2. **Detección espacial de obstáculos en tiempo real** con cálculo de distancia, nivel de riesgo (`BAJO`, `MEDIO`, `ALTO`, `CRITICO`) e indicaciones de camino libre.
+3. **Monitoreo inercial continuo en segundo plano** (`InertialFallForegroundService` con acelerómetro/giroscopio a $\ge 2.7\text{ G}$) y botón de pánico que despachan alertas SOS geolocalizadas por correo electrónico transaccional (SMTP) a los contactos de emergencia registrados.
+
+| Dimensión | Valor verificado en repositorio |
+| :--- | :--- |
+| **Tipo de sistema** | Monorepo Full-Stack + Aplicación Móvil Híbrida Android (`frontend/` + `backend/`) |
+| **Stack principal** | TypeScript, React `19.3.1`, Vite `8.3.6`, Capacitor `8.6.0`, Kotlin `1.9.24`, Fastify `5.2.1`, Prisma `6.4.1`, PostgreSQL |
+| **Modo de IA** | **Híbrido** (API Cloud Google Gemini `v1beta` con cascada de 5 modelos + Modelos Locales `.tflite` empaquetados en APK y `backend/src/modules/vision/models/`) |
+| **Compatibilidad Accesibilidad** | Coexistencia nativa con **Android TalkBack** (`AccessibilityManager`), síntesis de voz `TextToSpeech` con `UtteranceProgressListener`, dictado por voz (`SpeechRecognition`) y controles físicos de volumen |
+| **Estado y versión** | MVP funcional verificado en hardware real (`Samsung Galaxy S24 Ultra`) · Versión `1.0.28` |
+| **Licencia** | `ISC` (declarada en `backend/package.json`) |
+
+<a id="s0-2"></a>
+### 0.2 Quick Start (≤ 5 comandos)
+
+Ejecuta los siguientes comandos desde la raíz del repositorio para instalar dependencias, inicializar el esquema PostgreSQL con sus catálogos semilla y levantar tanto el backend como el frontend:
+
+```bash
+# 1. Instalar dependencias del backend y generar cliente Prisma
+cd backend && npm install && npx prisma generate
+
+# 2. Aplicar migraciones y poblar catálogos base (roles, riesgos, módulos, modelos IA)
+npx prisma migrate dev && npm run prisma:seed
+
+# 3. Iniciar servidor API Fastify en modo desarrollo (puerto 3000, host 0.0.0.0)
+npm run dev
+
+# 4. En otra terminal: instalar dependencias del frontend y ejecutar entorno web/móvil
+cd ../frontend && npm install && npm run dev
+
+# 5. (Opcional) Compilar APK Android con modelos IA locales y publicar actualización OTA
+npm run build:apk
+```
+
+**Salida esperada tras levantar el backend (`npm run dev`):**
+- Respuesta en `GET http://localhost:3000/health`:
+  ```json
+  {
+    "status": "ok",
+    "service": "tesis-asistente-backend",
+    "timestamp": "2026-11-08T23:18:26.824Z"
+  }
+  ```
+
+<a id="s0-3"></a>
+### 0.3 Demo y capturas
+
+El sistema cuenta con las siguientes pantallas e interacciones operativas implementadas en `frontend/src/pages/`:
+- **Registro accesible en 2 pasos con persistencia bidireccional** (`RegisterStep1Screen.tsx` y `RegisterStep2EmergencyScreen.tsx`): dictado por voz con micrófono por campo, conversión automática de fecha de nacimiento hablada a `DD/MM/AAAA`, cálculo automático de edad, validación hablada de contraseña al perder el foco (`onBlur`) y registro obligatorio de al menos un contacto de emergencia.
+- **Escáner Visual en tiempo real** (`VisualScannerScreen.tsx`): flujo de cámara trasera en vivo (`<video>`), conmutación táctil silenciosa compatible con TalkBack entre **Leer texto** y **Describir objeto**, captura mediante botón físico **Subir Volumen**, verificación proactiva de red (`ConnectivityManager` + `/api/vision/status`) y ejecución automática del motor de IA local cuando no existe conexión a internet.
+- **Detección de obstáculos** (`ObjectDetectionScreen.tsx`) y **Despacho de Alerta SOS** (`SendingAlertScreen.tsx`, `AlertSentScreen.tsx`).
+- **Auto-Actualizador OTA obligatorio** (`UpdateNotificationModal.tsx`): verifica `/api/app/latest-version`, descarga `AsistenteVisual.apk` mediante el `DownloadManager` nativo de Android y lanza el instalador del sistema.
+
+> ⚠️ **Por completar:** Capturas de pantalla o video demostrativo alojados en `docs/media/` para visualización estática en GitHub. <!-- TODO(readme): Agregar capturas PNG/GIF de las pantallas principales en docs/media/ -->
+
+<a id="s0-4"></a>
+### 0.4 Estado y versión
+
+- **Versión del APK y Frontend:** `1.0.28` (`frontend/package.json`, `frontend/src/version.ts`, `backend/public/updates/version.json`).
+- **Versión del Backend:** `1.0.0` (`backend/package.json`).
+- **Estado de pruebas automatizadas:** `26/26 PASS` en Backend (Vitest) y `35/35 PASS` en Frontend (Vitest + Testing Library).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s1"></a>
+## 1. Objetivos del sistema
+
+Esta sección define la problemática abordada en la investigación, el objetivo general, los objetivos específicos medibles (SMART), las fronteras del sistema y los indicadores técnicos de éxito.
+
+<a id="s1-1"></a>
+### 1.1 Problema y contexto
+
+Las personas con discapacidad visual enfrentan barreras severas para desplazarse de forma segura, identificar objetos cotidianos (envases, medicamentos, documentos impresos, billetes) y solicitar auxilio inmediato ante caídas accidentales o colisiones en entornos urbanos y domésticos. Las soluciones comerciales existentes suelen presentar tres limitaciones críticas:
+1. **Dependencia absoluta de internet:** Cuando el usuario ingresa a zonas sin cobertura celular o sin red Wi-Fi, los lectores basados únicamente en APIs en la nube dejan de funcionar por completo.
+2. **Fricción con lectores de pantalla nativos (TalkBack):** Muchas aplicaciones móviles de asistencia superponen su propia voz sobre los gestos de TalkBack o exigen tocar botones pequeños en pantalla para tomar fotografías, lo cual resulta inaccesible cuando el usuario no puede ver el encuadre.
+3. **Ausencia de respuesta automática ante accidentes físicos:** La detección de caídas rara vez está integrada con el historial de navegación y la notificación geolocalizada inmediata a familiares.
+
+<a id="s1-2"></a>
+### 1.2 Objetivo general
+
+Desarrollar e implementar un sistema móvil híbrido de asistencia visual y seguridad personal para personas con discapacidad visual que integre reconocimiento óptico de texto (OCR), descripción multimodal de objetos (VQA) con conmutación automática entre inteligencia artificial en la nube y modelos locales en el dispositivo, detección de obstáculos y despacho de alertas SOS ante caídas inerciales.
+
+<a id="s1-3"></a>
+### 1.3 Objetivos específicos (SMART)
+
+| ID | Objetivo específico | Métrica / Criterio de cumplimiento | Evidencia en el repositorio |
+| :--- | :--- | :--- | :--- |
+| **OBJ-01** | Implementar un módulo de autenticación accesible y registro en dos pasos con soporte de dictado por voz, OAuth2 nativo de Google y persistencia de estado ante retrocesos de navegación. | 100% de campos con entrada por voz, cálculo automático de edad y 0 pérdida de datos entre Paso 1 y Paso 2. | `RegisterStep1Screen.tsx`, `RegisterStep2EmergencyScreen.tsx`, `NativeGoogleAuthPlugin.kt`, `auth.service.ts` |
+| **OBJ-02** | Construir un motor de Escáner Visual (OCR y Descripción de Objetos) accionado por el botón físico de Subir Volumen con cadena de respaldo de 5 modelos Gemini en la nube y conmutación automática a IA local sin internet. | Conmutación proactiva sin envío de fotograma fallido (`checkInternetStatus`), hasta 5 modelos cloud en cascada y ejecución local 100% offline. | `VisualScannerScreen.tsx`, `gemini.service.ts`, `HardwareControlsPlugin.kt`, `backend/src/modules/vision/models/` |
+| **OBJ-03** | Desarrollar un servicio nativo Android en primer plano (`ForegroundService`) para detección de caídas mediante sensores inerciales y despacho de alertas SOS con ventana de cancelación de 10 segundos. | Disparo ante pico de aceleración $\ge 2.7\text{ G}$ seguido de reposo, ventana de cancelación de $10\text{ s}$ y envío de correo SMTP con coordenadas GPS. | `InertialFallForegroundService.kt`, `InertialFallDetector.ts`, `sos.service.ts`, `email.adapter.ts` |
+| **OBJ-04** | Garantizar la integridad referencial, trazabilidad de auditoría y política de borrado lógico (`soft-delete`) en una base de datos relacional PostgreSQL en Tercera Forma Normal (3FN). | 17 entidades normalizadas en Prisma, 0 borrados físicos en usuarios y contactos de emergencia (`eliminado_en`), y bitácora JSON en `logs_auditoria`. | `backend/prisma/schema.prisma`, `soft-delete.test.ts`, `schema-integrity.test.ts` |
+| **OBJ-05** | Optimizar la experiencia de usuario para coexistir sin colisiones auditivas con Android TalkBack y proveer lectura fluida en español sin deletreo robótico de siglas. | Silenciado de eventos `onFocus` redundantes, `UtteranceProgressListener` síncrono y normalizador fonético anti-deletreo en `HardwareControlsPlugin.kt`. | `VoiceEngine.ts`, `HardwareControlsPlugin.kt`, `ToastContext.tsx` |
+
+<a id="s1-4"></a>
+### 1.4 Alcance (incluye / excluye)
+
+El siguiente diagrama conceptual resume los dominios cubiertos por el sistema:
+
+```mermaid
+mindmap
+  root(("tesis_asistente v1.0.28"))
+    Accesibilidad y Voz
+      Coexistencia con TalkBack
+      Dictado por voz por campo
+      Normalizador fonético anti-deletreo
+      Captura con botón Subir Volumen
+    Visión con IA Híbrida
+      OCR Contextual de Texto
+      Descripción de Objetos VQA
+      Cascada Cloud Gemini 5 modelos
+      IA Local Google ML Kit + HSV
+    Seguridad y Emergencias SOS
+      Servicio nativo detección de caídas
+      Ventana de cancelación 10s
+      Notificación por Correo SMTP
+      Geolocalización GPS
+    Persistencia y Gobernanza
+      PostgreSQL 17 tablas 3FN
+      Borrado lógico soft-delete
+      Auditoría de sesiones y escaneos
+      Auto-actualización OTA obligatoria
+```
+*Leyenda: Mapa conceptual de los cuatro pilares funcionales implementados en la versión `1.0.28`.*
+
+- **Incluye:**
+  - Aplicación móvil Android (`com.tesis.asistente`) con plugins nativos en Kotlin (`HardwareControlsPlugin`, `NativeGoogleAuthPlugin`, `InertialFallForegroundService`).
+  - Backend RESTful con Fastify, validación con Zod, autenticación JWT + Argon2id + Google ID Token, y persistencia en PostgreSQL.
+  - Despacho real de alertas SOS por **Correo Electrónico (SMTP / Nodemailer)**.
+  - Distribución y auto-actualización obligatoria de APK vía red local (`build-apk.mjs` + `/api/app/latest-version`).
+- **Excluye (Fuera del alcance de producción actual):**
+  - Integración productiva con pasarelas pagadas de **WhatsApp Cloud API** y **SMS Gateway** (declaradas explícitamente en base de datos y UI como *"No disponible"* / *"Fase de integración piloto"*).
+  - Despliegue en iOS / App Store (el puente nativo está especializado en Android API 26–34).
+
+<a id="s1-5"></a>
+### 1.5 Supuestos, restricciones y dependencias
+
+- **Supuestos:** El usuario dispone de un teléfono inteligente Android con cámara trasera funcional, altavoz/auriculares, sensores inerciales (acelerómetro y giroscopio) y motor de síntesis de voz de Google instalado.
+- **Restricciones:** Los modelos de IA locales que se empaquetan dentro del APK no pueden superar la memoria RAM disponible en un dispositivo móvil (~12 GB compartidos con el SO), descartando modelos pesados de 26B/31B parámetros en archivo local (~18 GB) en favor de redes neuronales ligeras `.tflite` cuantizadas a 8 bits (~3.8 MB en `assets/`).
+- **Dependencias externas:** API de Google AI Studio (`generativelanguage.googleapis.com`) para el modo con internet, Google Play Services Auth para inicio de sesión con Google, y servidor SMTP para notificaciones de emergencia.
+
+<a id="s1-6"></a>
+### 1.6 Indicadores de éxito (KPI)
+
+| ID | Indicador | Fórmula | Meta | Valor actual verificado |
+| :--- | :--- | :--- | :--- | :--- |
+| **KPI-01** | Cobertura de casos de prueba automatizados | $\frac{\text{Tests exitosos}}{\text{Tests totales}} \times 100$ | $100\%$ | $100\%$ (`61/61` tests pasando) |
+| **KPI-02** | Continuidad operativa del Escáner Visual sin internet | Disponibilidad de lectura OCR y objetos en modo avión | $100\%$ | $100\%$ (Conmutación a `google-multiscale-vlm-on-device`) |
+| **KPI-03** | Cumplimiento de ventana de cancelación SOS | Rechazo de cancelaciones con $\Delta t > 10\text{ s}$ | $100\%$ | $100\%$ (`409 CANCEL_WINDOW_EXPIRED` verificado en tests) |
+| **KPI-04** | Latencia de inferencia visual en la nube ($P_{95}$) | Tiempo desde captura hasta inicio de lectura TTS | $\le 4.5\text{ s}$ | $\approx 1.8\text{ s} - 3.2\text{ s}$ con `gemini-3.5-flash-lite` |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s2"></a>
+## 2. Público objetivo, actores y valor operativo
+
+Esta sección identifica los actores que interactúan con el sistema, sus responsabilidades mediante una matriz RACI y las necesidades específicas de accesibilidad atendidas.
+
+<a id="s2-1"></a>
+### 2.1 Actores y matriz RACI
+
+| Actor / Rol en BD | Código en `roles` | Descripción operativa |
+| :--- | :--- | :--- |
+| **Usuario con Discapacidad Visual** | `USUARIO_NO_VIDENTE` | Operador principal de la aplicación móvil; utiliza el escáner visual, el detector de obstáculos, los comandos de voz y el botón de pánico. |
+| **Contacto de Emergencia / Familiar** | *(Entidad `ContactoEmergencia`)* | Persona de confianza registrada por el usuario que recibe las alertas SOS geolocalizadas por correo electrónico. |
+| **Administrador del Sistema** | `ADMINISTRADOR` | Responsable de gestionar catálogos de objetos, versiones de modelos de IA, canales de notificación y auditoría. |
+| **Servicio de IA / Sensores (Sistema)** | *(Automatizado)* | Subsistema autónomo que vigila caídas inerciales (`InertialFallForegroundService`) y gestiona la cascada de modelos de visión. |
+
+#### Matriz RACI por actividad principal
+
+| Actividad principal | Usuario No Vidente | Contacto de Emergencia | Administrador | Subsistema IA / Sensores |
+| :--- | :---: | :---: | :---: | :---: |
+| Registro de cuenta y configuración de voz | **A/R** | I | I | C |
+| Captura y lectura en Escáner Visual (Subir Volumen) | **A/R** | — | I | **R** |
+| Conmutación automática Cloud ↔ IA Local | I | — | C | **A/R** |
+| Detección inercial de caída y disparo de pre-alerta | C | I | I | **A/R** |
+| Cancelación de falsa alarma SOS ($\le 10\text{ s}$) | **A/R** | — | I | C |
+| Recepción y atención de alerta SOS despachada | I | **A/R** | I | C |
+| Publicación de nueva versión OTA (`build:apk`) | I | — | **A/R** | — |
+
+*(R = Responsible, A = Accountable, C = Consulted, I = Informed)*
+
+<a id="s2-2"></a>
+### 2.2 Personas y necesidades
+
+- **Persona 1 — Estudiante o adulto con ceguera total o baja visión severa:**
+  - *Necesidades:* Leer hojas impresas, pantallas, envases de bebidas o cajas de medicamentos sin ayuda de terceros; saber qué objeto tiene enfrente (color, material, marca); no perder los datos escritos en formularios largos; que la app no hable encima de TalkBack al navegar por botones.
+  - *Solución en el sistema:* Captura física con botón **Subir Volumen**, anuncios hablados exclusivos para notificaciones críticas (`ToastProvider`) y resultados de escaneo, y persistencia automática en `localStorage` durante el registro.
+- **Persona 2 — Familiar o cuidador (Contacto de emergencia):**
+  - *Necesidades:* Recibir un aviso inmediato y confiable con ubicación GPS exacta si su familiar sufre una caída brusca o activa una alerta de emergencia.
+
+<a id="s2-3"></a>
+### 2.3 Propuesta de valor e impacto
+
+- **Cero dependencia de botones visuales para capturar:** El usuario no necesita buscar ni atinar a un botón en la pantalla táctil para fotografiar un texto u objeto; basta con presionar el botón físico lateral de **Subir Volumen**.
+- **Operación continua con y sin internet:** Combina la capacidad descriptiva de **Google Gemini 3.5 Flash Lite** en la nube con un pipeline local multi-escala empaquetado dentro del APK que funciona incluso en modo avión.
+- **Protección activa en segundo plano:** El servicio nativo `InertialFallForegroundService` mantiene la vigilancia de caídas a nivel de sistema operativo Android aunque el usuario cambie de pantalla.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s3"></a>
+## 3. Módulos funcionales
+
+Esta sección presenta el mapa de módulos del sistema, sus dependencias internas y el detalle de cada subsistema funcional.
+
+<a id="s3-1"></a>
+### 3.1 Mapa de módulos
+
+El siguiente diagrama ilustra las dependencias entre los módulos funcionales del frontend móvil, el puente nativo Android y los módulos del backend:
+
+```mermaid
+flowchart TB
+    classDef ui fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef native fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+    classDef api fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef db fill:#fef3c7,stroke:#d97706,color:#0f172a;
+
+    subgraph Frontend["Aplicación Móvil (React 19 + Capacitor 8)"]
+        M_IAM["MOD-01: Autenticación y Registro 2 Pasos"]:::ui
+        M_SCAN["MOD-02: Escáner Visual (OCR + Objetos)"]:::ui
+        M_NAV["MOD-03: Detección de Obstáculos"]:::ui
+        M_SOS["MOD-04: Emergencias SOS y Contactos"]:::ui
+        M_VOICE["MOD-05: Motor de Voz, Háptica y OTA"]:::ui
+    end
+
+    subgraph AndroidBridge["Puente Nativo Android (Kotlin API 34)"]
+        N_HW["HardwareControlsPlugin (TTS, ML Kit, Red, APK)"]:::native
+        N_AUTH["NativeGoogleAuthPlugin (OAuth2 Nativo)"]:::native
+        N_FALL["InertialFallForegroundService (Acelerómetro)"]:::native
+    end
+
+    subgraph Backend["Servidor API (Fastify 5 + Prisma 6)"]
+        B_AUTH["/api/auth (AuthService)"]:::api
+        B_CONT["/api/contacts (ContactsService)"]:::api
+        B_VIS["/api/vision (VisionService + Gemini + Local)"]:::api
+        B_SOS["/api/sos (SosService + Nodemailer)"]:::api
+        B_AUD["AuditoriaRepository"]:::api
+    end
+
+    PG[("PostgreSQL (17 Tablas 3FN)")]:::db
+
+    M_IAM --> N_AUTH
+    M_IAM --> B_AUTH
+    M_SCAN --> N_HW
+    M_SCAN --> B_VIS
+    M_SOS --> N_FALL
+    M_SOS --> B_SOS
+    M_SOS --> B_CONT
+    M_VOICE --> N_HW
+    B_AUTH --> PG
+    B_CONT --> PG
+    B_VIS --> B_AUD
+    B_SOS --> B_AUD
+    B_AUD --> PG
+```
+*Leyenda: Interacción entre los módulos de interfaz de usuario (azul), plugins nativos Android (violeta), servicios REST del backend (verde) y base de datos relacional (ámbar).*
+
+| ID | Módulo | Responsabilidad principal | Estado | RF relacionados |
+| :--- | :--- | :--- | :--- | :--- |
+| **MOD-01** | Identidad y Registro Accesible (`auth`) | Registro en 2 pasos, login con credenciales o Google OAuth2 nativo, hash Argon2id y emisión de JWT. | 🟢 Implementado | `RF-01`, `RF-02`, `RF-03` |
+| **MOD-02** | Escáner Visual Híbrido (`vision`) | Captura con botón Subir Volumen, OCR de superficies, descripción de objetos VQA, cascada Gemini y visión local multi-escala. | 🟢 Implementado | `RF-04`, `RF-05`, `RF-06`, `RF-07` |
+| **MOD-03** | Navegación y Detección de Obstáculos | Identificación de objetos de riesgo en ruta, cálculo de distancia y orientación espacial por voz. | 🟢 Implementado | `RF-08` |
+| **MOD-04** | Emergencias SOS y Contactos (`sos`, `contacts`) | CRUD con borrado lógico de contactos, detección de caídas inerciales, ventana de cancelación de 10 s y envío de correo SOS. | 🟢 Implementado | `RF-09`, `RF-10`, `RF-11` |
+| **MOD-05** | Voz, Accesibilidad y Actualización OTA | Motor TTS con normalización anti-deletreo, coexistencia con TalkBack, vibración háptica y actualización obligatoria de APK. | 🟢 Implementado | `RF-12`, `RF-13` |
+
+<a id="s3-2"></a>
+### 3.2 Identidad, autenticación y autorización (IAM)
+
+Implementado en `backend/src/modules/auth/` y `frontend/src/pages/LoginScreen.tsx`, `RegisterStep1Screen.tsx`, `RegisterStep2EmergencyScreen.tsx`:
+- **Registro transaccional:** Crea en una sola transacción Prisma (`prisma.$transaction`) el registro en `usuarios`, su perfil en `configuraciones_usuario` y opcionalmente sus `contactos_emergencia` iniciales, además de registrar el evento en `logs_auditoria`.
+- **Autenticación dual:** Soporta correo + contraseña (verificada con **Argon2id**) y autenticación nativa con cuenta de Google (`google_sub`) mediante `NativeGoogleAuthPlugin.kt`.
+- **Protección de rutas:** Decorador `app.authenticate` en Fastify (`@fastify/jwt`) y componente `ProtectedRoute` en React Router v7.
+
+<a id="s3-3"></a>
+### 3.3 Entidades maestras
+
+Pobladas automáticamente mediante `backend/prisma/seed.ts`:
+- **Roles (`roles`):** `USUARIO_NO_VIDENTE`, `ADMINISTRADOR`.
+- **Módulos de asistencia (`modulos_asistencia`):** `NAVEGACION_OBSTACULOS`, `ESCANER_OCR`, `DESCRIPCION_ESCENAS`, `EMERGENCIA_SOS`.
+- **Tipos de conectividad (`tipos_conectividad`):** `ONLINE_CLOUD`, `OFFLINE_EDGE`, `HIBRIDO_FALLBACK`.
+- **Niveles de riesgo (`niveles_riesgo`):** `BAJO` (1), `MEDIO` (2), `ALTO` (3), `CRITICO` (4).
+- **Canales de notificación (`canales_notificacion`):** `EMAIL` (`implementado_produccion: true`), `WHATSAPP` (`false`), `SMS` (`false`).
+- **Catálogo de objetos (`categorias_objeto`, `objetos_catalogo`):** Personas/seres vivos, vehículos/transporte y mobiliario urbano/estructuras.
+
+<a id="s3-4"></a>
+### 3.4 Procesamiento transaccional y flujo de negocio
+
+- **Despacho SOS (`SosService.dispatch`):** Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), recupera los contactos activos del usuario, genera registros en `notificaciones` para los canales disponibles en producción (`EMAIL`), envía el correo HTML con enlace a Google Maps y guarda la evidencia en `intentos_notificacion`.
+- **Cancelación SOS (`SosService.cancel`):** Verifica que el usuario sea propietario de la alerta (control anti-BOLA) y calcula $\Delta t = t_{\text{actual}} - t_{\text{creación}}$. Si $\Delta t \le 10000\text{ ms}$, cambia el estado a `CANCELADA`; si $\Delta t > 10000\text{ ms}$, rechaza con código `409 Conflict` (`CANCEL_WINDOW_EXPIRED`).
+
+<a id="s3-5"></a>
+### 3.5 Integraciones y componentes especializados
+
+- **Google Gemini Vision API (`v1beta`):** Integrada en `backend/src/modules/vision/gemini.service.ts` mediante cabeceras `x-goog-api-key` y cadena de 5 modelos configurables en `.env` (detalle completo en la [Sección 7](#s7)).
+- **Google ML Kit Vision Offline (`.tflite`):** Integrado de forma nativa en `HardwareControlsPlugin.kt` (`com.google.mlkit:text-recognition:16.0.1` y `com.google.mlkit:image-labeling:17.0.9`).
+- **Nodemailer SMTP (`email.adapter.ts`):** Despacho de alertas de emergencia con modo de simulación seguro cuando no se configuran credenciales SMTP externas.
+
+<a id="s3-6"></a>
+### 3.6 Trazabilidad, auditoría y notificaciones
+
+Cada operación crítica (registro de usuario, fallo de API en la nube, conmutación a modelo local, disparo de alerta SOS y cancelación) se registra en la tabla `logs_auditoria` con categoría, acción, comando de voz escuchado y un objeto JSON estructurado en `detalle_contexto`. En el frontend, `ToastContext.tsx` centraliza las notificaciones visuales y las verbaliza automáticamente mediante `globalVoiceEngine.speak()`.
+
+<a id="s3-7"></a>
+### 3.7 Módulos propios del dominio
+
+- **Intérprete de Fechas Habladas (`voiceBirthDateParser.ts`):** Convierte expresiones dictadas por voz en español (p. ej. *"quince de mayo de mil novecientos noventa y ocho"* o *"04 08 2001"*) al formato estructurado `DD/MM/AAAA` y calcula la edad exacta del usuario.
+- **Enrutador de Intenciones de Voz (`VoiceIntentRouter.ts`):** Reconoce comandos naturales con palabra de activación configurable (*"Asistente, leer texto"*, *"Asistente, describir objeto"*, *"Asistente, emergencia"*).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s4"></a>
+## 4. Estado del arte, estándares y justificación
+
+Esta sección fundamenta teóricamente la solución propuesta, los estándares internacionales de ingeniería y accesibilidad adoptados, y la comparativa de decisiones técnicas.
+
+<a id="s4-1"></a>
+### 4.1 Marco teórico y conceptual
+
+1. **Sistemas de Visión Artificial Asistiva (OCR + VQA):** La combinación de Reconocimiento Óptico de Caracteres (OCR) y Respuesta a Preguntas Visuales (*Visual Question Answering*, VQA) mediante modelos multimodales permite transformar escenas complejas en descripciones concisas adaptadas a personas ciegas, indicando primero la superficie u objeto portador antes de leer el texto impreso.
+2. **Computación Híbrida Cloud-Edge para Accesibilidad Crítica:** Los modelos de lenguaje visual de gran escala en la nube ofrecen razonamiento semántico profundo, pero están sujetos a fallos de conectividad móvil. La arquitectura híbrida Cloud-Edge garantiza disponibilidad continua al delegar la inferencia a redes neuronales ligeras cuantizadas en el dispositivo (`INT8` / `Float16` en TensorFlow Lite) cuando la red falla.
+3. **Cinemática de Detección de Caídas en Dispositivos Móviles:** El vector magnitud de aceleración triaxial $a_{\text{mag}} = \sqrt{a_x^2 + a_y^2 + a_z^2}$ permite identificar impactos libres seguidos de picos de desaceleración ($\ge 2.7\text{ G}$) y fases de inmovilidad post-impacto.
+
+<a id="s4-2"></a>
+### 4.2 Estándares y buenas prácticas aplicados
+
+- **Accesibilidad Móvil y Web (WCAG 2.2 Nivel AA + Android Accessibility):** Áreas táctiles mínimas de $48 \times 48\text{ dp}$ (`touch-target`), alto contraste cromático, atributos `aria-label` y `aria-live="assertive"`, y detección activa de `AccessibilityManager.isTouchExplorationEnabled` para no interferir con TalkBack.
+- **Seguridad en Aplicaciones (OWASP Top 10:2021 / OWASP API Security Top 10):** Hash de contraseñas con **Argon2id**, validación estricta de esquemas de entrada con **Zod**, prevención de *Broken Object Level Authorization* (BOLA) verificando `id_usuario` en cada operación sobre contactos y alertas, y aislamiento de claves API en variables de entorno del servidor.
+- **Modelado Relacional Normalizado (3FN):** Separación de catálogos maestros, entidades transaccionales y bitácoras de auditoría sin redundancia de datos.
+
+<a id="s4-3"></a>
+### 4.3 Alternativas evaluadas
+
+| Componente | Opción seleccionada | Alternativas descartadas | Motivo técnico de la selección |
+| :--- | :--- | :--- | :--- |
+| **Motor IA Local en el Teléfono** | **Google ML Kit Vision Bundled (`.tflite` en APK) + Pipeline Multi-Escala HSV** | Descargar `Gemma 4 26B / 31B` como archivo local en el teléfono | Un modelo de 26B–31B parámetros pesa ~16–20 GB en disco y exige >24 GB de VRAM dedicada, causando `OutOfMemoryError` inmediato en teléfonos móviles. El motor `.tflite` empaquetado pesa ~3.8 MB, se instala con el APK y responde sin internet. |
+| **Motor IA en la Nube** | **Google Gemini `gemini-3.5-flash-lite` + cascada de 4 modelos Gemini** | Usar un único modelo sin lista de respaldo | Mitiga caídas por cuota (`429 Too Many Requests`) o saturación temporal (`503 Service Unavailable`) rotando automáticamente entre 5 modelos de la cuenta institucional. |
+| **Disparador de Captura Visual** | **Botón físico `KEYCODE_VOLUME_UP` interceptado en `MainActivity.kt`** | Botón únicamente táctil en pantalla o comando de voz continuo | Una persona no vidente sostiene el teléfono apuntando al objeto; presionar el botón físico lateral de volumen es ergonómico, inmediato y no sufre falsos disparos por ruido ambiental. |
+| **Framework Backend** | **Fastify `5.2.1` + TypeScript + Zod** | Express.js sin tipado estricto | Menor sobrecarga por petición, soporte nativo de esquemas y serialización rápida con límite de payload controlado (`10 MB` para imágenes Base64). |
+
+<a id="s4-4"></a>
+### 4.4 Justificación de decisiones clave
+
+- **Verificación proactiva de conectividad antes de capturar (`checkInternetStatus` + `/api/vision/status`):** Evita que el usuario ciego tome una fotografía y deba esperar un timeout de red para recién enterarse de que no hay internet. La aplicación evalúa el estado de red al abrir el escáner y ante cambios de Wi-Fi/datos, anunciando por Toast hablado el paso al modelo local y respetando una pausa de $1.2\text{ s}$ al terminar de hablar.
+- **Normalizador fonético anti-deletreo en Android TTS:** Los motores OCR suelen devolver textos de envases en MAYÚSCULAS (`"500 ML"`, `"UNEMI"`), lo que provoca que el sintetizador de voz de Android los deletree letra por letra como siglas. El preprocesador `normalizeTextForFluentSpeech` transforma secuencias en mayúsculas a minúsculas naturales y expande unidades (`ml` → `mililitros`, `gr` → `gramos`), logrando una lectura fluida.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s5"></a>
+## 5. Pila tecnológica
+
+Esta sección detalla todas las tecnologías, librerías y versiones exactas extraídas de `backend/package.json`, `frontend/package.json` y `frontend/android/app/build.gradle`.
+
+<a id="s5-1"></a>
+### 5.1 Frontend y Puente Nativo Android
+
+| Tecnología | Versión exacta | Rol en el sistema | Justificación técnica | Licencia |
+| :--- | :--- | :--- | :--- | :--- |
+| **React** | `^19.3.1` | Librería de interfaz de usuario reactiva | Renderizado declarativo de vistas accesibles y manejo de estados de cámara y voz. | MIT |
+| **TypeScript** | `~7.0.2` (FE) / `^5.7.3` (BE) | Tipado estático end-to-end | Prevención de errores en contratos de plugins nativos y respuestas de API. | Apache-2.0 |
+| **Vite** | `^8.3.6` | Empaquetador y servidor de desarrollo | Compilación rápida del bundle web inyectado en el WebView de Capacitor. | MIT |
+| **Tailwind CSS** | `^4.3.5` | Sistema de estilos utilitarios | Implementación de alto contraste y objetivos táctiles accesibles. | MIT |
+| **Capacitor Core / Android** | `^8.6.0` | Puente híbrido Web ↔ Nativo Android | Permite invocar plugins Kotlin propios desde TypeScript manteniendo un solo código base UI. | MIT |
+| **Capacitor Camera / Geolocation / Haptics / Motion** | `^8.2.6` / `^8.2.4` / `^8.0.2` / `^8.0.1` | Acceso a hardware móvil | Permisos de cámara en vivo, coordenadas GPS para SOS y vibración háptica. | MIT |
+| **Kotlin Standard Library** | `1.9.24` (JVM Target `21`) | Lenguaje nativo Android | Implementación de `MainActivity.kt`, `HardwareControlsPlugin.kt`, `NativeGoogleAuthPlugin.kt` e `InertialFallForegroundService.kt`. | Apache-2.0 |
+| **Google Play Services Auth** | `21.3.0` | Autenticación OAuth2 nativa | Selección nativa de cuenta Google en Android sin redirecciones de navegador rotas. | Propietaria Google |
+
+<a id="s5-2"></a>
+### 5.2 Backend API
+
+| Tecnología | Versión exacta | Rol en el sistema | Justificación técnica | Licencia |
+| :--- | :--- | :--- | :--- | :--- |
+| **Node.js** | $\ge 20\text{ LTS}$ | Entorno de ejecución JS/TS en servidor | Soporte nativo de `fetch`, `AbortController` y alto rendimiento en I/O asíncrono. | MIT |
+| **Fastify** | `^5.2.1` | Servidor HTTP REST | Baja latencia, validación integrada y soporte de payloads Base64 de hasta 10 MB. | MIT |
+| **`@fastify/jwt`** | `^10.2.7` | Autenticación basada en tokens JWT | Firma y verificación sin estado de sesiones de usuario (`expiresIn: 7d`). | MIT |
+| **`@fastify/cors` / `@fastify/static`** | `^10.0.2` / `^10.1.10` | Seguridad CORS y servidor de archivos OTA | Distribución directa del binario `AsistenteVisual.apk` y `version.json` en `/public/updates/`. | MIT |
+| **Zod** | `^3.24.2` | Validación de esquemas y variables de entorno | Validación determinista de DTOs de entrada y configuración `.env`. | MIT |
+| **Argon2** | `^0.41.1` | Hash criptográfico de contraseñas | Algoritmo ganador de PHC resistente a ataques por GPU/ASIC. | MIT |
+| **Nodemailer** | `^10.4.0` | Cliente SMTP para alertas SOS | Envío de correos de emergencia con coordenadas GPS y plantilla HTML accesible. | MIT-0 |
+
+<a id="s5-3"></a>
+### 5.3 Persistencia y caché
+
+| Tecnología | Versión exacta | Rol en el sistema | Justificación técnica | Licencia |
+| :--- | :--- | :--- | :--- | :--- |
+| **PostgreSQL** | $\ge 15$ | Motor de base de datos relacional | Integridad transaccional ACID, soporte de tipos `BigInt`, `Decimal(10,8)` para GPS y `Json` para auditoría. | PostgreSQL License |
+| **Prisma ORM** | `^6.4.1` | ORM tipado y gestor de migraciones | Sincronización declarativa del esquema de 17 tablas (`schema.prisma`) y consultas seguras contra inyección SQL. | Apache-2.0 |
+| **`localStorage` (WebView Android)** | Nativo W3C | Persistencia local en cliente móvil | Respaldo instantáneo de formularios de registro (`asistente_step1_data`, `asistente_step2_data`), sesión JWT y preferencias de voz. | Estándar W3C |
+
+<a id="s5-4"></a>
+### 5.4 IA / ML (Nube y Local On-Device)
+
+| Tecnología / Modelo | Versión / Artefacto | Modo | Rol en el sistema | Licencia |
+| :--- | :--- | :--- | :--- | :--- |
+| **Google Gemini 3.5 Flash Lite** | `gemini-3.5-flash-lite` (`v1beta`) | Cloud API (Principal) | OCR contextual de superficies y descripción de objetos en $< 40$ palabras con baja latencia (~1.8 s) y cuota de 500 RPD. | Términos Google AI Studio |
+| **Cadena de Respaldo Gemini** | `gemini-3.1-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-2.5-flash-lite` | Cloud API (Fallback) | Rotación automática ante errores `429`, `503` o timeouts de red en el modelo principal. | Términos Google AI Studio |
+| **Google ML Kit Text Recognition (Bundled)** | `com.google.mlkit:text-recognition:16.0.1` (`rpn_text_detector_mobile_space_to_depth_quantized_mbv2_v1.tflite` + `lstm_model.fb`) | Local On-Device (APK + `models/`) | Reconocimiento óptico de caracteres en alfabeto latino/español 100% sin internet dentro del teléfono. | Términos Google ML Kit |
+| **Google ML Kit Image Labeling (Bundled)** | `com.google.mlkit:image-labeling:17.0.9` (`mobile_ica_8bit_with_metadata_tflite`) | Local On-Device (APK + `models/`) | Clasificación visual de objetos y materiales cuantizada a 8 bits (~2.97 MB) ejecutada localmente en el teléfono. | Términos Google ML Kit |
+
+<a id="s5-5"></a>
+### 5.5 Infraestructura y DevOps
+
+- **Compilador y Empaquetador OTA (`frontend/scripts/build-apk.mjs`):** Script automatizado en Node.js que incrementa la versión semántica en `frontend/package.json` y `frontend/src/version.ts`, compila el bundle de producción con Vite, sincroniza assets con Capacitor (`npx cap sync android`), invoca Gradle (`gradlew.bat assembleDebug`) con JDK 17 local y publica el binario resultante en `backend/public/updates/AsistenteVisual.apk` actualizando `version.json`.
+- **Android SDK & OpenJDK 17 (`android-tools/`):** Entorno autónomo de compilación Android (excluido de Git en `.gitignore` para preservar el límite de tamaño del repositorio).
+
+<a id="s5-6"></a>
+### 5.6 Herramientas de desarrollo y calidad
+
+- **Vitest:** `^3.0.7` en Backend y `^5.1.0` en Frontend para ejecución de pruebas unitarias y de integración.
+- **React Testing Library + JSDOM:** `^16.3.3` / `^31.0.0` para pruebas de componentes de interfaz.
+- **Oxlint:** `^1.90.0` para análisis estático ultrarrápido en el frontend.
+- **TSX:** `^4.19.3` para ejecución directa y recarga en vivo (`tsx watch`) de TypeScript en el backend.
+
+<a id="s5-7"></a>
+### 5.7 Dependencias críticas y licencias
+
+Todas las dependencias de producción en `backend/package.json` y `frontend/package.json` utilizan licencias permisivas (**MIT**, **Apache-2.0**, **ISC**, **BSD**), excepto los binarios de Google Play Services y ML Kit en Android que se rigen por los términos estándar de distribución de aplicaciones Android de Google.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s6"></a>
+## 6. Arquitectura de software y topología
+
+Esta sección documenta la arquitectura del sistema utilizando el modelo **C4 (Contexto, Contenedores y Componentes)**, el registro resumido de decisiones de arquitectura (ADR), la estructura real del repositorio y la topología de despliegue físico.
+
+<a id="s6-1"></a>
+### 6.1 Visión y principios
+
+El sistema aplica una **Arquitectura Limpia en Capas (Rutas → Servicios → Repositorios / Adaptadores)** en el backend y una **Arquitectura Híbrida Orientada a Eventos de Hardware y Voz** en el cliente móvil, guiada por cinco principios:
+1. **Separación de responsabilidades (SRP):** Cada módulo (`auth`, `contacts`, `vision`, `sos`) encapsula su esquema de validación Zod (`*.schema.ts`), su lógica de dominio (`*.service.ts`), su controlador HTTP (`*.routes.ts`) y su acceso a datos (`repositories/*.repository.ts`).
+2. **Resiliencia Offline-First en Visión:** La falta de internet nunca bloquea la función principal del escáner visual; el sistema degrada elegantemente desde la nube hacia el motor neuronal local del teléfono.
+3. **Autoridad del Servidor:** Toda validación de negocio (ventana de 10 segundos para cancelar SOS, propiedad de contactos, unicidad de correo y teléfono) se verifica obligatoriamente en el servidor.
+4. **No destructividad de datos (`Soft-Delete`):** Ningún usuario ni contacto de emergencia se elimina físicamente con `DELETE`; se marca con fecha en `eliminado_en` y `activo = false` para preservar el historial forense de alertas.
+5. **Accesibilidad Silenciosa Compatible con TalkBack:** El motor de voz propio no interfiere con la exploración táctil de TalkBack; solo habla en eventos de notificación (`Toast`), resultados de cámara y validaciones críticas.
+
+<a id="s6-2"></a>
+### 6.2 Contexto del sistema (C4-1)
+
+El siguiente diagrama C4 de Nivel 1 muestra cómo interactúan los actores humanos y los sistemas externos con la plataforma `tesis_asistente`:
+
+```mermaid
+flowchart LR
+    classDef person fill:#e2e8f0,stroke:#334155,color:#0f172a;
+    classDef system fill:#dbeafe,stroke:#2563eb,color:#0f172a;
+    classDef external fill:#f1f5f9,stroke:#64748b,stroke-dasharray:5 5,color:#0f172a;
+
+    U(["Persona con Discapacidad Visual"]):::person
+    C(["Contacto de Emergencia (Familiar)"]):::person
+
+    SYS["Sistema Asistente Visual y SOS (App Android + Backend API)"]:::system
+
+    GEMINI["Google Gemini Vision API (v1beta Cloud)"]:::external
+    GOAUTH["Google OAuth2 / Play Services"]:::external
+    SMTP["Servidor de Correo SMTP"]:::external
+
+    U -->|"Presiona Subir Volumen / Comandos de voz / Táctil"| SYS
+    SYS -->|"Retroalimentación por Voz TTS + Vibración Háptica"| U
+    SYS -->|"POST /v1beta/models/*:generateContent (HTTPS)"| GEMINI
+    SYS -->|"Verifica ID Token OAuth2"| GOAUTH
+    SYS -->|"Despacha alerta SOS con mapa GPS (SMTP)"| SMTP
+    SMTP -->|"Entrega correo de emergencia"| C
+```
+*Leyenda: Diagrama de contexto (C4-1). Las líneas punteadas representan servicios externos consumidos cuando existe conexión a internet.*
+
+<a id="s6-3"></a>
+### 6.3 Contenedores y capas (C4-2)
+
+El siguiente diagrama C4 de Nivel 2 detalla los contenedores de ejecución que conforman la solución:
+
+```mermaid
+flowchart TB
+    classDef ui fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef native fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+    classDef api fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef db fill:#fef3c7,stroke:#d97706,color:#0f172a;
+    classDef ext fill:#f1f5f9,stroke:#64748b,stroke-dasharray:5 5,color:#0f172a;
+
+    subgraph DispositivoAndroid["Dispositivo Móvil Android (APK v1.0.28)"]
+        WEBVIEW["SPA React 19 + Vite (Capacitor WebView)"]:::ui
+        KOTLIN_BRIDGE["Plugins Kotlin (HardwareControls + GoogleAuth + FallService)"]:::native
+        MLKIT_LOCAL["Modelos Locales .tflite (OCR + Image Labeling + HSV)"]:::native
+        LOCAL_STORE[("localStorage (Sesión + Paso 1/2 Registro)")]:::db
+    end
+
+    subgraph ServidorBackend["Servidor Backend Node.js"]
+        FASTIFY["API REST Fastify 5.2 (Puerto 3000)"]:::api
+        OTA_STATIC["Servidor Estático OTA (/public/updates/AsistenteVisual.apk)"]:::api
+        LOCAL_MODELS_DIR["Repositorio Local de Modelos (src/modules/vision/models/)"]:::native
+        POSTGRES[("PostgreSQL 15+ (Esquema 3FN - 17 Tablas)")]:::db
+    end
+
+    GEMINI_CLOUD["Google Gemini API (5 Modelos en Cascada)"]:::ext
+    SMTP_SRV["Servidor SMTP (Nodemailer)"]:::ext
+
+    WEBVIEW <-->|"Capacitor Bridge"| KOTLIN_BRIDGE
+    KOTLIN_BRIDGE -->|"Inferencia Offline <200ms"| MLKIT_LOCAL
+    WEBVIEW <-->|"Persistencia instantánea"| LOCAL_STORE
+    WEBVIEW -->|"JSON / HTTP REST"| FASTIFY
+    KOTLIN_BRIDGE -->|"DownloadManager APK"| OTA_STATIC
+    FASTIFY -->|"Prisma Client"| POSTGRES
+    FASTIFY -->|"Fallback Metadatos"| LOCAL_MODELS_DIR
+    FASTIFY -->|"HTTPS x-goog-api-key"| GEMINI_CLOUD
+    FASTIFY -->|" Envío correo SOS"| SMTP_SRV
+```
+*Leyenda: Diagrama de contenedores (C4-2) mostrando la partición entre el dispositivo Android del usuario y el servidor backend.*
+
+<a id="s6-4"></a>
+### 6.4 Componentes (C4-3)
+
+El siguiente diagrama C4 de Nivel 3 muestra la descomposición interna de componentes del Backend Fastify y su interacción con los repositorios de datos:
+
+```mermaid
+flowchart LR
+    classDef ctrl fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef svc fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef repo fill:#fef3c7,stroke:#d97706,color:#0f172a;
+    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+
+    subgraph Rutas["Capa de Transporte (Fastify Routes + Zod)"]
+        R_AUTH["auth.routes.ts"]:::ctrl
+        R_CONT["contacts.routes.ts"]:::ctrl
+        R_VIS["vision.routes.ts"]:::ctrl
+        R_SOS["sos.routes.ts"]:::ctrl
+    end
+
+    subgraph Servicios["Capa de Dominio (Services)"]
+        S_AUTH["AuthService"]:::svc
+        S_CONT["ContactsService"]:::svc
+        S_VIS["VisionService"]:::svc
+        S_SOS["SosService"]:::svc
+        S_GEM["GeminiService (Cascada Cloud)"]:::ia
+        S_LOC["LocalVisionService"]:::ia
+        S_MAIL["EmailNotificationAdapter"]:::svc
+    end
+
+    subgraph Repositorios["Capa de Persistencia (Repositories)"]
+        RP_USR["UsuarioRepository"]:::repo
+        RP_CNT["ContactoRepository"]:::repo
+        RP_ALR["AlertaRepository"]:::repo
+        RP_AUD["AuditoriaRepository"]:::repo
+    end
+
+    R_AUTH --> S_AUTH
+    R_CONT --> S_CONT
+    R_VIS --> S_VIS
+    R_SOS --> S_SOS
+
+    S_AUTH --> RP_USR
+    S_AUTH --> RP_AUD
+    S_CONT --> RP_CNT
+    S_CONT --> RP_AUD
+    S_VIS --> S_GEM
+    S_VIS --> S_LOC
+    S_VIS --> RP_AUD
+    S_SOS --> RP_ALR
+    S_SOS --> RP_CNT
+    S_SOS --> S_MAIL
+    S_SOS --> RP_AUD
+```
+*Leyenda: Arquitectura interna de componentes del backend (C4-3).*
+
+<a id="s6-5"></a>
+### 6.5 Patrones y decisiones (ADR)
+
+Las decisiones arquitectónicas principales (detalladas en el [Anexo B](#sB)) son:
+- **ADR-001:** Adopción de arquitectura de visión híbrida (Cloud Gemini en cascada + Google ML Kit `.tflite` empaquetado en el APK con análisis cromático HSV).
+- **ADR-002:** Política estricta de borrado lógico (`soft-delete`) mediante `eliminado_en` y `activo = false` en `usuarios` y `contactos_emergencia`.
+- **ADR-003:** Intercepción nativa del botón físico `KEYCODE_VOLUME_UP` con deduplicación de eventos (`350 ms`) y sincronización de voz mediante `UtteranceProgressListener`.
+- **ADR-004:** Mecanismo de distribución y auto-actualización OTA obligatoria servida desde `/public/updates/AsistenteVisual.apk`.
+
+<a id="s6-6"></a>
+### 6.6 Estructura del repositorio
+
+```text
+tesis_asistente/
+├── backend/                                  # Servidor API Fastify + Prisma + PostgreSQL
+│   ├── prisma/
+│   │   ├── schema.prisma                     # Esquema relacional 3FN (17 tablas)
+│   │   └── seed.ts                           # Datos semilla (roles, riesgos, módulos, modelos IA)
+│   ├── public/updates/                       # Binarios APK publicados y manifiesto version.json
+│   ├── src/
+│   │   ├── config/                           # Configuración tipada env.ts y cliente prisma.ts
+│   │   ├── modules/
+│   │   │   ├── auth/                         # Registro, Login y perfil JWT
+│   │   │   ├── contacts/                     # CRUD de contactos de emergencia (soft-delete)
+│   │   │   ├── sos/                          # Despacho, ventana de cancelación 10s y SMTP
+│   │   │   └── vision/                       # Escáner OCR/VQA, GeminiService, LocalVisionService y models/
+│   │   ├── repositories/                     # Acceso a datos encapsulado por agregado
+│   │   ├── app.ts                            # Construcción de instancia Fastify y plugins
+│   │   └── server.ts                         # Punto de entrada HTTP (0.0.0.0:3000)
+│   └── test/                                 # Pruebas unitarias (3FN, soft-delete) e integración REST
+├── frontend/                                 # Aplicación React 19 + Vite + Capacitor 8
+│   ├── android/                              # Proyecto nativo Android (Kotlin API 34)
+│   │   └── app/src/main/java/com/tesis/asistente/
+│   │       ├── MainActivity.kt               # Intercepción de botones de volumen y estado TalkBack
+│   │       ├── HardwareControlsPlugin.kt     # TTS anti-deletreo, ML Kit Offline, HSV, instalador APK
+│   │       ├── NativeGoogleAuthPlugin.kt     # Inicio de sesión nativo con Google Play Services
+│   │       └── InertialFallForegroundService.kt # Servicio en segundo plano para detección de caídas
+│   ├── scripts/
+│   │   └── build-apk.mjs                     # Pipeline automatizado de compilación y publicación OTA
+│   └── src/
+│       ├── components/                       # Layout, barra inferior y modal de actualización OTA
+│       ├── context/                          # Estado global AppContext y notificaciones ToastContext
+│       ├── core/                             # Motores de voz, sensores inerciales y puente hardware
+│       ├── pages/                            # 11 pantallas de la aplicación móvil
+│       ├── test/                             # Suite de 35 pruebas unitarias y de componentes
+│       └── utils/                            # Validadores de contraseña y parser de fechas por voz
+└── README.md                                 # Documentación técnica maestra del sistema
+```
+
+<a id="s6-7"></a>
+### 6.7 Topología de despliegue
+
+```mermaid
+flowchart LR
+    classDef mobile fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef host fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef cloud fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+
+    subgraph WLAN["Red Local / Hotspot Móvil (10.39.207.0/24)"]
+        subgraph Phone["Nodo Móvil: Samsung Galaxy S24 Ultra (Android 14)"]
+            APK["APK com.tesis.asistente v1.0.28 + Modelos .tflite"]:::mobile
+        end
+        subgraph ServerNode["Nodo Servidor: Host Backend (10.39.207.111:3000)"]
+            API_NODE["Proceso Node.js + Fastify"]:::host
+            DB_NODE[("PostgreSQL :5432")]:::host
+            API_NODE --> DB_NODE
+        end
+        APK <-->|"HTTP REST :3000 (Online)"| API_NODE
+    end
+
+    subgraph Internet["Servicios en la Nube (WAN)"]
+        GOOGLE_AI["generativelanguage.googleapis.com"]:::cloud
+        SMTP_CLOUD["Servidor SMTP"]:::cloud
+    end
+
+    API_NODE -->|"HTTPS :443"| GOOGLE_AI
+    API_NODE -->|"SMTP :587"| SMTP_CLOUD
+```
+*Leyenda: Topología física de ejecución verificada. Cuando el nodo móvil pierde salida a la red o a internet, `APK` resuelve las capturas directamente en el procesador local del teléfono.*
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s7"></a>
+## 7. Inteligencia artificial y modelos
+
+Esta sección detalla la arquitectura de Inteligencia Artificial híbrida del proyecto, el inventario completo de modelos en la nube y locales, el pipeline de inferencia multimodal, la cascada de tolerancia a fallos y la evaluación experimental.
+
+<a id="s7-1"></a>
+### 7.1 Clasificación del uso de IA
+
+El sistema implementa el modo **Híbrido (`CLOUD_API` + `LOCAL_ON_DEVICE`)**:
+- **¿Por qué se requiere IA y no reglas deterministas?** La lectura de textos sobre superficies curvas o irregulares (botellas, cajas de medicamentos, recibos) y la descripción semántica de objetos cotidianos (identificar qué objeto es, su material, color y marca) sobre imágenes arbitrarias tomadas por una persona no vidente no pueden resolverse mediante heurísticas fijas.
+- **¿Qué ocurre si la IA en la nube no está disponible?** El sistema detecta proactivamente la ausencia de red (`HardwareControls.checkInternetStatus()` y `/api/vision/status`), anuncia por voz el cambio de modo y conmuta sin intervención manual al motor neuronal local empaquetado dentro del APK.
+
+<a id="s7-2"></a>
+### 7.2 Inventario de modelos
+
+> [!IMPORTANT]
+> Todos los modelos utilizan identificadores de versión fijos declarados en `backend/src/config/env.ts`, `backend/prisma/seed.ts` y `backend/src/modules/vision/models/model-manifest.json`.
+
+| ID | Tarea | Tipo | Origen | Proveedor / Framework | Modelo y versión fijada | Licencia | Tamaño / Contexto | Entrada → Salida | Latencia $P_{95}$ | Métrica principal |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **MD-01** | OCR Contextual y Descripción VQA (Principal) | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.5-flash-lite` | Términos Google AI | Contexto 250K TPM, salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt sistema → Texto natural ($\le 40$ palabras) | $\approx 2.1\text{ s}$ | Exactitud de lectura y concisión |
+| **MD-02** | Respaldo Cloud Nivel 1 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.1-flash-lite` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.3\text{ s}$ | Tasa de recuperación ante error `429` |
+| **MD-03** | Respaldo Cloud Nivel 2 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.6-flash` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.8\text{ s}$ | Fidelidad visual VQA |
+| **MD-04** | Respaldo Cloud Nivel 3 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.8-flash` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.9\text{ s}$ | Fidelidad visual VQA |
+| **MD-05** | Respaldo Cloud Nivel 4 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-2.5-flash-lite` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.0\text{ s}$ | Disponibilidad |
+| **MD-06** | Detección y Reconocimiento OCR Local | Red Neuronal Convolucional + LSTM | Modelo Local (APK + Backend) | Google ML Kit (`16.0.1` / TFLite) | `rpn_text_detector_mobile_space_to_depth_quantized_mbv2_v1.tflite` + `lstm_model.fb` | Google ML Kit Terms | `332.8 KB` (detector) + `302.3 KB` (LSTM) + `308.1 KB` (langid) | `Bitmap` cámara → Bloques y líneas de texto ordenadas espacialmente | $< 250\text{ ms}$ | Tasa de reconocimiento de caracteres (CER) |
+| **MD-07** | Clasificación de Objetos y Materiales Local | Red Neuronal Mobile-ICA (INT8) | Modelo Local (APK + Backend) | Google ML Kit (`17.0.9` / TFLite) | `mobile_ica_8bit_with_metadata_tflite` | Google ML Kit Terms | `2971.3 KB` (~2.97 MB cuantizado a 8 bits) | `Bitmap` completo + `Bitmap` recorte central 62% → Etiquetas con confianza $\ge 0.38$ | $< 180\text{ ms}$ | Precisión Top-3 combinada con HSV |
+| **MD-08** | Detección de Obstáculos en Ruta (Catálogo) | Detección de Objetos Edge | Modelo Local (Catálogo BD) | Ultralytics / TFLite (`seed.ts`) | `yolov8n_float32.tflite` (`v8n-int8-1.0.0`) | AGPL-3.0 / TFLite | Nano Edge | Frame cámara → Obstáculos, distancia y riesgo | $< 150\text{ ms}$ | mAP@0.5 |
+
+<a id="s7-3"></a>
+### 7.3 Pipeline de inferencia
+
+El siguiente diagrama muestra el pipeline completo de procesamiento desde la captura del fotograma con el botón físico de Subir Volumen hasta la lectura auditiva normalizada:
+
+```mermaid
+flowchart LR
+    classDef app fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+
+    A["Captura Frame Video (Máx 960px JPEG 0.82)"]:::app --> B["Verificación Proactiva de Red"]:::app
+    B -->|"Online"| C["GeminiService (Cascada Cloud MD-01..MD-05)"]:::ia
+    B -->|"Offline / Fallo Cloud"| D["Pipeline Multi-Escala Local (MD-06 + MD-07 + HSV)"]:::ia
+    C --> E["Filtro de Partes (Excluye tokens thought)"]:::app
+    D --> F["Reconstructor Espacial OCR + Síntesis Español"]:::app
+    E --> G["Normalizador Fonético Anti-Deletreo"]:::app
+    F --> G
+    G --> H["Síntesis de Voz Android TTS (UtteranceProgressListener)"]:::app
+```
+*Leyenda: Pipeline de inferencia visual híbrido mostrando las etapas de preprocesamiento, inferencia (Cloud o Local), postprocesamiento fonético y reproducción de voz.*
+
+<a id="s7-4"></a>
+### 7.4 Integración por API externa
+
+Implementada en [`backend/src/modules/vision/gemini.service.ts`](backend/src/modules/vision/gemini.service.ts) y [`backend/src/modules/vision/vision.service.ts`](backend/src/modules/vision/vision.service.ts):
+- **Endpoint y Autenticación:** `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` enviando la clave exclusivamente desde el servidor mediante la cabecera HTTP `x-goog-api-key`.
+- **Parámetros de generación (`generationConfig`):** `temperature: 0.2` (minimiza alucinaciones en lectura de texto y descripción de envases) y `maxOutputTokens: 250`.
+- **Prompts del sistema (`vision.service.ts`):**
+  - `OCR_SYSTEM_PROMPT`: *"Asistente visual para personas ciegas. Analiza la imagen en máximo 40 palabras: indica primero de dónde proviene el texto (ej. 'El texto proviene de una hoja y dice:', 'El texto proviene de una botella de agua y dice:') y enseguida lee textualmente lo que dice en voz natural sin símbolos raros ni markdown. Si no hay texto visible, responde exactamente: 'No se detectó ningún texto frente a la cámara.'"*
+  - `DESCRIBE_SYSTEM_PROMPT`: *"Asistente visual para personas ciegas. Describe en máximo 35 palabras el objeto principal frente a la cámara: qué es, marca si se ve, de qué material o envase está hecho (ej. vidrio retornable, plástico, lata, papel) y su color o detalle clave. Sé directo, en español natural sin markdown ni introducciones."*
+- **Resiliencia:** Timeout individual de $9000\text{ ms}$ por intento (`AbortController`), rotación automática a lo largo de la cadena `[GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS]` con backoff lineal incremental (`150 * attempt` ms) y clasificación diagnóstica de errores (`QUOTA_EXCEEDED`, `SERVICE_UNAVAILABLE`, `TIMEOUT`, `NETWORK_ERROR`, `AUTH_ERROR`, `API_ERROR`).
+
+<a id="s7-5"></a>
+### 7.5 Modelos locales
+
+Los artefactos neuronales físicos residen tanto en [`backend/src/modules/vision/models/`](backend/src/modules/vision/models/model-manifest.json) como dentro del paquete compilado `AsistenteVisual.apk` (`assets/mlkit-google-ocr-models/` y `assets/mlkit_label_default_model/`):
+- **Arquitectura del Pipeline Local en 3 Etapas (`HardwareControlsPlugin.kt`):**
+  1. **Escaneo Multi-Escala:** Genera un recorte central del $62\%$ de la imagen (`createCenterCropBitmap`) donde el usuario sostiene el objeto y ejecuta `ImageLabeling` (umbral de confianza $0.38$) tanto en la escena completa como en el recorte central, penalizando términos abstractos (`font`, `rectangle`, `pattern`) para priorizar objetos concretos.
+  2. **Analizador Cromático HSV (`extractDominantColorsInSpanish`):** Muestrea una rejilla de $16 \times 16$ píxeles sobre el recorte central, transforma de RGB a espacio HSV (`Color.RGBToHSV`) y clasifica los colores primario y secundario reales del objeto en español (*negro, blanco, gris, rojo, café, naranja, amarillo, verde, azul, morado, rosado*).
+  3. **Reconstructor Espacial OCR y Síntesis Semántica (`extractOrderedFluentOcrText` + `buildNaturalSpanishVisionResponse`):** Ordena los bloques de texto detectados de arriba hacia abajo y de izquierda a derecha, filtra ruido de bordes de 1 carácter e infiere incluso el tipo de objeto a partir de palabras clave del texto impreso (*miligramos/tabletas* → envase de medicamento; *ingredientes/mililitros* → empaque de producto; *factura/ruc* → comprobante impreso).
+
+| Perfil de Hardware Móvil | Procesador / SoC | Memoria RAM | Espacio en Disco (APK) | Tiempo de Respuesta Local |
+| :--- | :--- | :--- | :--- | :--- |
+| **Mínimo soportado** | Android 8.0+ (ARM64 `arm64-v8a`, 4 núcleos) | $4\text{ GB}$ | $\approx 100\text{ MB}$ | $350\text{ ms} - 800\text{ ms}$ |
+| **Recomendado (Dispositivo de prueba)** | Samsung Galaxy S24 Ultra (Snapdragon 8 Gen 3) | $12\text{ GB}$ | $\approx 100\text{ MB}$ | $120\text{ ms} - 250\text{ ms}$ |
+
+<a id="s7-6"></a>
+### 7.6 Modelo entrenado en el proyecto
+
+**No aplica:** El proyecto no entrena modelos desde cero; utiliza modelos fundacionales preentrenados en la nube (familia Google Gemini) y redes neuronales preentrenadas cuantizadas de Google ML Kit integradas con algoritmos propios de visión cromática HSV y postprocesamiento fonético en español.
+
+<a id="s7-7"></a>
+### 7.7 RAG, agentes y herramientas
+
+**No aplica:** El sistema no emplea generación aumentada por recuperación (RAG) sobre bases vectoriales ni bucles de agentes autónomos; utiliza un pipeline determinista de enrutamiento de comandos de voz (`VoiceIntentRouter.ts`) y un orquestador híbrido de visión (`VisionService`).
+
+<a id="s7-8"></a>
+### 7.8 Evaluación y métricas
+
+Protocolo de verificación ejecutado sobre el conjunto de pruebas de integración (`backend/test/integration/routes.test.ts` y `frontend/src/test/HardwareControls.test.ts`) y pruebas en vivo con cámara sobre el dispositivo Samsung Galaxy S24 Ultra:
+
+| Escenario evaluado | Modo de ejecución | Resultado observado | Latencia medida |
+| :--- | :--- | :--- | :--- |
+| Lectura de hoja impresa y pantalla electrónica | Cloud (`gemini-3.5-flash-lite`) | Identifica la superficie de origen y lee el texto completo sin markdown. | $1.75\text{ s} - 2.40\text{ s}$ |
+| Descripción de botella / envase con marca | Cloud (`gemini-3.5-flash-lite`) | Indica tipo de envase, marca, material (plástico/vidrio) y color en $< 35$ palabras. | $1.80\text{ s} - 2.60\text{ s}$ |
+| Conmutación por apagado de Wi-Fi y Datos Móviles | Local On-Device (`google-multiscale-vlm-on-device`) | Detecta desconexión sin enviar foto, verbaliza el Toast completo + pausa de $1.2\text{ s}$ y procesa localmente en el siguiente clic de Subir Volumen. | $0.18\text{ s} - 0.35\text{ s}$ |
+
+<a id="s7-9"></a>
+### 7.9 Degradación y fallback
+
+El siguiente diagrama de flujo y el diagrama de secuencia modelan la lógica exacta de verificación proactiva, cascada de respaldo en la nube y conmutación al modelo local en el teléfono:
+
+```mermaid
+flowchart TD
+    classDef app fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+    classDef warn fill:#fef3c7,stroke:#d97706,color:#0f172a;
+
+    A["Entrada a Escáner Visual o Cambio de Red"]:::app --> B{"¿checkInternetStatus() y /api/vision/status OK?"}
+    B -->|"No (Sin Internet)"| C["Toast Hablado Completo + Pausa 1.2s"]:::warn
+    C --> D["Activa Estado: isLocalAiMode = true"]:::ia
+    B -->|"Sí (Con Internet)"| E["Estado: Modo Cloud Activo"]:::app
+
+    D --> F["Usuario presiona Subir Volumen"]:::app
+    F --> G["Ejecuta HardwareControls.analyzeImageOffline (En el Teléfono)"]:::ia
+
+    E --> H["Usuario presiona Subir Volumen"]:::app
+    H --> I["Intento 1: gemini-3.5-flash-lite"]:::ia
+    I -->|"Fallo 429/503/Timeout"| J["Intentos 2..5: Cadena GEMINI_FALLBACK_MODELS"]:::ia
+    I -->|"200 OK"| K["Reproduce respuesta por Voz TTS"]:::app
+    J -->|"200 OK"| K
+    J -->|"Agotados los 5 modelos"| C
+```
+*Leyenda: Árbol de decisión de enrutamiento híbrido y degradación elegante ante caídas de red o saturación de cuota.*
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Persona No Vidente
+    participant UI as VisualScannerScreen
+    participant HW as HardwareControlsPlugin (Android)
+    participant API as Backend Fastify (/api/vision)
+    participant GEM as Google Gemini API (5 Modelos)
+
+    U->>UI: Abre pantalla "Escáner visual"
+    UI->>HW: speak("Si quieres capturar lo que está enfrente de ti...")
+    HW-->>UI: onDone (UtteranceProgressListener)
+    UI->>HW: checkInternetStatus()
+    alt Sin conexión Wi-Fi ni Datos Móviles
+        HW-->>UI: { online: false }
+        UI->>HW: speak("Sin conexión a internet. Se entrará en ejecución modelo de IA local...")
+        HW-->>UI: onDone + Pausa 1200ms
+        U->>UI: Presiona botón físico Subir Volumen
+        UI->>HW: analyzeImageOffline(frameBase64, mode)
+        HW-->>UI: Resultado Multi-Escala + Color HSV + OCR limpio
+        UI->>HW: speak(resultado)
+    else Con conexión a Internet
+        HW-->>UI: { online: true }
+        U->>UI: Presiona botón físico Subir Volumen
+        UI->>API: POST /api/vision/ocr-scan (o /describe)
+        loop Cascada hasta 5 modelos (Principal + 4 Respaldo)
+            API->>GEM: POST :generateContent (x-goog-api-key)
+        end
+        alt Algún modelo responde 200 OK
+            GEM-->>API: Texto generado (<40 palabras)
+            API-->>UI: { texto_o_descripcion, fallback_local_required: false }
+            UI->>HW: speak(texto_o_descripcion)
+        else Fallo total de red o cuota agotada
+            API-->>UI: { fallback_local_required: true }
+            UI->>HW: speak("Sin conexión a internet. Se entrará en ejecución modelo de IA local...")
+        end
+    end
+```
+*Leyenda: Diagrama de secuencia detallando la sincronización de voz (`onDone`) para evitar que el Toast sea interrumpido antes de capturar con el modelo local.*
+
+<a id="s7-10"></a>
+### 7.10 Costos, latencia y hardware
+
+- **Costo de operación en la nube:** La cuenta institucional configurada utiliza el nivel gratuito/académico de Google AI Studio con una cuota verificada de **500 peticiones diarias (RPD)** en `gemini-3.5-flash-lite` y **500 RPD adicionales** en `gemini-3.1-flash-lite`, resultando en un costo monetario directo de **$\$0.00\text{ USD/mes}$** dentro del umbral de 1,000 escaneos diarios.
+- **Costo de operación local:** **$\$0.00\text{ USD}$**, ejecutándose íntegramente sobre la NPU/CPU del teléfono Android del usuario.
+
+<a id="s7-11"></a>
+### 7.11 IA responsable, privacidad y licencias
+
+- **Minimización de datos:** Los fotogramas capturados por la cámara se redimensionan en memoria a un máximo de $960\text{ px}$ (`captureVideoFrameBase64`) y **no se almacenan como archivos de imagen en disco ni en la base de datos**; únicamente se persiste el texto resultante en `escaneos_visuales.texto_o_descripcion` cuando existe una sesión activa.
+- **Transparencia:** La interfaz informa verbal y visualmente al usuario cuando opera con el modelo de IA local (`● IA Local Activa`) o cuando se utilizó un modelo de respaldo en la nube.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s8"></a>
+## 8. Reglas de negocio y motores de procesamiento
+
+Esta sección especifica las reglas declarativas del dominio, los algoritmos matemáticos e inerciales implementados y las políticas de tolerancia a fallos.
+
+<a id="s8-1"></a>
+### 8.1 Reglas declarativas del dominio
+
+| ID | Precondición | Regla de negocio | Acción del sistema | Excepción / Error | RF relacionado |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **BR-01** | Solicitud de borrado de usuario o contacto | Prohibido ejecutar borrado físico (`DELETE`) sobre las tablas `usuarios` y `contactos_emergencia`. | Ejecuta `UPDATE` asignando `activo = false` y `eliminado_en = NOW()`. | Si el registro no pertenece al usuario autenticado, devuelve `404 Not Found`. | `RF-03`, `RF-09` |
+| **BR-02** | Creación o edición de contacto de emergencia | Un mismo usuario no puede registrar dos contactos activos con el mismo número de teléfono. | Verifica unicidad sobre `(id_usuario, telefono, activo = true, eliminado_en = null)`. | Devuelve `409 Conflict` con diagnóstico descriptivo. | `RF-09` |
+| **BR-03** | Intento de cancelación de alerta SOS | Una alerta SOS solo puede cancelarse dentro de los primeros **10 segundos** ($\le 10000\text{ ms}$) posteriores a su creación. | Calcula `elapsedMs = Date.now() - alerta.fecha_creacion.getTime()`. Si $\le 10000$, actualiza a `CANCELADA`. | Si `elapsedMs > 10000`, rechaza con `409 Conflict` (`CANCEL_WINDOW_EXPIRED`). | `RF-10`, `RF-11` |
+| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por `EMAIL` (`Disponible`) y muestra `WHATSAPP` y `SMS` como `No disponible`. | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
+| **BR-05** | Navegación entre Paso 1 y Paso 2 de registro | El retroceso desde Contacto de Emergencia (Paso 2) hacia Datos Personales (Paso 1) y el avance posterior deben conservar todos los campos previamente llenados. | Sincroniza instantáneamente los estados en `asistente_step1_data` y `asistente_step2_data` (`localStorage`). | Se limpia únicamente tras completar el registro con éxito (`201 Created`). | `RF-01` |
+| **BR-06** | Coexistencia de voz con Android TalkBack | Las pestañas y botones de navegación no deben emitir voz propia al recibir foco o cambiar entre *Leer texto* y *Describir objeto*. | Emite únicamente retroalimentación háptica (`50 ms`); la voz propia se reserva para `Toast`, validaciones `onBlur` y lectura de resultados de cámara. | — | `RF-12` |
+
+<a id="s8-2"></a>
+### 8.2 Algoritmos de validación, cálculo o inferencia
+
+#### Algoritmo 1: Detección Inercial de Caídas (`InertialFallDetector.ts` e `InertialFallForegroundService.kt`)
+
+El detector evalúa en tiempo real las lecturas del acelerómetro triaxial $(a_x, a_y, a_z)$ expresadas en múltiplos de la gravedad terrestre ($g = 9.80665\text{ m/s}^2$):
+
+$$a_{\text{mag}}(t) = \frac{\sqrt{a_x(t)^2 + a_y(t)^2 + a_z(t)^2}}{9.80665}$$
+
+Cuando $a_{\text{mag}}(t) \ge 2.7\text{ G}$ (umbral de impacto severo) y se verifica la ventana de enfriamiento ($\Delta t_{\text{cooldown}} \ge 15\text{ s}$ desde el último evento), el servicio nativo dispara la alerta en primer plano, activa el patrón háptico de emergencia y abre la cuenta regresiva de 10 segundos antes del despacho SOS.
+
+```mermaid
+flowchart TD
+    classDef sensor fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef rule fill:#fef3c7,stroke:#d97706,color:#0f172a;
+    classDef crit fill:#fee2e2,stroke:#dc2626,color:#0f172a;
+    classDef ok fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+
+    A["Lectura Sensor Acelerómetro (ax, ay, az)"]:::sensor --> B["Cálculo Magnitud: a_mag = sqrt(ax² + ay² + az²) / 9.81"]:::sensor
+    B --> C{"¿a_mag >= 2.7 G y Cooldown >= 15s?"}:::rule
+    C -->|"No"| A
+    C -->|"Sí"| D["Dispara Evento Caída + Vibración Emergencia"]:::crit
+    D --> E["Inicia Cuenta Regresiva Local de 10 Segundos"]:::rule
+    E --> F{"¿Usuario cancela por Voz o Botón en <= 10s?"}:::rule
+    F -->|"Sí"| G["POST /api/sos/cancel -> Estado CANCELADA"]:::ok
+    F -->|"No (Expira 10s)"| H["POST /api/sos/dispatch -> Envía Correo SOS con GPS"]:::crit
+```
+*Leyenda: Flujo algorítmico de detección de caídas y validación de la ventana de cancelación de 10 segundos (`BR-03`).*
+
+#### Algoritmo 2: Clasificación Cromática HSV en el Dispositivo (`HardwareControlsPlugin.kt`)
+
+Para cada píxel muestreado $(R, G, B)$ en el recorte central del objeto ($62\%$ del encuadre), se calcula $(H, S, V)$ donde $H \in [0^\circ, 360^\circ)$ y $S, V \in [0, 1]$:
+- Si $V < 0.18 \implies \text{negro}$.
+- Si $S < 0.14 \land V > 0.80 \implies \text{blanco}$.
+- Si $S < 0.18 \implies \text{gris}$.
+- En caso contrario, se segmenta el matiz $H$ en rangos angulares (*rojo, café/naranja, amarillo, verde, azul, morado, rosado*) y se reporta el color secundario si supera el $22\%$ de los píxeles muestreados.
+
+<a id="s8-3"></a>
+### 8.3 Políticas de degradación y tolerancia a fallos
+
+| Componente | Falla detectada | Umbral / Condición | Comportamiento de respaldo | Impacto operativo |
+| :--- | :--- | :--- | :--- | :--- |
+| **Modelo Principal Gemini (`gemini-3.5-flash-lite`)** | Error HTTP `429`, `503` o Timeout | $> 9000\text{ ms}$ o HTTP $\neq 200$ | Salta inmediatamente al siguiente modelo en `GEMINI_FALLBACK_MODELS` (hasta 5 intentos). | Transparente para el usuario; incremento de latencia de $\approx 1.5\text{ s}$. |
+| **Conectividad total a Internet** | Sin red Wi-Fi / Datos o caída total de la nube | `checkInternetStatus().online == false` o `/api/vision/status` inalcanzable | Anuncia cambio por Toast hablado, espera $1.2\text{ s}$ y activa `HardwareControls.analyzeImageOffline` en el teléfono. | Operación 100% offline con modelos `.tflite` locales sin caída del servicio. |
+| **Servidor SMTP (`Nodemailer`)** | Credenciales SMTP vacías en desarrollo | `SMTP_USER == ""` o fallo de socket | Ejecuta simulación segura devolviendo `simulated: true` y registra el intento en BD. | Permite pruebas integrales sin bloquear la transacción de alerta SOS. |
+
+<a id="s8-4"></a>
+### 8.4 Parámetros configurables
+
+| Parámetro | Valor por defecto | Archivo donde se define | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | `backend/.env` / `env.ts` | Modelo multimodal primario en la nube. |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash-lite` | `backend/.env` / `env.ts` | Lista separada por comas de modelos de respaldo en la nube. |
+| `LOCAL_VISION_MODEL_DIR` | `src/modules/vision/models` | `backend/.env` / `env.ts` | Ruta de los artefactos `.tflite` y manifiesto local en el backend. |
+| `velocidad_voz` | `1.00` (rango `0.50` – `2.00`) | Tabla `configuraciones_usuario` | Velocidad de reproducción del sintetizador TTS por usuario. |
+| `palabra_activacion` | `"Asistente"` | Tabla `configuraciones_usuario` | Palabra clave para activar comandos por voz. |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s9"></a>
+## 9. Modelo de datos y persistencia
+
+Esta sección presenta el diseño completo de la base de datos relacional PostgreSQL en Tercera Forma Normal (3FN), su diagrama Entidad-Relación de 17 tablas, el diccionario de datos, los índices de rendimiento y la estrategia de migraciones y borrado lógico.
+
+<a id="s9-1"></a>
+### 9.1 Diagrama entidad-relación
+
+El siguiente diagrama `erDiagram` refleja fielmente las 17 entidades definidas en [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma):
+
+```mermaid
+erDiagram
+    ROLES ||--o{ USUARIOS : asigna
+    USUARIOS ||--o| CONFIGURACIONES_USUARIO : configura
+    USUARIOS ||--o{ CONTACTOS_EMERGENCIA : registra
+    USUARIOS ||--o{ SESIONES_ASISTENCIA : inicia
+    USUARIOS ||--o{ ALERTAS : dispara
+    USUARIOS ||--o{ LOGS_AUDITORIA : genera
+
+    MODULOS_ASISTENCIA ||--o{ SESIONES_ASISTENCIA : clasifica
+    TIPOS_CONECTIVIDAD ||--o{ SESIONES_ASISTENCIA : define
+
+    MODELOS_IA ||--o{ VERSIONES_MODELO : versiona
+    VERSIONES_MODELO ||--o{ EVENTOS_DETECCION : procesa
+    VERSIONES_MODELO ||--o{ ESCANEOS_VISUALES : ejecuta
+
+    SESIONES_ASISTENCIA ||--o{ EVENTOS_DETECCION : contiene
+    SESIONES_ASISTENCIA ||--o{ ESCANEOS_VISUALES : registra
+    SESIONES_ASISTENCIA ||--o{ ALERTAS : origina
+
+    CATEGORIAS_OBJETO ||--o{ OBJETOS_CATALOGO : agrupa
+    OBJETOS_CATALOGO ||--o{ DETALLES_DETECCION : identifica
+    NIVELES_RIESGO ||--o{ DETALLES_DETECCION : evalua
+    EVENTOS_DETECCION ||--o{ DETALLES_DETECCION : desglosa
+
+    TIPOS_ALERTA ||--o{ ALERTAS : tipifica
+    NIVELES_RIESGO ||--o{ ALERTAS : pondera
+    EVENTOS_DETECCION ||--o{ ALERTAS : desencadena
+
+    ALERTAS ||--o{ NOTIFICACIONES : emite
+    CONTACTOS_EMERGENCIA ||--o{ NOTIFICACIONES : recibe
+    CANALES_NOTIFICACION ||--o{ NOTIFICACIONES : transporta
+    NOTIFICACIONES ||--o{ INTENTOS_NOTIFICACION : audita
+
+    USUARIOS {
+        bigint id_usuario PK
+        int id_rol FK
+        string nombres
+        string apellidos
+        string correo UK
+        string telefono
+        datetime fecha_nacimiento
+        int edad
+        string password_hash
+        string google_sub UK
+        boolean activo
+        datetime eliminado_en "Soft-delete"
+    }
+
+    CONTACTOS_EMERGENCIA {
+        bigint id_contacto PK
+        bigint id_usuario FK
+        string nombre
+        string parentesco
+        string telefono
+        string correo
+        boolean activo
+        datetime eliminado_en "Soft-delete"
+    }
+
+    ESCANEOS_VISUALES {
+        bigint id_escaneo PK
+        bigint id_sesion FK
+        bigint id_version_modelo FK
+        string modo_escaneo "OCR_TEXTO | DESCRIPCION_OBJETO"
+        string tipo_superficie_origen
+        string texto_o_descripcion
+        int intentos_api_cloud
+        boolean uso_fallback_local
+        datetime fecha_hora
+    }
+
+    ALERTAS {
+        bigint id_alerta PK
+        bigint id_usuario FK
+        int id_tipo_alerta FK
+        int id_nivel_riesgo FK
+        string estado "PENDIENTE | ENVIADA | CANCELADA"
+        decimal latitud
+        decimal longitud
+        decimal pico_aceleracion_g
+        datetime fecha_creacion
+        datetime fecha_resolucion
+    }
+```
+*Leyenda: Diagrama Entidad-Relación (ER) del esquema PostgreSQL normalizado en 3FN.*
+
+<a id="s9-2"></a>
+### 9.2 Diccionario de datos
+
+| Tabla física (`@@map`) | Modelo Prisma | Clave Primaria | Descripción funcional |
+| :--- | :--- | :--- | :--- |
+| `roles` | `Rol` | `id_rol` (`Int`) | Catálogo de roles de acceso (`USUARIO_NO_VIDENTE`, `ADMINISTRADOR`). |
+| `usuarios` | `Usuario` | `id_usuario` (`BigInt`) | Datos personales, credenciales Argon2id/Google OAuth y estado de borrado lógico. |
+| `configuraciones_usuario` | `ConfiguracionUsuario` | `id_config` (`BigInt`) | Preferencias individuales de velocidad de voz, palabra de activación y vibración. |
+| `contactos_emergencia` | `ContactoEmergencia` | `id_contacto` (`BigInt`) | Contactos familiares vinculados al usuario para recepción de alertas SOS. |
+| `modulos_asistencia` | `ModuloAsistencia` | `id_modulo` (`Int`) | Catálogo de módulos operativos del sistema. |
+| `tipos_conectividad` | `TipoConectividad` | `id_tipo_conectividad` (`Int`) | Modalidades de red (`ONLINE_CLOUD`, `OFFLINE_EDGE`, `HIBRIDO_FALLBACK`). |
+| `sesiones_asistencia` | `SesionAsistencia` | `id_sesion` (`BigInt`) | Registro de sesiones de uso por módulo y tipo de conectividad. |
+| `modelos_ia` | `ModeloIa` | `id_modelo` (`Int`) | Catálogo maestro de motores de inteligencia artificial (locales y en la nube). |
+| `versiones_modelo` | `VersionModelo` | `id_version_modelo` (`BigInt`) | Versiones específicas y rutas/endpoints de cada modelo de IA. |
+| `categorias_objeto` | `CategoriaObjeto` | `id_categoria` (`Int`) | Agrupación semántica de objetos detectables en navegación. |
+| `objetos_catalogo` | `ObjetoCatalogo` | `id_objeto` (`Int`) | Objetos base con su nivel de riesgo predeterminado. |
+| `niveles_riesgo` | `NivelRiesgo` | `id_nivel_riesgo` (`Int`) | Escala jerárquica de criticidad (`BAJO`, `MEDIO`, `ALTO`, `CRITICO`). |
+| `eventos_deteccion` | `EventoDeteccion` | `id_evento` (`BigInt`) | Cabecera de eventos de detección de obstáculos en navegación. |
+| `detalles_deteccion` | `DetalleDeteccion` | `id_detalle` (`BigInt`) | Objeto individual detectado con confianza, distancia en metros y dirección. |
+| `escaneos_visuales` | `EscaneoVisual` | `id_escaneo` (`BigInt`) | Resultado de lectura OCR o descripción de objetos, intentos cloud y flag de fallback local. |
+| `tipos_alerta` | `TipoAlerta` | `id_tipo_alerta` (`Int`) | Clasificación del motivo de emergencia (`COLISION_INMINENTE`, `CAIDA_DESNIVEL`, `BOTON_PANICO`). |
+| `alertas` | `Alerta` | `id_alerta` (`BigInt`) | Evento de emergencia con coordenadas GPS, picos inerciales y estado de resolución. |
+| `canales_notificacion` | `CanalNotificacion` | `id_canal` (`Int`) | Vías de alerta (`EMAIL`, `WHATSAPP`, `SMS`) y su disponibilidad en producción. |
+| `notificaciones` | `Notificacion` | `id_notificacion` (`BigInt`) | Orden de envío de una alerta hacia un contacto por un canal específico. |
+| `intentos_notificacion` | `IntentoNotificacion` | `id_intento` (`BigInt`) | Trazabilidad de cada intento de entrega al proveedor externo (SMTP). |
+| `logs_auditoria` | `LogAuditoria` | `id_log` (`BigInt`) | Bitácora inmutable de acciones, fallos de IA y comandos de voz con contexto JSON. |
+
+<a id="s9-3"></a>
+### 9.3 Índices, restricciones e integridad
+
+Índices compuestos declarados en `schema.prisma` para optimizar las consultas frecuentes:
+- `idx_usuarios_estado` sobre `usuarios(activo, eliminado_en)`: acelera el filtrado de usuarios activos excluyendo los dados de baja lógicamente.
+- `idx_contactos_usuario` sobre `contactos_emergencia(id_usuario, activo, eliminado_en)`: acelera la carga de contactos activos durante el despacho SOS.
+- `idx_alertas_usuario_estado` sobre `alertas(id_usuario, estado, fecha_creacion)`: optimiza la validación de alertas pendientes y el historial de emergencias.
+- `idx_escaneos_sesion_fecha` sobre `escaneos_visuales(id_sesion, fecha_hora)` e `idx_logs_categoria_accion` sobre `logs_auditoria(categoria, accion)`.
+
+<a id="s9-4"></a>
+### 9.4 Migraciones y datos semilla
+
+- **Herramienta:** Prisma Migrate (`npx prisma migrate dev`).
+- **Poblado inicial idempotente (`npm run prisma:seed`):** Ejecuta `backend/prisma/seed.ts` utilizando operaciones `upsert` para crear sin duplicados los roles, niveles de riesgo, módulos, tipos de conectividad, canales de notificación (`EMAIL`, `WHATSAPP`, `SMS`), tipos de alerta, categorías de objetos y modelos de IA base.
+
+<a id="s9-5"></a>
+### 9.5 Retención, respaldo y ciclo de vida del dato
+
+- **Borrado lógico obligatorio:** Implementado en `UsuarioRepository.softDelete` y `ContactoRepository.softDelete` (verificado por la suite `backend/test/unit/soft-delete.test.ts`).
+- **Trazabilidad histórica:** Las tablas `alertas`, `notificaciones`, `intentos_notificacion` y `logs_auditoria` son de solo inserción/actualización de estado y conservan la referencia al contacto incluso si este es desactivado posteriormente.
+
+<a id="s9-6"></a>
+### 9.6 Almacenes no relacionales, vectoriales y de archivos
+
+- **Almacenamiento de artefactos en sistema de archivos:**
+  - `backend/public/updates/`: Almacena `AsistenteVisual.apk` y `version.json` para distribución OTA.
+  - `backend/src/modules/vision/models/`: Almacena `model-manifest.json` y los binarios neuronales `.tflite` y `.fb` de Google ML Kit.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s10"></a>
+## 10. Contratos de API e integraciones
+
+Esta sección documenta las convenciones RESTful del servidor Fastify, el catálogo completo de endpoints verificados, el esquema de errores diagnósticos y ejemplos ejecutables con `curl`.
+
+<a id="s10-1"></a>
+### 10.1 Convenciones
+
+- **Base URL Local / Red Móvil:** `http://<IP_SERVIDOR_LOCAL>:3000` (en el entorno de pruebas del dispositivo: `http://10.39.207.111:3000`).
+- **Formato de carga útil:** `application/json; charset=utf-8` con soporte de serialización segura de `BigInt` a `string` (`app.ts` líneas 18–22) y límite de cuerpo de petición de **10 MB** (`bodyLimit: 10 * 1024 * 1024`).
+- **Autenticación:** Cabecera `Authorization: Bearer <TOKEN_JWT>` firmada con `@fastify/jwt`.
+
+<a id="s10-2"></a>
+### 10.2 Catálogo de endpoints
+
+| ID | Método | Ruta | Descripción | Auth / Rol | Request Body / Params | Respuestas HTTP |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **API-01** | `GET` | `/health` | Estado de salud del servicio backend | Público | — | `200 OK` |
+| **API-02** | `GET` | `/api/app/latest-version` | Manifiesto OTA (`version.json`) para auto-actualización obligatoria del APK | Público | — | `200 OK` |
+| **API-03** | `POST` | `/api/auth/register` | Registro transaccional de usuario, configuración de voz y contactos iniciales | Público | `registerSchema` (`nombres`, `apellidos`, `correo`, `password` o `google_sub`, `contactos_emergencia`) | `201 Created`, `400 Bad Request`, `409 Conflict` |
+| **API-04** | `POST` | `/api/auth/login` | Inicio de sesión por correo/contraseña o `google_sub` | Público | `loginSchema` (`correo`, `password` o `google_sub`) | `200 OK`, `400 Bad Request`, `401 Unauthorized` |
+| **API-05** | `GET` | `/api/auth/me` | Obtiene el perfil completo del usuario autenticado y sus contactos activos | Bearer JWT | — | `200 OK`, `401 Unauthorized` |
+| **API-06** | `GET` | `/api/contacts` | Lista los contactos de emergencia activos (`eliminado_en: null`) del usuario | Bearer JWT | — | `200 OK`, `401 Unauthorized` |
+| **API-07** | `POST` | `/api/contacts` | Registra un nuevo contacto de emergencia validando unicidad de teléfono | Bearer JWT | `createContactSchema` (`nombre`, `parentesco`, `telefono`, `correo?`) | `201 Created`, `400`, `409 Conflict` |
+| **API-08** | `PUT` | `/api/contacts/:id` | Actualiza los datos de un contacto existente verificando propiedad (anti-BOLA) | Bearer JWT | Param `:id` + `updateContactSchema` | `200 OK`, `400`, `404 Not Found` |
+| **API-09** | `DELETE` | `/api/contacts/:id` | Ejecuta borrado lógico (`soft-delete`) del contacto de emergencia | Bearer JWT | Param `:id` | `200 OK`, `404 Not Found` |
+| **API-10** | `GET` | `/api/vision/status` | Verifica disponibilidad de red hacia Gemini Cloud y modelos locales sin enviar imagen | Público | — | `200 OK` |
+| **API-11** | `POST` | `/api/vision/ocr-scan` | Escaneo OCR contextual de texto en imagen Base64 (Cloud Gemini o Local Fallback) | Opcional / Público | `ocrScanSchema` (`imagen_base64`, `tipo_superficie?`, `id_sesion?`, `force_local?`) | `200 OK`, `400 Bad Request` |
+| **API-12** | `POST` | `/api/vision/describe` | Descripción multimodal de objeto principal, material, marca y color | Opcional / Público | `describeSchema` (`imagen_base64`, `id_sesion?`, `force_local?`) | `200 OK`, `400 Bad Request` |
+| **API-13** | `POST` | `/api/sos/dispatch` | Crea alerta SOS geolocalizada y despacha notificaciones por correo electrónico | Bearer JWT | `dispatchSosSchema` (`codigo_tipo_alerta`, `latitud`, `longitud`, `precision_gps_m`, `pico_aceleracion_g?`) | `201 Created`, `400`, `401` |
+| **API-14** | `POST` | `/api/sos/cancel` | Cancela una alerta SOS activa dentro de la ventana estricta de 10 segundos | Bearer JWT | `cancelSosSchema` (`id_alerta`, `metodo_cancelacion`: `'VOZ'` \| `'BOTON'`) | `200 OK`, `404`, `409 Conflict` |
+
+#### Ejemplos de peticiones críticas (`curl`)
+
+```bash
+# 1. Verificar disponibilidad de modelos Cloud y Locales sin enviar imagen (API-10)
+curl -X GET http://localhost:3000/api/vision/status
+
+# 2. Analizar lectura de texto OCR en imagen Base64 (API-11)
+curl -X POST http://localhost:3000/api/vision/ocr-scan \
+  -H "Content-Type: application/json" \
+  -d '{
+    "imagen_base64": "data:image/jpeg;base64,<CADENA_BASE64_JPEG>",
+    "tipo_superficie": "envase"
+  }'
+
+# 3. Despachar alerta de emergencia SOS geolocalizada (API-13)
+curl -X POST http://localhost:3000/api/sos/dispatch \
+  -H "Authorization: Bearer <TOKEN_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "codigo_tipo_alerta": "CAIDA_DESNIVEL",
+    "latitud": -2.14891234,
+    "longitud": -79.60412345,
+    "precision_gps_m": 6.5,
+    "pico_aceleracion_g": 3.15
+  }'
+```
+
+<a id="s10-3"></a>
+### 10.3 Esquema de errores
+
+Todas las respuestas de error siguen una estructura JSON uniforme con lista diagnóstica (`diagnostics`) cuando proviene de validación Zod:
+
+```json
+{
+  "statusCode": 400,
+  "error": "Bad Request",
+  "message": "Validación diagnóstica fallida",
+  "diagnostics": [
+    "La contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula y un carácter especial"
+  ]
+}
+```
+
+<a id="s10-4"></a>
+### 10.4 Autenticación y límites de uso
+
+- **Tokens JWT:** Firmados con algoritmo HS256 usando `JWT_SECRET` y tiempo de vida por defecto de `7d` (`JWT_EXPIRES_IN`).
+- **Control de cuota de IA:** Cuando la API de Google devuelve `429 Too Many Requests` (`QUOTA_EXCEEDED`), `GeminiService` conmuta inmediatamente al siguiente modelo de la lista `GEMINI_FALLBACK_MODELS` sin penalizar al usuario.
+
+<a id="s10-5"></a>
+### 10.5 Eventos, WebSocket y colas
+
+El sistema utiliza **Eventos Nativos del Puente Capacitor/Android (`CustomEvent` + `Plugin.notifyListeners`)** entre el motor Kotlin y el WebView React:
+- `volumeKeyPressed`: Emitido por `MainActivity.kt` al presionar físicamente Subir Volumen (`UP`) o Bajar Volumen (`DOWN`) con deduplicación de `350 ms`.
+- `fallDetected` / `nativeFallDetected`: Emitido por `InertialFallForegroundService.kt` cuando la aceleración supera $\ge 2.7\text{ G}$.
+- `talkBackStatus`: Emitido en `MainActivity.onResume()` indicando si Android TalkBack (`isTouchExplorationEnabled`) se encuentra activo.
+- `apkDownloadComplete`: Emitido por `HardwareControlsPlugin.kt` cuando `DownloadManager` finaliza la descarga de `update.apk`.
+
+<a id="s10-6"></a>
+### 10.6 Integraciones externas
+
+1. **Google Generative Language API (`v1beta`):** `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`.
+2. **Google Play Services Auth (`com.google.android.gms:play-services-auth:21.3.0`):** Obtención nativa de `idToken` e identificador único `google_sub`.
+3. **Servidor SMTP (Nodemailer):** Envío de alertas de emergencia con enlace directo a `https://www.google.com/maps?q={latitud},{longitud}`.
+
+<a id="s10-7"></a>
+### 10.7 Versionado y OpenAPI
+
+El versionado de los contratos móviles y del binario APK se sincroniza automáticamente mediante `frontend/src/version.ts` y `backend/public/updates/version.json` (actualmente `1.0.28`).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s11"></a>
+## 11. Requerimientos
+
+Esta sección formaliza los requerimientos funcionales (RF), los requerimientos no funcionales (RNF) clasificados según la norma **ISO/IEC 25010** y las restricciones operativas del sistema.
+
+<a id="s11-1"></a>
+### 11.1 Funcionales (RF)
+
+| ID | Requisito funcional | Módulo | Descripción | Prioridad (MoSCoW) | Estado | Verificación |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **RF-01** | Registro accesible en 2 pasos con persistencia bidireccional | `MOD-01` | Permitir el registro de datos personales (Paso 1) y contacto de emergencia (Paso 2) con entrada por voz, cálculo automático de edad desde fecha de nacimiento y conservación de datos al retroceder o avanzar. | Must | ✅ Implementado | `routes.test.ts` + `voiceBirthDateParser.test.ts` |
+| **RF-02** | Autenticación por credenciales y Google OAuth2 nativo | `MOD-01` | Autenticar usuarios mediante correo/contraseña (Argon2id) o selector nativo de cuentas Google en Android, emitiendo un token JWT. | Must | ✅ Implementado | `routes.test.ts` + `NativeGoogleAuthPlugin.kt` |
+| **RF-03** | Validación hablada de seguridad de contraseña | `MOD-01` | Verificar que la contraseña contenga $\ge 8$ caracteres, mayúscula, minúscula y símbolo especial, anunciando por voz únicamente al salir del campo (`onBlur`) si incumple la regla. | Must | ✅ Implementado | `passwordValidator.test.ts` |
+| **RF-04** | Captura en Escáner Visual con botón físico Subir Volumen | `MOD-02` | Abrir cámara trasera en tiempo real al entrar a Escáner Visual y capturar el fotograma al presionar el botón físico `KEYCODE_VOLUME_UP`. | Must | ✅ Implementado | `HardwareControls.test.ts` + `MainActivity.kt` |
+| **RF-05** | Lectura OCR contextual de texto | `MOD-02` | Identificar de qué objeto o superficie proviene el texto y leer su contenido en voz alta en máximo 40 palabras sin formato markdown. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/vision/ocr-scan`) |
+| **RF-06** | Descripción multimodal de objetos (VQA) | `MOD-02` | Describir el objeto principal frente a la cámara indicando qué es, su material, color dominante y marca/inscripción visible en máximo 35 palabras. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/vision/describe`) |
+| **RF-07** | Verificación proactiva de red y conmutación a IA Local | `MOD-02` | Validar conectividad Wi-Fi/Datos antes de capturar; si no hay internet, anunciar por Toast hablado completo con pausa de $1.2\text{ s}$ y ejecutar el modelo local `.tflite` en el teléfono. | Must | ✅ Implementado | `HardwareControls.test.ts` + `VisualScannerScreen.tsx` |
+| **RF-08** | Detección de obstáculos y guía de navegación | `MOD-03` | Informar obstáculos detectados, distancia en metros, nivel de riesgo e indicación de sector de camino libre. | Should | ✅ Implementado | `ObjectDetectionScreen.tsx` + `schema-integrity.test.ts` |
+| **RF-09** | Gestión CRUD de contactos de emergencia con borrado lógico | `MOD-04` | Permitir listar, crear, editar y desactivar lógicamente (`eliminado_en`) contactos de emergencia, visualizando el estado de las vías de alerta (`Correo: Disponible`, `WhatsApp/SMS: No disponible`). | Must | ✅ Implementado | `soft-delete.test.ts` + `routes.test.ts` |
+| **RF-10** | Detección inercial de caídas en segundo plano | `MOD-04` | Monitorear acelerómetro en `ForegroundService` Android y disparar pre-alerta de emergencia cuando $a_{\text{mag}} \ge 2.7\text{ G}$. | Must | ✅ Implementado | `InertialFallDetector.test.ts` |
+| **RF-11** | Despacho de alerta SOS y ventana de cancelación de 10 s | `MOD-04` | Permitir cancelar una alerta SOS por voz o botón dentro de $\le 10\text{ s}$; tras expirar, despachar correo electrónico con ubicación GPS a los contactos activos. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/sos/dispatch` y `/cancel`) |
+| **RF-12** | Coexistencia sin colisión con TalkBack y voz fluida sin deletreo | `MOD-05` | Silenciar locuciones redundantes de navegación y normalizar textos en mayúsculas/abreviaturas antes de hablar para evitar deletreo robótico. | Must | ✅ Implementado | `VoiceEngine.ts` + `HardwareControlsPlugin.kt` |
+| **RF-13** | Auto-actualización OTA obligatoria de APK | `MOD-05` | Detectar nuevas versiones en `/api/app/latest-version`, presentar modal bloqueante accesible y descargar/instalar el nuevo APK. | Should | ✅ Implementado | `UpdateNotificationModal.tsx` + `build-apk.mjs` |
+
+<a id="s11-2"></a>
+### 11.2 No funcionales (RNF)
+
+| ID | Categoría ISO/IEC 25010 | Requisito no funcional | Métrica / Criterio de aceptación verificable |
+| :--- | :--- | :--- | :--- |
+| **RNF-01** | Eficiencia de desempeño | Latencia de inferencia visual local en el dispositivo | Procesamiento del pipeline local (`.tflite` multi-escala + HSV + OCR) en $< 500\text{ ms}$ en dispositivos ARM64 modernos. |
+| **RNF-02** | Fiabilidad / Disponibilidad | Tolerancia a fallos en visión asistiva | Cadena de hasta 5 modelos Gemini en la nube con timeout de $9\text{ s}$ por intento y conmutación del $100\%$ al modelo local ante pérdida de red. |
+| **RNF-03** | Usabilidad / Accesibilidad | Sincronización de locuciones de voz | Ningún aviso de Toast debe ser interrumpido por otra locución; espera obligatoria de evento `UtteranceProgressListener.onDone` más $1.2\text{ s}$ de margen. |
+| **RNF-04** | Seguridad | Protección criptográfica y autorización por objeto | Contraseñas almacenadas con Argon2id y verificación estricta de `id_usuario` en todas las rutas de contactos y alertas SOS (anti-BOLA). |
+| **RNF-05** | Mantenibilidad | Integridad del modelo de datos | Esquema PostgreSQL en 3FN sin borrado físico en tablas críticas (`usuarios`, `contactos_emergencia`). |
+
+<a id="s11-3"></a>
+### 11.3 Restricciones
+
+- **RES-01:** La intercepción de botones físicos de volumen (`dispatchKeyEvent`) y el servicio inercial en segundo plano requieren ejecución sobre el contenedor nativo Android (`com.tesis.asistente`).
+- **RES-02:** El repositorio Git excluye archivos binarios mayores a $100\text{ MB}$ (`android-tools/`, `*.apk`) mediante `.gitignore`.
+
+<a id="s11-4"></a>
+### 11.4 Matriz de trazabilidad
+
+La matriz completa que vincula Objetivos → RF → HU → CU → Módulo → Endpoint → Prueba Automatizada se encuentra detallada en el [Anexo A](#sA).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s12"></a>
+## 12. Historias de usuario
+
+Esta sección documenta las historias de usuario principales y sus criterios de aceptación formales en sintaxis **Gherkin**.
+
+<a id="s12-1"></a>
+### 12.1 Épicas e historias
+
+| ID | RF | Historia de usuario | Prioridad |
+| :--- | :--- | :--- | :--- |
+| **HU-01** | `RF-01` | **Como** persona con discapacidad visual, **quiero** que los datos que llené en el Paso 1 y Paso 2 del registro se mantengan intactos si retrocedo con la flecha hacia atrás, **para** no tener que dictar ni escribir toda mi información nuevamente. | Alta |
+| **HU-02** | `RF-04`, `RF-05`, `RF-06` | **Como** persona no vidente, **quiero** capturar lo que está frente a mi cámara presionando el botón físico de Subir Volumen tanto en *Leer texto* como en *Describir objeto*, **para** escuchar el contenido sin tener que buscar un botón visual en la pantalla. | Alta |
+| **HU-03** | `RF-07`, `RF-12` | **Como** usuario móvil sin cobertura de internet, **quiero** que el escáner visual verifique la red antes de tomar la foto, me avise con un Toast hablado completo sin cortarse y active el modelo de IA local de mi teléfono, **para** seguir leyendo textos y describiendo objetos de forma fluida y sin deletreo robótico. | Alta |
+| **HU-04** | `RF-10`, `RF-11` | **Como** usuario en desplazamiento, **quiero** que la aplicación detecte si sufro una caída brusca y me otorgue 10 segundos para cancelarla antes de enviar un correo SOS con mi ubicación GPS a mi contacto de emergencia, **para** recibir auxilio real sin generar falsas alarmas. | Alta |
+
+<a id="s12-2"></a>
+### 12.2 Criterios de aceptación (Gherkin)
+
+```gherkin
+Característica: Escáner Visual Híbrido con verificación proactiva de red y modelo de IA local (HU-02, HU-03)
+
+  Escenario: Detección proactiva de falta de internet antes de tomar fotografía
+    Dado que el usuario tiene el Wi-Fi y los datos móviles apagados en su teléfono
+    Cuando ingresa a la pantalla de "Escáner visual"
+    Entonces la aplicación pronuncia la instrucción de captura inicial
+    Y verifica el estado de red sin necesidad de enviar un fotograma a la nube
+    Y muestra y pronuncia hasta el final el Toast "Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto."
+    Y espera 1.2 segundos de pausa antes de habilitar la captura
+
+  Escenario: Captura y descripción de objeto con modelo de IA local sin deletreo
+    Dado que el "Escáner visual" se encuentra en estado "IA Local Activa" y en la pestaña "Describir objeto"
+    Cuando el usuario presiona una vez el botón físico de Subir Volumen
+    Entonces el sistema captura un único fotograma de la cámara en vivo
+    Y ejecuta el pipeline local multi-escala (clasificación + color HSV + OCR de etiqueta)
+    Y pronuncia en voz fluida en español qué objeto es, su material, color e inscripción sin deletrear letras mayúsculas
+
+Característica: Ventana de cancelación de 10 segundos en Alerta SOS (HU-04)
+
+  Escenario: Cancelación exitosa dentro de los 10 segundos
+    Dado que se ha creado una alerta SOS en estado "PENDIENTE"
+    Cuando el usuario envía la solicitud de cancelación por voz o botón a los 6 segundos
+    Entonces el servidor actualiza el estado de la alerta a "CANCELADA" con código HTTP 200
+
+  Escenario: Intento de cancelación fuera de la ventana de 10 segundos
+    Dado que han transcurrido más de 10 segundos desde la creación de la alerta SOS
+    Cuando el usuario intenta cancelar la alerta
+    Entonces el servidor rechaza la operación con código HTTP 409 "CANCEL_WINDOW_EXPIRED"
+```
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s13"></a>
+## 13. Casos de uso
+
+Esta sección modela los casos de uso del sistema mediante un diagrama de actores e interacciones y su especificación técnica detallada.
+
+<a id="s13-1"></a>
+### 13.1 Diagrama de casos de uso
+
+```mermaid
+flowchart LR
+    classDef actorNode fill:#e2e8f0,stroke:#334155,color:#0f172a;
+    classDef ucNode fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef extNode fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+
+    U(["Actor: Persona con Discapacidad Visual"]):::actorNode
+    C(["Actor: Contacto de Emergencia"]):::actorNode
+
+    subgraph Sistema["Sistema Asistente Visual y SOS"]
+        CU01(["CU-01: Registrarse en 2 pasos con voz y persistencia"]):::ucNode
+        CU02(["CU-02: Escanear texto u objeto con botón Subir Volumen"]):::ucNode
+        CU03(["CU-03: Conmutar a Modelo de IA Local sin internet"]):::extNode
+        CU04(["CU-04: Gestionar contactos de emergencia"]):::ucNode
+        CU05(["CU-05: Despachar o cancelar Alerta SOS (10s)"]):::ucNode
+    end
+
+    U --> CU01
+    U --> CU02
+    U --> CU04
+    U --> CU05
+    CU02 -.->|"extend: sin conexión a internet"| CU03
+    CU05 -->|"Notificación SMTP con GPS"| C
+```
+*Leyenda: Diagrama de casos de uso principales del sistema.*
+
+<a id="s13-2"></a>
+### 13.2 Especificación de casos de uso
+
+| ID | Caso de Uso | Actor Primario | Precondiciones | Flujo Principal | Flujos Alternos / Excepciones | Postcondiciones | Reglas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **CU-01** | Registrarse en 2 pasos con voz | Persona con Discapacidad Visual | Aplicación instalada; sin sesión activa. | 1. Llena Paso 1 por teclado o micrófono.<br/>2. Avanza a Paso 2 y registra contacto de emergencia.<br/>3. Envía `POST /api/auth/register`. | Si retrocede del Paso 2 al Paso 1, `localStorage` restaura todos los campos llenados en ambos pasos. | Usuario, configuración y contacto creados en PostgreSQL; sesión JWT iniciada. | `BR-05` |
+| **CU-02** | Escanear texto u objeto con Subir Volumen | Persona con Discapacidad Visual | Cámara con permisos concedidos. | 1. Abre Escáner Visual.<br/>2. Selecciona *Leer texto* o *Describir objeto*.<br/>3. Presiona Subir Volumen.<br/>4. Escucha el resultado procesado por Gemini 3.5. | Si el modelo primario falla por cuota o timeout, `GeminiService` rota por los 4 modelos de respaldo. | Resultado leído en voz alta y registrado en `escaneos_visuales`. | `BR-06` |
+| **CU-03** | Conmutar a IA Local sin internet | Persona con Discapacidad Visual / Sistema | Sin conexión Wi-Fi ni datos móviles. | 1. `checkInternetStatus()` detecta `online: false`.<br/>2. Pronuncia el Toast completo + pausa de $1.2\text{ s}$.<br/>3. Al presionar Subir Volumen, ejecuta `analyzeImageOffline`. | Si recupera internet, el monitor restaura automáticamente el modo en la nube. | Lectura OCR o descripción de objeto ejecutada 100% en el teléfono. | `BR-06` |
+| **CU-05** | Despachar o cancelar Alerta SOS | Persona con Discapacidad Visual | Impacto $\ge 2.7\text{ G}$ o activación manual; contactos registrados. | 1. Se abre pantalla de pre-alerta de 10 s.<br/>2. Si no se cancela, invoca `POST /api/sos/dispatch`.<br/>3. Envía correo con enlace GPS. | Si el usuario cancela antes de 10 s (`POST /api/sos/cancel`), la alerta pasa a `CANCELADA`. | Alerta y notificaciones persistidas y auditadas en PostgreSQL. | `BR-03`, `BR-04` |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s14"></a>
+## 14. Experiencia de usuario, guía de estilos y navegación
+
+Esta sección describe los principios de diseño accesible implementados, los tokens de color de alto contraste, la topología de navegación entre las 11 pantallas y el recorrido del usuario.
+
+<a id="s14-1"></a>
+### 14.1 Principios y guía de estilos
+
+1. **Alto contraste cálido anti-deslumbramiento:** Para usuarios con baja visión residual o fotofobia, se utiliza una paleta sobre fondo crema cálido (`#FAF8F5` / `#ECE8DD`) con tipografía azul marino profundo (`#1C2B38`) y acento institucional azul petróleo (`#2B5784`), superando la relación de contraste **WCAG AAA ($> 7:1$)**.
+2. **Simetría y jerarquía visual clara:** Iconos de pestañas dimensionados simétricamente (`w-5 h-5` en `VisualScannerScreen.tsx`) y tarjetas de estado de vías de alerta con píldoras semánticas (`Disponible` en verde esmeralda vs. `No disponible` en gris neutro).
+3. **Cero interferencia con TalkBack:** Eliminación de anuncios automáticos en eventos `onFocus` de botones para permitir que el lector nativo del sistema operativo lea la interfaz sin superposición de voces.
+
+<a id="s14-2"></a>
+### 14.2 Tokens de diseño y accesibilidad
+
+| Token / Propiedad | Valor hexadecimal / CSS | Uso en componentes |
+| :--- | :--- | :--- |
+| **Superficie Primaria** | `#FAF8F5` / `#FFFFFF` | Fondo general de pantallas y tarjetas de contenido. |
+| **Superficie Secundaria / Bordes** | `#ECE8DD` / `#D8D2C2` | Contenedores de pestañas y bordes de alta visibilidad (`border-2`). |
+| **Texto Principal** | `#1C2B38` | Títulos (`font-black`) y resultados de lectura del escáner. |
+| **Acento Primario** | `#2B5784` | Botones primarios, pestañas activas e indicadores de voz. |
+| **Semáforo de Estados** | Éxito `#16A34A` · Advertencia `#D97706` · Error/SOS `#DC2626` | Píldoras de estado, alertas SOS y notificaciones `ToastProvider`. |
+
+<a id="s14-3"></a>
+### 14.3 Topología de pantallas y navegación
+
+El siguiente diagrama modela el grafo de navegación real definido en [`frontend/src/App.tsx`](frontend/src/App.tsx):
+
+```mermaid
+flowchart TD
+    classDef pub fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef priv fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef sos fill:#fee2e2,stroke:#dc2626,color:#0f172a;
+
+    ROOT["/ (RootRedirect)"] -->|"No autenticado"| LOGIN["/login (LoginScreen)"]:::pub
+    ROOT -->|"Autenticado"| HOME["/inicio (HomeScreen)"]:::priv
+
+    LOGIN -->|"Crear cuenta"| REG1["/registro (RegisterStep1Screen)"]:::pub
+    REG1 <-->|"Persistencia localStorage"| REG2["/registro-contacto (RegisterStep2EmergencyScreen)"]:::pub
+    REG2 -->|"Registro exitoso"| HOME
+    LOGIN -->|"Login exitoso / Google OAuth"| HOME
+
+    HOME --> DET["/deteccion (ObjectDetectionScreen)"]:::priv
+    HOME --> SCAN["/escaner (VisualScannerScreen)"]:::priv
+    HOME --> CONT["/contactos (ContactsCrudScreen)"]:::priv
+    HOME --> SET["/ajustes (SettingsScreen)"]:::priv
+    HOME --> PRAC["/practica-voz (VoicePracticeScreen)"]:::priv
+    HOME --> HIST["/historial (HistoryScreen)"]:::priv
+
+    HOME -->|"Caída >= 2.7G o Botón Pánico"| SOS_WAIT["/sos (SendingAlertScreen - 10s)"]:::sos
+    SOS_WAIT -->|"Expiran 10s"| SOS_SENT["/alerta-enviada (AlertSentScreen)"]:::sos
+    SOS_WAIT -->|"Cancelar <= 10s"| HOME
+```
+*Leyenda: Topología de rutas públicas (azul), rutas protegidas bajo `AppLayout` (verde) y flujo de emergencia SOS (rojo).*
+
+<a id="s14-4"></a>
+### 14.4 Recorrido de usuario
+
+```mermaid
+journey
+    title Recorrido de una persona con discapacidad visual usando el Escáner Visual y SOS
+    section Ingreso y Configuración
+      Abre la app con TalkBack activo: 5: Usuario
+      Completa registro Paso 1 y Paso 2 por voz: 5: Usuario
+    section Escáner Visual Con y Sin Internet
+      Entra a Escáner Visual y escucha instrucción: 5: Usuario
+      Presiona Subir Volumen y lee texto con Gemini: 5: Usuario, Sistema
+      Pierde internet y escucha Toast completo sin cortarse: 5: Usuario, Sistema
+      Presiona Subir Volumen y describe objeto con IA Local: 5: Usuario, Sistema
+    section Seguridad ante Caída
+      Sufre tropiezo y se activa alerta con cuenta regresiva 10s: 4: Sistema
+      Contacto familiar recibe correo SOS con ubicación GPS: 5: Familiar, Sistema
+```
+*Leyenda: Mapa de experiencia del usuario (`journey`) a lo largo de los tres escenarios clave.*
+
+<a id="s14-5"></a>
+### 14.5 Wireframes y capturas
+
+Las vistas implementadas siguen un diseño móvil vertical (`max-w-md mx-auto`) con barra de navegación inferior persistente (`AppLayout.tsx`) y visor de cámara en vivo con indicador de estado (`● Cámara en vivo` en verde cuando usa la nube y `● IA Local Activa` en ámbar cuando opera sin internet).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s15"></a>
+## 15. Flujos operacionales, estados y recorrido de datos
+
+Esta sección presenta los diagramas de comportamiento del sistema: el flujo operacional principal, las máquinas de estados de las entidades centrales, la secuencia transaccional end-to-end y el diagrama de flujo de datos (DFD).
+
+<a id="s15-1"></a>
+### 15.1 Flujo de negocio principal
+
+```mermaid
+flowchart TD
+    classDef start fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef proc fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef dec fill:#fef3c7,stroke:#d97706,color:#0f172a;
+    classDef ia fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+
+    A["Inicio de Sesión / Apertura de App"]:::start --> B{"¿Existe versión superior en /api/app/latest-version?"}:::dec
+    B -->|"Sí (mandatory: true)"| C["Muestra Modal Obligatorio y Descarga APK"]:::proc
+    B -->|"No"| D["Activa InertialFallForegroundService en 2do Plano"]:::proc
+    D --> E{"¿Acción del Usuario o Evento Sensor?"}:::dec
+    E -->|"Abre Escáner Visual"| F["Inicia Cámara Trasera + Verifica Conectividad"]:::proc
+    F --> G["Captura con Subir Volumen -> Cloud Gemini o IA Local"]:::ia
+    G --> H["Normaliza Texto Anti-Deletreo y Habla Resultado"]:::proc
+    E -->|"Impacto >= 2.7G o Botón SOS"| I["Ventana de Cancelación 10s -> Despacho Correo GPS"]:::proc
+```
+*Leyenda: Flujo operacional integrado desde la apertura de la aplicación hasta la ejecución de visión asistiva y emergencias.*
+
+<a id="s15-2"></a>
+### 15.2 Máquina de estados
+
+El siguiente diagrama `stateDiagram-v2` modela el ciclo de vida de una entidad `Alerta` en la base de datos:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDIENTE : Detección de caída (>=2.7G) o Botón de Pánico
+    PENDIENTE --> CANCELADA : POST /api/sos/cancel (elapsedMs <= 10000ms)
+    PENDIENTE --> ENVIADA : Despacho SMTP exitoso a contactos activos
+    PENDIENTE --> FALLIDA : Sin contactos con correo o error total de transporte
+    CANCELADA --> [*]
+    ENVIADA --> [*]
+    FALLIDA --> [*]
+```
+*Leyenda: Máquina de estados de la entidad `Alerta` (`schema.prisma`).*
+
+<a id="s15-3"></a>
+### 15.3 Secuencia end-to-end
+
+El siguiente diagrama de secuencia muestra el flujo completo de creación, intento de cancelación y despacho de una alerta SOS con persistencia y auditoría:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Persona No Vidente
+    participant APP as Frontend React + Capacitor
+    participant API as Backend Fastify (/api/sos)
+    participant DB as PostgreSQL (Prisma)
+    participant SMTP as Servidor Correo SMTP
+    actor C as Contacto de Emergencia
+
+    U->>APP: Impacto >= 2.7G detectado (o Botón SOS)
+    APP->>APP: Cuenta regresiva de 10 segundos en SendingAlertScreen
+    alt Usuario no cancela en 10 segundos
+        APP->>API: POST /api/sos/dispatch (JWT + GPS + pico_aceleracion_g)
+        API->>DB: Valida JWT y recupera contactos activos (eliminado_en IS NULL)
+        critical Persistencia y Despacho SOS
+            API->>DB: INSERT en alertas (estado = PENDIENTE)
+            loop Por cada contacto activo con correo
+                API->>DB: INSERT en notificaciones (canal = EMAIL)
+                API->>SMTP: sendMail(HTML con enlace Google Maps)
+                SMTP-->>C: Recibe Correo de Emergencia SOS
+                API->>DB: INSERT en intentos_notificacion (estado = ENVIADO)
+            end
+            API->>DB: UPDATE alertas SET estado = ENVIADA
+            API->>DB: INSERT en logs_auditoria (categoria = SOS_ALERTA)
+        end
+        API-->>APP: 201 Created (estado_alerta: ENVIADA)
+    else Usuario intenta cancelar tras el despacho
+        U->>APP: Presiona Cancelar Alerta
+        APP->>API: POST /api/sos/cancel (id_alerta)
+        API->>DB: Consulta fecha_creacion de alerta
+        alt elapsedMs <= 10000 ms
+            API->>DB: UPDATE alertas SET estado = CANCELADA
+            API-->>APP: 200 OK
+        else elapsedMs > 10000 ms
+            API-->>APP: 409 Conflict (CANCEL_WINDOW_EXPIRED)
+        end
+    end
+```
+*Leyenda: Secuencia transaccional end-to-end del módulo de emergencias SOS.*
+
+<a id="s15-4"></a>
+### 15.4 Flujo de datos (DFD)
+
+```mermaid
+flowchart LR
+    classDef ext fill:#e2e8f0,stroke:#334155,color:#0f172a;
+    classDef proc fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef store fill:#fef3c7,stroke:#d97706,color:#0f172a;
+
+    CAM["Sensor Cámara / Micrófono"]:::ext -->|"Stream de video / voz"| P1("P1: Captura y Preprocesamiento Móvil"):::proc
+    P1 -->|"JPEG Base64 (<=960px)"| P2("P2: Orquestador de Visión Híbrido"):::proc
+    P2 -->|"Texto natural normalizado"| TTS["Altavoz Android TTS"]:::ext
+    P2 -->|"Metadatos de escaneo"| D1[("D1: Tabla escaneos_visuales")]:::store
+
+    IMU["Acelerómetro + GPS"]:::ext -->|"Vector G + Coordenadas"| P3("P3: Motor de Emergencias SOS"):::proc
+    D2[("D2: Tabla contactos_emergencia")]:::store -->|"Destinatarios activos"| P3
+    P3 -->|"Registro de alerta e intentos"| D3[("D3: Tablas alertas / notificaciones")]:::store
+    P3 -->|" eventos JSON"| D4[("D4: Tabla logs_auditoria")]:::store
+```
+*Leyenda: Diagrama de Flujo de Datos (DFD) mostrando la circulación de información entre sensores, procesos y almacenes.*
+
+<a id="s15-5"></a>
+### 15.5 Diagramas complementarios
+
+La jerarquía de clases y servicios del dominio sigue la estructura documentada en la [Sección 6.4](#s6-4).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s16"></a>
+## 16. Seguridad y privacidad
+
+Esta sección documenta el modelo de amenazas, los controles de defensa en profundidad realmente implementados en el código, la criptografía aplicada y el tratamiento de datos personales.
+
+<a id="s16-1"></a>
+### 16.1 Modelo de amenazas (STRIDE)
+
+| Activo | Amenaza (STRIDE) | Vector de ataque | Mitigación implementada en código | Estado |
+| :--- | :--- | :--- | :--- | :--- |
+| **Credenciales de usuario** | *Information Disclosure* | Robo de base de datos o diccionario de contraseñas | Hash criptográfico con **Argon2id** (`argon2.hash` / `argon2.verify` en `auth.service.ts`) y validador de complejidad (`passwordValidator.ts`). | 🟢 Implementado |
+| **Contactos de emergencia y Alertas** | *Tampering* / *Elevation of Privilege* (BOLA) | Un usuario autenticado intenta modificar, borrar o cancelar recursos de otro `id_usuario` | Verificación obligatoria de propiedad (`contacto.id_usuario !== id_usuario` y `alerta.id_usuario !== id_usuario`) antes de cualquier operación en `contacts.service.ts` y `sos.service.ts`. | 🟢 Implementado |
+| **Clave API de Google Gemini** | *Information Disclosure* | Extracción de clave API desde el bundle del APK móvil | La clave `GEMINI_API_KEY` reside exclusivamente en `backend/.env`; la app móvil nunca invoca directamente a Google Cloud, sino a `/api/vision/*` o al motor `.tflite` local. | 🟢 Implementado |
+| **Integridad de evidencia de alertas** | *Repudiation* | Eliminación maliciosa de contactos o historial de emergencias | Política de `soft-delete` (`eliminado_en`) verificada por tests unitarios y registro en `logs_auditoria`. | 🟢 Implementado |
+| **Endpoint de Visión Base64** | *Denial of Service* (DoS) | Envío de payloads gigantes o agotamiento de cuota de IA | Límite `bodyLimit: 10MB` en Fastify, redimensionado en cliente a $960\text{ px}$, timeout de $9\text{ s}$ con `AbortController` y fallback local automático. | 🟢 Implementado |
+
+<a id="s16-2"></a>
+### 16.2 Defensa en profundidad (Zero-Trust)
+
+1. **Capa Cliente Móvil:** Validación preventiva de formularios, recorte y compresión de imágenes antes del transporte, y almacenamiento aislado de tokens.
+2. **Capa Transporte y Perímetro Fastify:** Control de CORS (`@fastify/cors`), límite estricto de tamaño de payload (`10 MB`) y verificación de firma JWT (`app.authenticate`).
+3. **Capa Aplicación (Zod + Servicios):** Validación sintáctica y semántica con esquemas `zod` (`auth.schema.ts`, `contacts.schema.ts`, `sos.schema.ts`, `vision.schema.ts`).
+4. **Capa Persistencia (Prisma + PostgreSQL):** Consultas parametrizadas libres de inyección SQL y restricciones de integridad referencial.
+
+<a id="s16-3"></a>
+### 16.3 Autenticación y autorización
+
+- **Hashing:** `argon2` (`^0.41.1`).
+- **Tokens de sesión:** JWT firmado con `JWT_SECRET` (mínimo 16 caracteres validados por `env.ts`), conteniendo `{ id_usuario, correo, rol }`.
+- **OAuth2 Nativo:** `NativeGoogleAuthPlugin.kt` utiliza `GoogleSignInClient` nativo de Android para validar la identidad del usuario.
+
+<a id="s16-4"></a>
+### 16.4 Datos sensibles, secretos y cifrado
+
+- Todos los secretos se inyectan mediante variables de entorno en `backend/.env` (excluido en `.gitignore`).
+- Ninguna clave privada ni credencial SMTP se expone en el código fuente del frontend ni dentro del APK compilado.
+
+<a id="s16-5"></a>
+### 16.5 Privacidad y cumplimiento normativo
+
+En concordancia con los principios de la **Ley Orgánica de Protección de Datos Personales (LOPDP - Ecuador)**:
+- **Minimización de datos:** Las fotografías capturadas por el escáner visual se procesan en memoria volátil y **nunca se almacenan como imágenes** en la base de datos.
+- **Consentimiento y finalidad:** Las coordenadas GPS se recolectan y transmiten únicamente cuando se dispara un evento de emergencia SOS hacia los contactos registrados voluntariamente por el titular.
+
+<a id="s16-6"></a>
+### 16.6 Cadena de suministro
+
+- Dependencias bloqueadas mediante `package-lock.json` tanto en `backend/` como en `frontend/`.
+- Modelos locales `.tflite` verificados mediante manifiesto en `backend/src/modules/vision/models/model-manifest.json`.
+
+<a id="s16-7"></a>
+### 16.7 Seguridad específica de IA
+
+- **Prevención de inyección de prompts visuales y verbosidad:** Los prompts del sistema (`OCR_SYSTEM_PROMPT` y `DESCRIBE_SYSTEM_PROMPT`) restringen la salida a un máximo de 35–40 palabras en español plano sin markdown, y `gemini.service.ts` filtra cualquier bloque de razonamiento interno (`!p?.thought`) con `temperature: 0.2`.
+
+<a id="s16-8"></a>
+### 16.8 Divulgación responsable
+
+Cualquier hallazgo de seguridad o vulnerabilidad debe reportarse de forma privada a través del repositorio oficial en GitHub (`https://github.com/JavicSoftCode-01/tesis_asistente/issues`) antes de su divulgación pública.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s17"></a>
+## 17. Calidad y pruebas
+
+Esta sección detalla la pirámide de pruebas automatizadas implementada, los comandos de ejecución y el pipeline de validación y empaquetado.
+
+<a id="s17-1"></a>
+### 17.1 Estrategia de pruebas
+
+El proyecto cuenta con **61 pruebas automatizadas** distribuidas en dos suites ejecutadas con **Vitest**:
+
+| Capa | Suite / Archivo de prueba | Nº de Tests | Qué verifica exactamente | Comando |
+| :--- | :--- | :---: | :--- | :--- |
+| **Unidad (Backend)** | `backend/test/unit/schema-integrity.test.ts` | `6` | Existencia y estructura 3FN de los 17 modelos Prisma y sus relaciones. | `cd backend && npm test` |
+| **Unidad (Backend)** | `backend/test/unit/soft-delete.test.ts` | `3` | Garantía de que el borrado de usuarios y contactos ejecuta `UPDATE` (`eliminado_en`) y nunca `DELETE` físico. | `cd backend && npm test` |
+| **Integración / Contratos API** | `backend/test/integration/routes.test.ts` | `17` | Flujos completos de `/health`, `/api/auth/*`, `/api/contacts/*` (anti-BOLA, duplicados), `/api/sos/*` (ventana de 10 s) y `/api/vision/*` (fallback local). | `cd backend && npm test` |
+| **Unidad (Frontend)** | `frontend/src/test/InertialFallDetector.test.ts` | `3` | Detección matemática de picos $\ge 2.7\text{ G}$ y ventana de enfriamiento (`cooldown`). | `cd frontend && npm test` |
+| **Unidad (Frontend)** | `frontend/src/test/voiceBirthDateParser.test.ts` | `11` | Conversión de fechas dictadas por voz en español a `DD/MM/AAAA` y cálculo exacto de edad. | `cd frontend && npm test` |
+| **Unidad (Frontend)** | `frontend/src/test/passwordValidator.test.ts` | `6` | Reglas de complejidad de contraseña y mensajes diagnósticos para lectura por voz. | `cd frontend && npm test` |
+| **Unidad (Frontend)** | `frontend/src/test/VoiceIntentRouter.test.ts` | `7` | Reconocimiento de comandos de voz con palabra de activación configurable. | `cd frontend && npm test` |
+| **Integración Puente Nativo** | `frontend/src/test/HardwareControls.test.ts` | `5` | Detección TalkBack, servicio de caídas, háptica, deduplicación de botones de volumen y ejecución de `analyzeImageOffline` en modos `text` y `object`. | `cd frontend && npm test` |
+| **Componentes UI** | `frontend/src/test/components.test.tsx` | `3` | Renderizado accesible, navegación y estados de pantallas React. | `cd frontend && npm test` |
+
+<a id="s17-2"></a>
+### 17.2 Cobertura y umbrales
+
+- **Tasa de aprobación exigida:** $100\%$ (`26/26 PASS` en backend y `35/35 PASS` en frontend).
+- Tiempo total de ejecución de ambas suites combinadas: $\approx 7.3\text{ segundos}$.
+
+<a id="s17-3"></a>
+### 17.3 Pruebas no funcionales
+
+- **Pruebas en dispositivo físico real:** Verificación funcional, acústica y háptica sobre **Samsung Galaxy S24 Ultra (Android 14 One UI)** validando coexistencia con TalkBack, captura con botón físico de Subir Volumen, conmutación en modo avión y actualización OTA.
+
+<a id="s17-4"></a>
+### 17.4 CI/CD y quality gates
+
+El flujo de construcción y publicación de versiones (`frontend/scripts/build-apk.mjs`) ejecuta las siguientes puertas de calidad secuenciales:
+
+```mermaid
+flowchart LR
+    classDef gate fill:#dcfce7,stroke:#16a34a,color:#0f172a;
+    classDef build fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
+    classDef pub fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
+
+    A["1. Pruebas Vitest (Backend 26 + Frontend 35)"]:::gate --> B["2. Verificación TypeScript (tsc -b)"]:::gate
+    B -->|"0 errores"| C["3. Bundle Producción (vite build)"]:::build
+    C --> D["4. Sincronización Nativa (cap sync android)"]:::build
+    D --> E["5. Compilación Kotlin + ML Kit (gradlew assembleDebug)"]:::build
+    E --> F["6. Publicación OTA (AsistenteVisual.apk + version.json)"]:::pub
+```
+*Leyenda: Pipeline automatizado de validación, compilación nativa Android y publicación OTA.*
+
+<a id="s17-5"></a>
+### 17.5 Calidad de código
+
+- Compilación estricta con TypeScript (`tsc`) sin errores de tipos en ambos paquetes.
+- Linter estático `oxlint` configurado en `frontend/package.json` (`npm run lint`).
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s18"></a>
+## 18. Instalación, configuración y despliegue
+
+Esta sección proporciona las instrucciones detalladas para configurar las variables de entorno, levantar el sistema localmente y compilar el instalador APK de Android.
+
+<a id="s18-1"></a>
+### 18.1 Requisitos del entorno
+
+| Componente | Versión mínima requerida | Propósito |
+| :--- | :--- | :--- |
+| **Node.js** | `v20.10.0+` (o `v22 LTS`) | Ejecución de backend Fastify, Vite y scripts de empaquetado. |
+| **PostgreSQL** | `v15.0+` | Base de datos relacional principal (`tesis_asistente`). |
+| **Java JDK** | `OpenJDK 17` o `21` | Compilación de proyecto Android Gradle (`compileSdk 34`). |
+| **Android SDK** | API Level `34` (Build-Tools `34.0.0`) | Empaquetado de APK y librerías nativas ML Kit. |
+
+<a id="s18-2"></a>
+### 18.2 Variables de entorno
+
+Crea el archivo `backend/.env` basándote en la siguiente especificación verificada contra [`backend/src/config/env.ts`](backend/src/config/env.ts):
+
+| Variable | Obligatoria | Ejemplo / Valor por defecto | Descripción | Sensible |
+| :--- | :---: | :--- | :--- | :---: |
+| `NODE_ENV` | Sí | `development` | Entorno de ejecución (`development` \| `test` \| `production`). | No |
+| `PORT` | Sí | `3000` | Puerto TCP donde escucha el servidor Fastify. | No |
+| `HOST` | Sí | `0.0.0.0` | Interfaz de red (`0.0.0.0` permite conexión desde el teléfono por Wi-Fi). | No |
+| `DATABASE_URL` | Sí | `postgresql://postgres:<PASSWORD>@localhost:5432/tesis_asistente?schema=public` | Cadena de conexión a PostgreSQL. | **Sí** |
+| `JWT_SECRET` | Sí | `<TU_SECRETO_JWT_MIN_32_CARACTERES>` | Clave secreta para firmar y verificar tokens JWT. | **Sí** |
+| `JWT_EXPIRES_IN` | No | `7d` | Tiempo de expiración del token de sesión. | No |
+| `CORS_ORIGIN` | No | `*` | Orígenes permitidos por la política CORS. | No |
+| `SMTP_HOST` | No | `smtp.ethereal.email` | Servidor SMTP para envío de correos de emergencia SOS. | No |
+| `SMTP_PORT` | No | `587` | Puerto del servidor SMTP. | No |
+| `SMTP_USER` | No | `<TU_USUARIO_SMTP>` | Usuario de autenticación SMTP (si está vacío, opera en modo simulado seguro). | **Sí** |
+| `SMTP_PASS` | No | `<TU_PASSWORD_SMTP>` | Contraseña de aplicación SMTP. | **Sí** |
+| `SMTP_FROM` | No | `alerta-sos@asistente-vision.local` | Dirección remitente de las alertas SOS. | No |
+| `GEMINI_API_KEY` | Sí (Modo Cloud) | `<TU_GEMINI_API_KEY>` | Clave de API de Google AI Studio enviada por cabecera `x-goog-api-key`. | **Sí** |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Modelo multimodal primario para OCR y descripción de objetos. | No |
+| `GEMINI_FALLBACK_MODELS` | No | `gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash-lite` | Cadena ordenada de modelos de respaldo en la nube. | No |
+| `LOCAL_VISION_MODEL_DIR` | No | `src/modules/vision/models` | Carpeta local donde residen el manifiesto y los modelos `.tflite`. | No |
+| `GOOGLE_CLIENT_ID` | No | `<TU_GOOGLE_CLIENT_ID>.apps.googleusercontent.com` | ID de cliente OAuth 2.0 de Google Cloud Console. | No |
+
+<a id="s18-3"></a>
+### 18.3 Puesta en marcha local
+
+```bash
+# Paso 1: Configurar e iniciar el Backend
+cd backend
+npm install
+npx prisma generate
+npx prisma migrate dev --name init
+npm run prisma:seed
+npm run dev
+
+# Paso 2: Ejecutar las pruebas automatizadas del Backend (Opcional)
+npm test
+
+# Paso 3: En una nueva terminal, configurar e iniciar el Frontend
+cd ../frontend
+npm install
+npm run dev
+```
+
+<a id="s18-4"></a>
+### 18.4 Contenedores
+
+**No aplica:** El proyecto se ejecuta directamente sobre el host local y el dispositivo físico Android mediante red de área local (WLAN/Hotspot) para permitir la depuración directa de sensores hardware, cámara y descarga OTA del APK.
+
+<a id="s18-5"></a>
+### 18.5 Despliegue a producción y compilación APK
+
+Para generar una nueva versión del APK con los modelos locales `.tflite` incluidos y publicarla automáticamente en el servidor de actualizaciones OTA:
+
+```bash
+cd frontend
+npm run build:apk
+```
+
+Este comando incrementa la versión semántica, compila el proyecto con Vite y Gradle, y deposita en `backend/public/updates/`:
+1. `AsistenteVisual_v<VERSION>.apk` (histórico versionado).
+2. `AsistenteVisual.apk` (enlace directo de descarga).
+3. `version.json` con `"mandatory": true` para que todos los teléfonos conectados reciban la notificación de actualización obligatoria al instante.
+
+<a id="s18-6"></a>
+### 18.6 Verificación post-despliegue y rollback
+
+```bash
+# Verificar estado del servidor y disponibilidad de modelos de visión
+curl -i http://localhost:3000/health
+curl -i http://localhost:3000/api/vision/status
+curl -i http://localhost:3000/api/app/latest-version
+```
+
+En caso de requerir **rollback** a una versión previa del APK, basta con copiar el binario anterior `AsistenteVisual_v1.0.XX.apk` sobre `AsistenteVisual.apk` en `backend/public/updates/` y actualizar el campo `"version"` en `version.json`.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s19"></a>
+## 19. Equivalencia de entornos
+
+Esta sección compara el comportamiento del sistema entre los entornos de desarrollo/pruebas y la ejecución en dispositivo móvil físico.
+
+<a id="s19-1"></a>
+### 19.1 Matriz desarrollo / staging / producción
+
+| Dimensión | Entorno de Pruebas (`NODE_ENV=test`) | Desarrollo Web (`npm run dev`) | Dispositivo Físico Android (`APK v1.0.28`) |
+| :--- | :--- | :--- | :--- |
+| **Motor de Visión IA** | Simulado determinista (sin llamadas externas; fuerza respuesta controlada) | Cloud Gemini API + Fallback Web en `HardwareControls.ts` | **Híbrido Completo:** Cloud Gemini (5 modelos) + Google ML Kit `.tflite` On-Device + Análisis HSV |
+| **Síntesis de Voz (TTS)** | Mock / Web Speech API | `window.speechSynthesis` | **Android Nativo `TextToSpeech`** con `UtteranceProgressListener` y normalizador anti-deletreo |
+| **Botón Físico Subir Volumen** | Eventos sintéticos `CustomEvent('volumeKeyPressed')` | Teclado / Botón en pantalla *Capturar* | **Intercepción física `KEYCODE_VOLUME_UP`** en `MainActivity.kt` |
+| **Envío de Correo SOS** | Simulado si `SMTP_USER` está vacío (`simulated: true`) | SMTP / Ethereal | Despacho SMTP real con enlace GPS |
+
+<a id="s19-2"></a>
+### 19.2 Modo simulación y datos sintéticos
+
+- **Datos semilla:** `cd backend && npm run prisma:seed` puebla de forma segura todos los catálogos requeridos sin alterar registros de usuarios existentes.
+- **Simulación de eventos físicos en navegador/tests:** Es posible disparar en la consola del navegador `window.dispatchEvent(new CustomEvent('volumeKeyPressed', { detail: { key: 'UP' } }))` o `window.dispatchEvent(new CustomEvent('nativeFallDetected', { detail: { accelG: 3.2 } }))` para probar los flujos sin sacudir el dispositivo físico.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s20"></a>
+## 20. Operación, observabilidad y continuidad
+
+Esta sección describe los mecanismos de registro de eventos, métricas operativas, respaldos y procedimientos ante incidentes (runbooks).
+
+<a id="s20-1"></a>
+### 20.1 Logging y trazas
+
+- **Logging HTTP:** Fastify utiliza **Pino** (`logger: { level: 'info' }` en desarrollo/producción y `'silent'` en tests).
+- **Auditoría de dominio persistente (`logs_auditoria`):** Registra de forma estructurada cada evento bajo las categorías `AUTH`, `VISION_CLOUD` (`FALLO_GEMINI_FALLBACK`) y `SOS_ALERTA` (`DESPACHO_SOS`, `CANCELACION_SOS`), almacenando el diagnóstico técnico en la columna JSON `detalle_contexto`.
+
+<a id="s20-2"></a>
+### 20.2 Métricas, SLI/SLO y alertas
+
+| SLI (Indicador) | SLO (Objetivo de nivel de servicio) | Mecanismo de medición |
+| :--- | :--- | :--- |
+| **Disponibilidad del Escáner Visual (Cloud + Local)** | $99.9\%$ de capturas resueltas con lectura de voz | Tasa de respuestas exitosas combinando `GeminiService` y `analyzeImageOffline`. |
+| **Tiempo de verificación de conectividad** | $\le 2.5\text{ s}$ al entrar al escáner | Timeout configurado en `verifyConnectivityWithoutFrame` y `checkCloudReachable`. |
+| **Precisión de ventana de cancelación SOS** | $10000\text{ ms}$ exactos en servidor | Validación en `SosService.cancel` auditada en `logs_auditoria`. |
+
+<a id="s20-3"></a>
+### 20.3 Rendimiento y escalabilidad
+
+- **Optimización de ancho de banda móvil:** Antes de transmitir cualquier imagen al backend, `captureVideoFrameBase64` en `VisualScannerScreen.tsx` escala proporcionalmente el fotograma a un máximo de $960\text{ px}$ y lo comprime en JPEG al $82\%$, reduciendo el peso de ~4 MB a ~95 KB por captura.
+- **Concurrencia y anti-rebote:** El cerrojo `isProcessingRef.current` y `isAnnouncingToastRef.current` junto con la deduplicación de `350 ms` en `subscribeToVolumeKeys` impiden ejecuciones paralelas accidentales cuando el usuario presiona repetidamente el botón de volumen.
+
+<a id="s20-4"></a>
+### 20.4 Respaldo y recuperación ante desastres
+
+- **Base de datos PostgreSQL:** Se recomienda respaldo diario mediante `pg_dump -Fc tesis_asistente > backup.dump`.
+- **Continuidad en el dispositivo móvil:** Gracias al diseño híbrido y al almacenamiento en `localStorage` + modelos `.tflite` internos, el teléfono conserva la sesión del usuario y la capacidad de lectura de textos y descripción de objetos incluso ante una caída total del servidor backend.
+
+<a id="s20-5"></a>
+### 20.5 Runbooks
+
+1. **Incidente: Saturación o bloqueo de cuota en el modelo principal de Gemini (`429 Too Many Requests`):**
+   - *Acción automática:* `GeminiService` rota automáticamente por los 4 modelos de `GEMINI_FALLBACK_MODELS`.
+   - *Acción del operador:* Si se desea cambiar el modelo primario sin recompilar el código, editar `GEMINI_MODEL` en `backend/.env` y reiniciar el proceso backend.
+2. **Incidente: El teléfono no descarga la actualización OTA:**
+   - *Verificación:* Comprobar que el teléfono y la laptop estén en la misma subred (`10.39.207.111`) y que el permiso *"Instalar aplicaciones desconocidas"* esté concedido para **Asistente Visual**.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s21"></a>
+## 21. Manual de usuario y protocolos operativos
+
+Esta sección sirve como guía operativa directa para los usuarios del sistema y documenta el catálogo de mensajes hablados de la aplicación.
+
+<a id="s21-1"></a>
+### 21.1 Acceso y roles
+
+- **Ingreso por primera vez:** Abrir la aplicación **Asistente Visual**. En la pantalla de inicio de sesión, pulsar **Crear cuenta nueva** (o **Continuar con Google**).
+- **Registro en 2 pasos:**
+  - **Paso 1 (Datos personales):** Cada campo cuenta con un botón de micrófono a la derecha para dictar el valor por voz. Al dictar o escribir la fecha de nacimiento, la edad se calcula sola.
+  - **Paso 2 (Contacto de emergencia):** Completar nombre, parentesco, teléfono y correo electrónico del familiar. Si necesitas regresar al Paso 1 con la flecha superior izquierda `<`, todos tus datos se conservarán intactos.
+
+<a id="s21-2"></a>
+### 21.2 Procedimientos por rol
+
+#### Procedimiento 1: Uso del Escáner Visual (Leer texto y Describir objeto)
+1. Desde la pantalla de **Inicio**, entrar en **Escáner visual**.
+2. La cámara trasera se activará en vivo y escucharás: *"Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen."*
+3. Por defecto estarás ubicado en la pestaña **Leer texto**. Si deseas cambiar a **Describir objeto**, toca la pestaña derecha (TalkBack te indicará el nombre del botón sin que la app superponga otra voz).
+4. Apunta la cámara trasera hacia el documento, cartel, botella o producto y presiona una vez el **botón físico de Subir Volumen** de tu teléfono.
+5. Si no tienes internet en el teléfono, escucharás la notificación completa: *"Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto."* Al terminar de hablar, presiona **Subir Volumen** y el modelo interno del teléfono procesará y leerá el resultado.
+6. Puedes usar los botones inferiores **Leer**, **Pausar** y **Repetir** cuantas veces necesites.
+
+#### Procedimiento 2: Activación y Cancelación de Alerta SOS
+1. Ante una caída fuerte o al pulsar el botón de emergencia **SOS**, se abrirá una ventana de **10 segundos** con vibración intensa.
+2. Si fue un tropiezo sin gravedad, presiona el botón **Cancelar Alerta** antes de que terminen los 10 segundos.
+3. Si no se cancela, la aplicación enviará automáticamente un correo electrónico de emergencia con tu ubicación GPS exacta a tus contactos registrados.
+
+<a id="s21-3"></a>
+### 21.3 Mensajes del sistema y acciones recomendadas
+
+| Mensaje hablado por el sistema (Toast / Voz) | Significado | Acción recomendada para el usuario |
+| :--- | :--- | :--- |
+| *"Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen."* | La cámara en tiempo real ya está lista y enfocada. | Apuntar al objeto o texto y presionar el botón físico de Subir Volumen. |
+| *"Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto."* | El teléfono no tiene salida a internet y activó el motor neuronal interno `.tflite`. | Esperar a que termine de hablar el aviso (1 segundo) y presionar Subir Volumen para capturar. |
+| *"No se detectó ningún texto frente a la cámara."* | El fotograma capturado no contiene palabras legibles. | Acercar o centrar el documento/envase a unos 20–30 cm de la cámara y volver a presionar Subir Volumen. |
+| *"Actualización obligatoria disponible..."* | Se publicó una nueva versión del APK en el servidor. | Presionar el botón **Actualizar e Instalar Ahora** y confirmar la instalación en Android. |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s22"></a>
+## 22. Viabilidad y gestión de riesgos
+
+Esta sección analiza la factibilidad técnica, operativa y económica del proyecto, junto con la matriz de gestión de riesgos.
+
+<a id="s22-1"></a>
+### 22.1 Técnica
+
+El sistema es **100% viable técnicamente**: todas las integraciones críticas (puente nativo Kotlin en Android API 34, intercepción de botones físicos, síntesis de voz con `UtteranceProgressListener`, modelos `.tflite` empaquetados en APK, cascada Gemini en Fastify y persistencia 3FN en PostgreSQL) se encuentran implementadas, compiladas y verificadas mediante pruebas automatizadas y pruebas en hardware físico.
+
+<a id="s22-2"></a>
+### 22.2 Operativa
+
+Diseñado bajo criterios de ergonomía no visual: la sustitución de disparos táctiles por el botón físico de volumen, la coexistencia con TalkBack y la persistencia de formularios eliminan las principales causas de abandono en usuarios con discapacidad visual.
+
+<a id="s22-3"></a>
+### 22.3 Económica (TCO)
+
+| Rubro | Proveedor / Recurso | Costo mensual estimado (MVP / Académico) | Observación |
+| :--- | :--- | :---: | :--- |
+| **Inferencia IA en la Nube** | Google AI Studio (`gemini-3.5-flash-lite` + respaldos) | $\$0.00\text{ USD}$ | Cubierto por la cuota institucional de hasta 1,000+ peticiones diarias combinadas. |
+| **Inferencia IA Local** | Google ML Kit Bundled `.tflite` en el dispositivo | $\$0.00\text{ USD}$ | Se ejecuta en el procesador del teléfono del usuario sin costo por petición. |
+| **Notificaciones SOS** | Correo Electrónico SMTP (`EMAIL`) | $\$0.00\text{ USD}$ | Canal gratuito implementado en producción (WhatsApp/SMS marcados como no disponibles para evitar costos por mensaje). |
+| **Base de Datos y Backend** | PostgreSQL + Node.js Fastify | $\$0.00\text{ USD}$ (Host local) | Desplegable en VPS económico ($\approx \$5 - \$10\text{ USD/mes}$) para salida a internet pública. |
+
+<a id="s22-4"></a>
+### 22.4 Matriz de riesgos
+
+| ID | Riesgo identificado | Probabilidad | Impacto | Exposición | Estrategia de mitigación implementada | Responsable | Estado |
+| :--- | :--- | :---: | :---: | :---: | :--- | :--- | :--- |
+| **RK-01** | Pérdida total de internet móvil durante el uso del Escáner Visual | Alta | Alto | Alta | Detección proactiva (`checkInternetStatus`) y conmutación automática a los modelos `.tflite` locales empaquetados en el APK. | Arquitecto / Dev | 🟢 Mitigado |
+| **RK-02** | Agotamiento de cuota RPM/RPD en el modelo principal de Gemini | Media | Medio | Media | Cadena de 4 modelos de respaldo adicionales en `GEMINI_FALLBACK_MODELS` con rotación automática en `GeminiService`. | Backend Dev | 🟢 Mitigado |
+| **RK-03** | Interrupción del mensaje hablado del Toast por doble disparo del botón de volumen | Media | Alto | Media | Deduplicación de $350\text{ ms}$ en `subscribeToVolumeKeys`, cerrojo `isAnnouncingToastRef` y espera de `UtteranceProgressListener.onDone` + pausa de $1.2\text{ s}$. | Mobile Dev | 🟢 Mitigado |
+| **RK-04** | Lectura robótica o deletreo letra por letra de etiquetas en mayúsculas | Alta | Medio | Alta | Normalizador fonético `normalizeTextForFluentSpeech` en `HardwareControlsPlugin.kt` que convierte mayúsculas a minúsculas naturales y expande abreviaturas. | Mobile Dev | 🟢 Mitigado |
+| **RK-05** | Rechazo de `git push` en GitHub por archivos binarios mayores a 100 MB | Baja | Medio | Baja | Exclusión de `android-tools/` y `*.apk` en `.gitignore` y limpieza de historial de commits. | DevOps | 🟢 Mitigado |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s23"></a>
+## 23. Gestión del proyecto, metodología y cronograma
+
+Esta sección documenta la metodología de ingeniería aplicada, el flujo de trabajo en Git, la definición de terminado (*Definition of Done*), el cronograma de hitos y la hoja de ruta futura.
+
+<a id="s23-1"></a>
+### 23.1 Metodología
+
+El desarrollo sigue una metodología **Iterativa e Incremental guiada por Especificaciones y Pruebas (Spec-Driven & Test-Verified Engineering)** con ciclos cortos de entrega continua de versiones OTA (`v1.0.1` → `v1.0.28`) validadas directamente sobre el dispositivo físico objetivo.
+
+<a id="s23-2"></a>
+### 23.2 Gobernanza y roles
+
+- **Investigador y Desarrollador Principal:** Responsable del levantamiento de requerimientos de accesibilidad, arquitectura full-stack/móvil, pruebas en dispositivo físico y documentación de tesis (`JavicSoftCode-01`).
+
+<a id="s23-3"></a>
+### 23.3 Ramas y revisión de código
+
+```mermaid
+gitGraph
+    commit id: "ed4c9f5: Base Monorepo 3FN + Fastify + React"
+    commit id: "v1.0.17: Modal OTA Obligatorio + Silenciado Voz"
+    commit id: "v1.0.21: Registro 2 Pasos + Persistencia Bidireccional"
+    commit id: "v1.0.25: Escáner Visual Vivo + Cascada Gemini .env"
+    commit id: "b24c377: Limpieza Git y Sincronización GitHub"
+    commit id: "v1.0.27: Modelos IA Locales .tflite en APK"
+    commit id: "v1.0.28: Red Proactiva + Voz Fluida + Visión HSV"
+```
+*Leyenda: Historial de evolución de versiones sobre la rama principal `master`.*
+
+<a id="s23-4"></a>
+### 23.4 Definition of Done (DoD)
+
+Un incremento funcional se considera **Terminado (Done)** únicamente cuando cumple:
+1. Código compilando sin errores en TypeScript (`tsc -b`) y Kotlin (`gradlew assembleDebug`).
+2. $100\%$ de las pruebas automatizadas pasando (`26/26` en Backend y `35/35` en Frontend).
+3. Sin exposición de secretos ni archivos $> 100\text{ MB}$ en el árbol de Git.
+4. APK generado y publicado en `backend/public/updates/version.json` para verificación en el teléfono físico.
+
+<a id="s23-5"></a>
+### 23.5 Cronograma (Gantt)
+
+```mermaid
+gantt
+    title Cronograma de Ejecución de Incrementos del Proyecto (2026)
+    dateFormat YYYY-MM-DD
+    section Fase 1 Base y BD 3FN
+    Modelado PostgreSQL 17 tablas y Seeds       :done, f1, 2026-10-01, 10d
+    API Fastify Auth Contacts SOS y Tests       :done, f2, after f1, 10d
+    section Fase 2 Accesibilidad y Móvil
+    Puente Nativo Kotlin TTS FallService OAuth  :done, f3, after f2, 8d
+    Registro 2 Pasos con Persistencia y Voz     :done, f4, after f3, 5d
+    section Fase 3 Visión IA Híbrida
+    Escáner Cámara en Vivo y Cascada Gemini     :done, f5, 2026-11-03, 3d
+    IA Local .tflite Multi-Escala HSV y OTA     :active, f6, 2026-11-06, 4d
+```
+*Leyenda: Cronograma de hitos de ingeniería completados hasta la versión `1.0.28`.*
+
+<a id="s23-6"></a>
+### 23.6 Roadmap y deuda técnica
+
+- **Completado (`v1.0.28`):** Escáner visual híbrido (Cloud Gemini + Local `.tflite` multi-escala con análisis de color HSV), verificación proactiva de red sin enviar fotograma, normalizador fonético anti-deletreo, registro en 2 pasos persistente y despacho SOS por correo electrónico.
+- **Trabajo futuro (Post-Tesis):**
+  - Integración comercial con proveedores de **WhatsApp Business Cloud API** y **SMS Gateway** (actualmente catalogados en BD con `implementado_produccion: false`).
+  - Incorporación opcional de modelos VLM cuantizados en 4 bits sobre NPU (`Android AICore` / `MediaPipe LiteRT`) conforme los fabricantes estandaricen su distribución en el sistema operativo.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s24"></a>
+## 24. Troubleshooting y FAQ
+
+Esta sección reúne las soluciones verificadas a los problemas técnicos más comunes durante el desarrollo, despliegue y uso móvil.
+
+<a id="s24-1"></a>
+### 24.1 Problemas comunes
+
+| Síntoma / Error observado | Causa probable | Solución verificada |
+| :--- | :--- | :--- |
+| **`HTTP 401 ACCESS_TOKEN_TYPE_UNSUPPORTED` al llamar a Gemini API** | Las claves de Google AI Studio con formato `AQ.Ab8...` requieren enviarse por cabecera `x-goog-api-key` y cuidando caracteres ambiguos (`I` mayúscula vs `l` minúscula). | Verificar la clave exacta en `backend/.env` (`GEMINI_API_KEY`) y mantener el envío mediante el header `'x-goog-api-key'` implementado en `gemini.service.ts`. |
+| **`Can't push refs to remote` / Archivo supera 100 MB en GitHub** | Inclusión accidental de `android-tools/*.zip` o binarios `.apk` en un commit previo. | Asegurar que `/android-tools/` y `*.apk` estén en `.gitignore`. Si ya fueron commiteados, limpiar el historial con `git filter-branch --index-filter`. |
+| **El Toast de "Se entrará en ejecución modelo de IA local" se cortaba antes de terminar de hablar** | El botón físico de volumen disparaba dos eventos seguidos y `speak()` resolvía antes de que Android TTS terminara la locución. | Resuelto en `v1.0.28` mediante deduplicación de `350 ms` en `subscribeToVolumeKeys`, `UtteranceProgressListener` en `HardwareControlsPlugin.kt` y verificación proactiva de red. |
+| **La voz del teléfono deletrea palabras letra por letra al leer un envase** | El texto impreso en el envase está en MAYÚSCULAS y Android TTS lo interpreta como siglas. | Resuelto en `v1.0.28` mediante el normalizador fonético `normalizeTextForFluentSpeech` en `HardwareControlsPlugin.kt`. |
+| **El teléfono no conecta con `http://10.39.207.111:3000`** | La dirección IP local de la computadora en la red Wi-Fi / Hotspot cambió o el Firewall de Windows bloquea el puerto `3000`. | Verificar la IP actual con `ipconfig`, confirmar que el backend escucha en `HOST=0.0.0.0` y permitir el puerto TCP `3000` en la red local. |
+
+<a id="s24-2"></a>
+### 24.2 Preguntas frecuentes (FAQ)
+
+- **¿Por qué no se empaqueta un modelo gigante como Gemma 4 de 26B o 31B parámetros dentro del APK del teléfono?**
+  Porque un modelo de 26 o 31 mil millones de parámetros pesa entre 16 GB y 22 GB en disco, exige más de 24 GB de memoria de video dedicada (VRAM) y en un procesador móvil tarda varios minutos o provoca el cierre inmediato de la aplicación por falta de memoria (`OutOfMemoryError`). En su lugar, el APK empaqueta redes `.tflite` cuantizadas (~3.8 MB) combinadas con un pipeline multi-escala y análisis cromático HSV que responden en menos de 0.3 segundos sin internet.
+- **¿Cuando actualizo el APK desde la aplicación, el modelo de IA local también se instala en el teléfono?**
+  **Sí.** Los archivos `.tflite` y `.fb` van empaquetados dentro de la carpeta `assets/` del archivo `AsistenteVisual.apk`, por lo que quedan instalados automáticamente dentro del teléfono en cada actualización.
+
+<a id="s24-3"></a>
+### 24.3 Cómo reportar un problema
+
+Abre un *Issue* en `https://github.com/JavicSoftCode-01/tesis_asistente/issues` adjuntando:
+1. Versión del APK instalada (visible en `version.json`, p. ej. `1.0.28`).
+2. Modelo del teléfono y versión de Android.
+3. Si el fallo ocurrió con internet activo (Modo Cloud) o sin internet (Modo IA Local).
+4. Salida del log de consola o registro correspondiente en la tabla `logs_auditoria`.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s25"></a>
+## 25. Contribución, versionado y changelog
+
+Esta sección define las normas de contribución, la convención de commits, el esquema de versionado semántico y el historial de versiones publicadas.
+
+<a id="s25-1"></a>
+### 25.1 Guía de contribución
+
+1. Crea una rama descriptiva a partir de `master` (`git checkout -b feat/nueva-mejora` o `fix/correccion`).
+2. Ejecuta las pruebas de backend (`cd backend && npm test`) y frontend (`cd frontend && npm test -- --run`) verificando que el $100\%$ pase.
+3. Si modificaste código del frontend o plugins nativos Android, ejecuta `cd frontend && npm run build:apk` para validar la compilación completa del APK.
+
+<a id="s25-2"></a>
+### 25.2 Commits y versionado semántico
+
+El proyecto utiliza **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`) y **Versionado Semántico (`MAJOR.MINOR.PATCH`)** automatizado por `frontend/scripts/build-apk.mjs`.
+
+<a id="s25-3"></a>
+### 25.3 Changelog
+
+#### `[1.0.28]` — 2026-11-08
+- **Added:** Verificación proactiva de red y disponibilidad de modelos (`HardwareControls.checkInternetStatus()` y `GET /api/vision/status`) al entrar al Escáner Visual y ante eventos `online`/`offline` sin necesidad de enviar primero un fotograma de cámara.
+- **Added:** Pipeline de Visión Local Multi-Escala en 3 etapas (`HardwareControlsPlugin.kt`): escaneo de imagen completa + recorte central del 62%, analizador cromático HSV sobre píxeles reales del objeto (`extractDominantColorsInSpanish`) y reconstructor espacial de bloques OCR.
+- **Fixed:** Implementado `UtteranceProgressListener` en el motor TTS nativo de Android, deduplicación de `350 ms` en `subscribeToVolumeKeys` y pausa de $1.2\text{ s}$ tras el Toast para garantizar que ninguna notificación hablada se corte antes de terminar.
+- **Fixed:** Añadido normalizador fonético anti-deletreo (`normalizeTextForFluentSpeech`) que convierte palabras en MAYÚSCULAS a minúsculas naturales y expande abreviaturas (`ml`, `mg`, `gr`, `kg`, `lt`) para una lectura fluida en español.
+
+#### `[1.0.27]` — 2026-11-08
+- **Added:** Empaquetado de los modelos neuronales oficiales de Google ML Kit Offline (`com.google.mlkit:text-recognition:16.0.1` y `com.google.mlkit:image-labeling:17.0.9`) dentro del APK y copia física de los binarios `.tflite` y `.fb` en `backend/src/modules/vision/models/`.
+
+#### `[1.0.25]` — 2026-11-08
+- **Added:** Integración en producción de Google Gemini API (`gemini-3.5-flash-lite`) con cadena de 4 modelos de respaldo en `backend/.env` (`GEMINI_FALLBACK_MODELS`), cámara trasera en tiempo real y captura con botón físico de Subir Volumen.
+
+#### `[1.0.21]` — 2026-11-08
+- **Added:** Rediseño accesible del Paso 2 de Contacto de Emergencia (estado de vías de alerta con iconos de alta visibilidad) y persistencia bidireccional en `localStorage` entre el Paso 1 y el Paso 2 del registro.
+
+#### `[1.0.17]` — 2026-11-08
+- **Changed:** Modal de auto-actualización OTA 100% obligatorio (`mandatory: true`) y silenciado de locuciones redundantes para coexistencia limpia con Android TalkBack.
+
+<a id="s25-4"></a>
+### 25.4 Código de conducta
+
+Todo colaborador e investigador debe priorizar la accesibilidad universal, el respeto a la privacidad de las personas con discapacidad visual y la veracidad científica en las pruebas y métricas reportadas.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s26"></a>
+## 26. Licencia, créditos y citación
+
+Esta sección declara la licencia del software, la autoría del proyecto de tesis y el formato estándar de citación académica.
+
+<a id="s26-1"></a>
+### 26.1 Licencia
+
+Este proyecto se distribuye bajo la licencia **ISC** (según consta en [`backend/package.json`](backend/package.json)).
+
+<a id="s26-2"></a>
+### 26.2 Autores y agradecimientos
+
+- **Autor / Investigador:** Desarrollador principal del repositorio `JavicSoftCode-01/tesis_asistente` (Universidad Estatal de Milagro — UNEMI).
+- **Tecnologías de terceros agradecidas:** Equipos de Google AI (Gemini & ML Kit), Fastify, Prisma ORM, React y Capacitor.
+
+<a id="s26-3"></a>
+### 26.3 Cómo citar
+
+Si utilizas esta arquitectura o código como referencia en trabajos de titulación o artículos científicos, cítalo con el siguiente bloque `CITATION.cff` / BibTeX:
+
+```yaml
+cff-version: 1.2.0
+title: "Asistente Visual y de Seguridad para Personas con Discapacidad Visual (tesis_asistente)"
+authors:
+  - family-names: "Bermeo"
+    given-names: "M."
+    affiliation: "Universidad Estatal de Milagro (UNEMI)"
+version: "1.0.28"
+date-released: "2026-11-08"
+license: "ISC"
+repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
+```
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s27"></a>
+## 27. Glosario técnico
+
+| Acrónimo / Término | Definición técnica en el contexto del proyecto |
+| :--- | :--- |
+| **3FN (Tercera Forma Normal)** | Nivel de normalización de base de datos relacional donde todo atributo no clave depende únicamente de la clave primaria y no existen dependencias transitivas. |
+| **ACID** | Propiedades de Atomicidad, Consistencia, Aislamiento y Durabilidad garantizadas por las transacciones de PostgreSQL y Prisma (`$transaction`). |
+| **ADR** | *Architecture Decision Record*: Documento que registra una decisión de arquitectura significativa, su contexto y sus consecuencias. |
+| **APK** | *Android Application Package*: Archivo binario instalable para el sistema operativo Android (`AsistenteVisual.apk`). |
+| **Argon2id** | Algoritmo criptográfico de derivación y hash de contraseñas resistente a ataques de canal lateral y fuerza bruta por GPU. |
+| **BOLA** | *Broken Object Level Authorization*: Vulnerabilidad crítica (OWASP API1) mitigada verificando siempre que `recurso.id_usuario === usuarioAutenticado.id_usuario`. |
+| **HSV** | *Hue, Saturation, Value* (Matiz, Saturación, Valor): Espacio de color cilíndrico utilizado por `HardwareControlsPlugin.kt` para extraer el color real de los objetos en español. |
+| **JWT** | *JSON Web Token*: Estándar de token firmado criptográficamente utilizado para autenticar peticiones hacia la API Fastify. |
+| **ML Kit** | SDK de aprendizaje automático en el dispositivo (*On-Device*) de Google cuyas redes `.tflite` se empaquetan dentro del APK. |
+| **OCR** | *Optical Character Recognition*: Reconocimiento óptico de caracteres para convertir texto impreso en imágenes a texto digital hablado. |
+| **OTA** | *Over-The-Air*: Mecanismo de distribución e instalación inalámbrica de nuevas versiones del APK desde `/public/updates/`. |
+| **RPD / RPM / TPM** | *Requests Per Day*, *Requests Per Minute* y *Tokens Per Minute*: Límites de tasa y cuota de los modelos en la nube de Google AI Studio. |
+| **Soft-Delete** | Borrado lógico de registros mediante las columnas `activo = false` y `eliminado_en = NOW()` sin destruir filas físicas en la base de datos. |
+| **SOS** | Señal y protocolo de auxilio inmediato disparado por detección inercial de caída ($\ge 2.7\text{ G}$) o botón de pánico. |
+| **TalkBack** | Lector de pantalla nativo de accesibilidad de Android para personas ciegas y con baja visión. |
+| **TFLite (`.tflite`)** | Formato de modelo neuronal ligero de TensorFlow Lite optimizado para inferencia local en procesadores móviles ARM64. |
+| **TTS** | *Text-To-Speech*: Motor de síntesis de voz que convierte texto en locuciones habladas. |
+| **VLM / VQA** | *Vision-Language Model* / *Visual Question Answering*: Modelo multimodal capaz de recibir una imagen y una instrucción de texto para describir objetos y escenas. |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="s28"></a>
+## 28. Referencias
+
+1. **World Wide Web Consortium (W3C).** (2023). *Web Content Accessibility Guidelines (WCAG) 2.2*. W3C Recommendation. `https://www.w3.org/TR/WCAG22/`
+2. **ISO/IEC.** (2011). *ISO/IEC 25010:2011 Systems and software engineering — Systems and software Quality Requirements and Evaluation (SQuaRE) — System and software quality models*.
+3. **OWASP Foundation.** (2023). *OWASP API Security Top 10 2023*. `https://owasp.org/API-Security/`
+4. **Google Developers.** (2026). *Gemini API Documentation (`v1beta` generateContent)* & *Google ML Kit Vision On-Device Documentation*. `https://ai.google.dev/gemini-api/docs`
+5. **Asamblea Nacional del Ecuador.** (2021). *Ley Orgánica de Protección de Datos Personales (LOPDP)*. Registro Oficial Suplemento 459.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="sA"></a>
+## Anexo A. Matriz de trazabilidad completa
+
+| Objetivo | Requisito Funcional | Historia de Usuario | Caso de Uso | Módulo | Endpoint / Componente Clave | Prueba Automatizada Verificada |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **OBJ-01** | `RF-01` | `HU-01` | `CU-01` | `MOD-01` | `POST /api/auth/register` · `RegisterStep1Screen.tsx` · `RegisterStep2EmergencyScreen.tsx` | `routes.test.ts` · `voiceBirthDateParser.test.ts` |
+| **OBJ-01** | `RF-02` | `HU-01` | `CU-01` | `MOD-01` | `POST /api/auth/login` · `GET /api/auth/me` · `NativeGoogleAuthPlugin.kt` | `routes.test.ts` |
+| **OBJ-01** | `RF-03` | `HU-01` | `CU-01` | `MOD-01` | `frontend/src/utils/passwordValidator.ts` | `passwordValidator.test.ts` |
+| **OBJ-02** | `RF-04` | `HU-02` | `CU-02` | `MOD-02` | `MainActivity.kt` (`KEYCODE_VOLUME_UP`) · `HardwareControls.ts` | `HardwareControls.test.ts` |
+| **OBJ-02** | `RF-05` | `HU-02` | `CU-02` | `MOD-02` | `POST /api/vision/ocr-scan` · `GeminiService` | `routes.test.ts` |
+| **OBJ-02** | `RF-06` | `HU-02` | `CU-02` | `MOD-02` | `POST /api/vision/describe` · `GeminiService` | `routes.test.ts` |
+| **OBJ-02**, **OBJ-05** | `RF-07`, `RF-12` | `HU-03` | `CU-03` | `MOD-02`, `MOD-05` | `GET /api/vision/status` · `HardwareControlsPlugin.kt` (`analyzeImageOffline`, `checkInternetStatus`, `normalizeTextForFluentSpeech`) | `HardwareControls.test.ts` · `routes.test.ts` |
+| **OBJ-02** | `RF-08` | — | — | `MOD-03` | `ObjectDetectionScreen.tsx` · `EventoDeteccion` | `schema-integrity.test.ts` |
+| **OBJ-04** | `RF-09` | — | `CU-04` | `MOD-04` | `GET/POST/PUT/DELETE /api/contacts` · `ContactoRepository` | `soft-delete.test.ts` · `routes.test.ts` |
+| **OBJ-03** | `RF-10` | `HU-04` | `CU-05` | `MOD-04` | `InertialFallForegroundService.kt` · `InertialFallDetector.ts` | `InertialFallDetector.test.ts` |
+| **OBJ-03** | `RF-11` | `HU-04` | `CU-05` | `MOD-04` | `POST /api/sos/dispatch` · `POST /api/sos/cancel` · `email.adapter.ts` | `routes.test.ts` |
+| **OBJ-05** | `RF-13` | — | — | `MOD-05` | `GET /api/app/latest-version` · `UpdateNotificationModal.tsx` · `build-apk.mjs` | `components.test.tsx` |
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="sB"></a>
+## Anexo B. Registro de decisiones de arquitectura (ADR)
+
+### ADR-001: Arquitectura de Visión Híbrida (Cascada Gemini Cloud + Pipeline Multi-Escala `.tflite` y HSV en el Dispositivo)
+- **Estado:** Aceptada
+- **Fecha:** `2026-11-08`
+- **Contexto:** El escáner visual requiere descripciones semánticas ricas y lectura de texto en superficies complejas, pero también debe operar sin internet cuando el usuario sale de cobertura Wi-Fi/datos. Al mismo tiempo, un teléfono móvil no puede alojar modelos de 26B o 31B parámetros (~18 GB) en memoria local.
+- **Decisión:** Utilizar en modo online una cascada de 5 modelos ligeros de alta velocidad de Google AI Studio (`gemini-3.5-flash-lite` + 4 modelos de respaldo configurados en `.env`), y empaquetar dentro del APK los modelos oficiales `.tflite` de Google ML Kit (`text-recognition` + `image-labeling`) potenciados por un pipeline local en 3 etapas (escena completa + recorte central 62% + analizador cromático HSV en píxeles + reconstructor espacial de texto con normalizador anti-deletreo).
+- **Alternativas consideradas:** (A) Depender 100% de la nube (descartado por dejar ciego al sistema sin red); (B) Descargar un modelo de 26B/31B en el teléfono (descartado por desbordamiento de RAM y tiempos de 2–3 minutos por foto).
+- **Consecuencias:** Disponibilidad del 100% con y sin internet, instalación automática de los modelos locales al actualizar el APK y tiempos de respuesta de $\approx 1.8\text{ s}$ en nube y $< 0.3\text{ s}$ en modo local.
+
+### ADR-002: Política Estricta de Borrado Lógico (`Soft-Delete`) en Entidades Críticas
+- **Estado:** Aceptada
+- **Fecha:** `2026-11-01`
+- **Contexto:** La eliminación física (`DELETE`) de un usuario o de un contacto de emergencia rompería la integridad histórica de las tablas `alertas`, `notificaciones` y `logs_auditoria`.
+- **Decisión:** Implementar borrado lógico obligatorio mediante las columnas `activo = false` y `eliminado_en = NOW()` en `usuarios` y `contactos_emergencia`, verificado por pruebas unitarias automatizadas (`soft-delete.test.ts`).
+- **Consecuencias:** Preservación del 100% de la trazabilidad forense de emergencias y sesiones de asistencia.
+
+### ADR-003: Captura con Botón Físico `KEYCODE_VOLUME_UP`, Verificación Proactiva de Red y `UtteranceProgressListener`
+- **Estado:** Aceptada
+- **Fecha:** `2026-11-08`
+- **Contexto:** Para una persona ciega resulta difícil tocar un botón en pantalla mientras encuadra un objeto; además, si la app no verifica la red antes de tomar la foto o no espera a que el motor TTS termine de hablar, los avisos de Toast se cortaban a la mitad.
+- **Decisión:** Interceptar `KEYCODE_VOLUME_UP` en `MainActivity.kt` con deduplicación de `350 ms`, verificar la red proactivamente al abrir el escáner (`checkInternetStatus` + `/api/vision/status`) y enlazar `HardwareControls.speak()` con `UtteranceProgressListener.onDone` más una pausa de $1.2\text{ s}$ tras el Toast.
+- **Consecuencias:** Experiencia auditiva fluida, cero avisos cortados y ergonomía física inmediata.
+
+[↑ Volver al índice](#toc)
+
+---
+
+<a id="sC"></a>
+## Anexo C. Checklist de entrega (`Definition of Done` del README)
+
+- [x] **Portada + TOC completo:** Incluye todas las secciones `0` a `28` y Anexos `A`, `B` y `C` con anclas explícitas `<a id="sN"></a>` y enlaces funcionales.
+- [x] **Numeración fija respetada:** Las secciones condicionales sin aplicación llevan declaración explícita `No aplica: <motivo>`.
+- [x] **Veracidad y evidencia trazable (P1, P2):** Cada versión, comando, tabla, modelo de IA y ruta REST proviene directamente de `package.json`, `schema.prisma`, `app.ts` y el código fuente real.
+- [x] **Seguridad documental (P10):** Ningún secreto real ni clave API expuesta (uso de placeholders `<TU_GEMINI_API_KEY>`, `<TU_JWT_SECRET>`).
+- [x] **Catálogo completo de diagramas Mermaid validados:** Incluye `mindmap` (1.4), dependencias de módulos (3.1), C4-1 (6.2), C4-2 (6.3), C4-3 (6.4), despliegue (6.7), pipeline de inferencia IA (7.3), árbol y secuencia de fallback IA (7.9), algoritmo de caída inercial (8.2), diagrama ER de 17 tablas (9.1), casos de uso (13.1), topología de pantallas (14.3), recorrido de usuario `journey` (14.4), flujo de negocio (15.1), máquina de estados (15.2), secuencia SOS (15.3), DFD (15.4), pipeline de calidad (17.4), `gitGraph` (23.3) y `gantt` (23.5).
+
+[↑ Volver al índice](#toc)

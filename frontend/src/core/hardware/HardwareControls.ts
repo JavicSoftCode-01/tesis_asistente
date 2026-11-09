@@ -28,6 +28,12 @@ export interface OfflineVisionResult {
   detectedText?: string;
 }
 
+export interface InternetStatusResult {
+  online: boolean;
+  hasWifi: boolean;
+  hasCellular: boolean;
+}
+
 export interface HardwareControlsPluginInterface {
   isTalkBackActive(): Promise<TalkBackStatusResult>;
   startBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
@@ -37,6 +43,7 @@ export interface HardwareControlsPluginInterface {
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
   speak(options: { text: string; rate?: number }): Promise<{ success: boolean }>;
   stopSpeaking(): Promise<{ success: boolean }>;
+  checkInternetStatus(): Promise<InternetStatusResult>;
   analyzeImageOffline(options: {
     imageBase64: string;
     mode: 'text' | 'object';
@@ -87,6 +94,11 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
     },
     speak: async (_options: { text: string; rate?: number }) => ({ success: true }),
     stopSpeaking: async () => ({ success: true }),
+    checkInternetStatus: async () => ({
+      online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+      hasWifi: true,
+      hasCellular: false,
+    }),
     analyzeImageOffline: async (options: { imageBase64: string; mode: 'text' | 'object' }) => ({
       success: true,
       text:
@@ -104,12 +116,26 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
 /**
  * Convenience helper to subscribe to volume keys either via window CustomEvent
  * (dispatched by MainActivity.kt) or Capacitor Plugin listener.
+ * Includes deduplication so a single physical press never triggers twice.
  */
 export function subscribeToVolumeKeys(onKeyPress: (key: 'UP' | 'DOWN') => void): () => void {
+  let lastKey: 'UP' | 'DOWN' | null = null;
+  let lastDispatchedAt = 0;
+
+  const emitOnce = (key: 'UP' | 'DOWN') => {
+    const now = Date.now();
+    if (lastKey === key && now - lastDispatchedAt < 350) {
+      return;
+    }
+    lastKey = key;
+    lastDispatchedAt = now;
+    onKeyPress(key);
+  };
+
   const windowHandler = (e: Event) => {
     const customEvt = e as CustomEvent<{ key: 'UP' | 'DOWN' }>;
     if (customEvt.detail?.key) {
-      onKeyPress(customEvt.detail.key);
+      emitOnce(customEvt.detail.key);
     }
   };
 
@@ -119,7 +145,7 @@ export function subscribeToVolumeKeys(onKeyPress: (key: 'UP' | 'DOWN') => void):
 
   let pluginHandle: PluginListenerHandle | null = null;
   HardwareControls.addListener('volumeKeyPressed', (evt) => {
-    onKeyPress(evt.key);
+    emitOnce(evt.key);
   }).then((handle) => {
     pluginHandle = handle;
   }).catch(() => {});
