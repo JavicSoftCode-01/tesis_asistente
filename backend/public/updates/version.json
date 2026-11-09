@@ -1,7 +1,7 @@
 {
-  "version": "1.0.28",
+  "version": "1.0.29",
   "apkUrl": "http://10.39.207.111:3000/public/updates/AsistenteVisual.apk",
-  "changelog": "v1.0.28: Verificación proactiva de red sin enviar foto, pausa completa al hablar el Toast, voz fluida sin deletreo y pipeline de visión local multi-escala con análisis de color y material.",
-  "updatedAt": "2026-11-08T23:18:26.824Z",
+  "changelog": "Actualización requerida v1.0.29",
+  "updatedAt": "2026-11-09T01:35:56.088Z",
   "mandatory": true
 }

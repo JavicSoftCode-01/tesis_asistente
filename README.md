@@ -306,7 +306,7 @@ Desarrollar e implementar un sistema móvil híbrido de asistencia visual y segu
 | **OBJ-01** | Implementar un módulo de autenticación accesible y registro en dos pasos con soporte de dictado por voz, OAuth2 nativo de Google y persistencia de estado ante retrocesos de navegación. | 100% de campos con entrada por voz, cálculo automático de edad y 0 pérdida de datos entre Paso 1 y Paso 2. | `RegisterStep1Screen.tsx`, `RegisterStep2EmergencyScreen.tsx`, `NativeGoogleAuthPlugin.kt`, `auth.service.ts` |
 | **OBJ-02** | Construir un motor de Escáner Visual (OCR y Descripción de Objetos) accionado por el botón físico de Subir Volumen con cadena de respaldo de 5 modelos Gemini en la nube y conmutación automática a IA local sin internet. | Conmutación proactiva sin envío de fotograma fallido (`checkInternetStatus`), hasta 5 modelos cloud en cascada y ejecución local 100% offline. | `VisualScannerScreen.tsx`, `gemini.service.ts`, `HardwareControlsPlugin.kt`, `backend/src/modules/vision/models/` |
 | **OBJ-03** | Desarrollar un servicio nativo Android en primer plano (`ForegroundService`) para detección de caídas mediante sensores inerciales y despacho de alertas SOS con ventana de cancelación de 10 segundos. | Disparo ante pico de aceleración $\ge 2.7\text{ G}$ seguido de reposo, ventana de cancelación de $10\text{ s}$ y envío de correo SMTP con coordenadas GPS. | `InertialFallForegroundService.kt`, `InertialFallDetector.ts`, `sos.service.ts`, `email.adapter.ts` |
-| **OBJ-04** | Garantizar la integridad referencial, trazabilidad de auditoría y política de borrado lógico (`soft-delete`) en una base de datos relacional PostgreSQL en Tercera Forma Normal (3FN). | 17 entidades normalizadas en Prisma, 0 borrados físicos en usuarios y contactos de emergencia (`eliminado_en`), y bitácora JSON en `logs_auditoria`. | `backend/prisma/schema.prisma`, `soft-delete.test.ts`, `schema-integrity.test.ts` |
+| **OBJ-04** | Garantizar la integridad referencial, trazabilidad de auditoría y política de borrado lógico (`soft-delete`) en una base de datos relacional PostgreSQL en Tercera Forma Normal (3FN). | 21 entidades normalizadas en Prisma, 0 borrados físicos en usuarios y contactos de emergencia (`eliminado_en`), y bitácora JSON en `logs_auditoria`. | `backend/prisma/schema.prisma`, `soft-delete.test.ts`, `schema-integrity.test.ts` |
 | **OBJ-05** | Optimizar la experiencia de usuario para coexistir sin colisiones auditivas con Android TalkBack y proveer lectura fluida en español sin deletreo robótico de siglas. | Silenciado de eventos `onFocus` redundantes, `UtteranceProgressListener` síncrono y normalizador fonético anti-deletreo en `HardwareControlsPlugin.kt`. | `VoiceEngine.ts`, `HardwareControlsPlugin.kt`, `ToastContext.tsx` |
 
 <a id="s1-4"></a>
@@ -333,7 +333,7 @@ mindmap
       Notificación por Correo SMTP
       Geolocalización GPS
     Persistencia y Gobernanza
-      PostgreSQL 17 tablas 3FN
+      PostgreSQL 21 tablas 3FN
       Borrado lógico soft-delete
       Auditoría de sesiones y escaneos
       Auto-actualización OTA obligatoria
@@ -458,7 +458,7 @@ flowchart TB
         B_AUD["AuditoriaRepository"]:::api
     end
 
-    PG[("PostgreSQL (17 Tablas 3FN)")]:::db
+    PG[("PostgreSQL (21 Tablas 3FN)")]:::db
 
     M_IAM --> N_AUTH
     M_IAM --> B_AUTH
@@ -480,8 +480,8 @@ flowchart TB
 | :--- | :--- | :--- | :--- | :--- |
 | **MOD-01** | Identidad y Registro Accesible (`auth`) | Registro en 2 pasos, login con credenciales o Google OAuth2 nativo, hash Argon2id y emisión de JWT. | 🟢 Implementado | `RF-01`, `RF-02`, `RF-03` |
 | **MOD-02** | Escáner Visual Híbrido (`vision`) | Captura con botón Subir Volumen, OCR de superficies, descripción de objetos VQA, cascada Gemini y visión local multi-escala. | 🟢 Implementado | `RF-04`, `RF-05`, `RF-06`, `RF-07` |
-| **MOD-03** | Navegación y Detección de Obstáculos | Identificación de objetos de riesgo en ruta, cálculo de distancia y orientación espacial por voz. | 🟢 Implementado | `RF-08` |
-| **MOD-04** | Emergencias SOS y Contactos (`sos`, `contacts`) | CRUD con borrado lógico de contactos, detección de caídas inerciales, ventana de cancelación de 10 s y envío de correo SOS. | 🟢 Implementado | `RF-09`, `RF-10`, `RF-11` |
+| **MOD-03** | Navegación y Detección de Obstáculos (`GUIA_CAMINO`) | Identificación de obstáculos de riesgo en ruta, cálculo de distancia y orientación espacial por voz. | 🟢 Implementado | `RF-08` |
+| **MOD-04** | Emergencias SOS y Contactos (`sos`, `contacts`) | CRUD con borrado lógico de contactos, detección inercial de caídas ($\ge 2.7\text{ G}$), ventana de cancelación de 10 s y envío de correo SOS. | 🟢 Implementado | `RF-09`, `RF-10`, `RF-11` |
 | **MOD-05** | Voz, Accesibilidad y Actualización OTA | Motor TTS con normalización anti-deletreo, coexistencia con TalkBack, vibración háptica y actualización obligatoria de APK. | 🟢 Implementado | `RF-12`, `RF-13` |
 
 <a id="s3-2"></a>
@@ -495,18 +495,19 @@ Implementado en `backend/src/modules/auth/` y `frontend/src/pages/LoginScreen.ts
 <a id="s3-3"></a>
 ### 3.3 Entidades maestras
 
-Pobladas automáticamente mediante `backend/prisma/seed.ts`:
-- **Roles (`roles`):** `USUARIO_NO_VIDENTE`, `ADMINISTRADOR`.
-- **Módulos de asistencia (`modulos_asistencia`):** `NAVEGACION_OBSTACULOS`, `ESCANER_OCR`, `DESCRIPCION_ESCENAS`, `EMERGENCIA_SOS`.
-- **Tipos de conectividad (`tipos_conectividad`):** `ONLINE_CLOUD`, `OFFLINE_EDGE`, `HIBRIDO_FALLBACK`.
-- **Niveles de riesgo (`niveles_riesgo`):** `BAJO` (1), `MEDIO` (2), `ALTO` (3), `CRITICO` (4).
-- **Canales de notificación (`canales_notificacion`):** `EMAIL` (`implementado_produccion: true`), `WHATSAPP` (`false`), `SMS` (`false`).
-- **Catálogo de objetos (`categorias_objeto`, `objetos_catalogo`):** Personas/seres vivos, vehículos/transporte y mobiliario urbano/estructuras.
+Pobladas automáticamente mediante `backend/prisma/seed.ts` sobre el esquema PostgreSQL de **21 tablas en 3FN**:
+- **Roles (`roles`):** `USUARIO_NO_VIDENTE`, `ADMIN`.
+- **Módulos de asistencia (`modulos_asistencia`):** `GUIA_CAMINO` (Guía de Camino Libre y Detección de Obstáculos), `ESCANER_VISUAL` (Escáner Visual Inteligente), `PRACTICA_VOZ` (Práctica y Comandos de Voz).
+- **Tipos de conectividad (`tipos_conectividad`):** `OFFLINE_LOCAL`, `ONLINE_CLOUD`, `HIBRIDO`.
+- **Niveles de riesgo (`niveles_riesgo`):** `BAJO` (prioridad 1), `MEDIO` (prioridad 2), `ALTO` (prioridad 3 - Inmediato).
+- **Canales de notificación (`canales_notificacion`):** `CORREO` (`implementado_produccion: true` — canal activo con Nodemailer SMTP), `WHATSAPP` (`implementado_produccion: false` — fase piloto no habilitado), `SMS` (`implementado_produccion: false` — fase piloto no habilitado).
+- **Tipos de alerta (`tipos_alerta`):** `COLISION_INMINENTE`, `CAIDA_DESNIVEL`, `OBSTACULO_ESTATICO`, `BOTON_PANICO`.
+- **Catálogo de objetos (`categorias_objeto`, `objetos_catalogo`):** 3 categorías (`Personas y Seres Vivos`, `Vehículos y Transporte`, `Mobiliario Urbano y Estructuras`) con 10 objetos base mapeados (`persona`, `perro`, `bicicleta`, `automovil`, `motocicleta`, `poste`, `banco_parque`, `escalera`, `puerta`, `pared`).
 
 <a id="s3-4"></a>
 ### 3.4 Procesamiento transaccional y flujo de negocio
 
-- **Despacho SOS (`SosService.dispatch`):** Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), recupera los contactos activos del usuario, genera registros en `notificaciones` para los canales disponibles en producción (`EMAIL`), envía el correo HTML con enlace a Google Maps y guarda la evidencia en `intentos_notificacion`.
+- **Despacho SOS (`SosService.dispatch`):** Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), recupera los contactos activos del usuario, genera registros en `notificaciones` para los canales disponibles en producción (`CORREO`), envía el correo HTML con enlace a Google Maps y guarda la evidencia en `intentos_notificacion`.
 - **Cancelación SOS (`SosService.cancel`):** Verifica que el usuario sea propietario de la alerta (control anti-BOLA) y calcula $\Delta t = t_{\text{actual}} - t_{\text{creación}}$. Si $\Delta t \le 10000\text{ ms}$, cambia el estado a `CANCELADA`; si $\Delta t > 10000\text{ ms}$, rechaza con código `409 Conflict` (`CANCEL_WINDOW_EXPIRED`).
 
 <a id="s3-5"></a>
@@ -608,7 +609,7 @@ Esta sección detalla todas las tecnologías, librerías y versiones exactas ext
 | Tecnología | Versión exacta | Rol en el sistema | Justificación técnica | Licencia |
 | :--- | :--- | :--- | :--- | :--- |
 | **PostgreSQL** | $\ge 15$ | Motor de base de datos relacional | Integridad transaccional ACID, soporte de tipos `BigInt`, `Decimal(10,8)` para GPS y `Json` para auditoría. | PostgreSQL License |
-| **Prisma ORM** | `^6.4.1` | ORM tipado y gestor de migraciones | Sincronización declarativa del esquema de 17 tablas (`schema.prisma`) y consultas seguras contra inyección SQL. | Apache-2.0 |
+| **Prisma ORM** | `^6.4.1` | ORM tipado y gestor de migraciones | Sincronización declarativa del esquema de 21 tablas (`schema.prisma`) y consultas seguras contra inyección SQL. | Apache-2.0 |
 | **`localStorage` (WebView Android)** | Nativo W3C | Persistencia local en cliente móvil | Respaldo instantáneo de formularios de registro (`asistente_step1_data`, `asistente_step2_data`), sesión JWT y preferencias de voz. | Estándar W3C |
 
 <a id="s5-4"></a>
@@ -712,7 +713,7 @@ flowchart TB
         FASTIFY["API REST Fastify 5.2 (Puerto 3000)"]:::api
         OTA_STATIC["Servidor Estático OTA (/public/updates/AsistenteVisual.apk)"]:::api
         LOCAL_MODELS_DIR["Repositorio Local de Modelos (src/modules/vision/models/)"]:::native
-        POSTGRES[("PostgreSQL 15+ (Esquema 3FN - 17 Tablas)")]:::db
+        POSTGRES[("PostgreSQL 15+ (Esquema 3FN - 21 Tablas)")]:::db
     end
 
     GEMINI_CLOUD["Google Gemini API (5 Modelos en Cascada)"]:::ext
@@ -801,7 +802,7 @@ Las decisiones arquitectónicas principales (detalladas en el [Anexo B](#sB)) so
 tesis_asistente/
 ├── backend/                                  # Servidor API Fastify + Prisma + PostgreSQL
 │   ├── prisma/
-│   │   ├── schema.prisma                     # Esquema relacional 3FN (17 tablas)
+│   │   ├── schema.prisma                     # Esquema relacional 3FN (21 tablas)
 │   │   └── seed.ts                           # Datos semilla (roles, riesgos, módulos, modelos IA)
 │   ├── public/updates/                       # Binarios APK publicados y manifiesto version.json
 │   ├── src/
@@ -1062,7 +1063,7 @@ Esta sección especifica las reglas declarativas del dominio, los algoritmos mat
 | **BR-01** | Solicitud de borrado de usuario o contacto | Prohibido ejecutar borrado físico (`DELETE`) sobre las tablas `usuarios` y `contactos_emergencia`. | Ejecuta `UPDATE` asignando `activo = false` y `eliminado_en = NOW()`. | Si el registro no pertenece al usuario autenticado, devuelve `404 Not Found`. | `RF-03`, `RF-09` |
 | **BR-02** | Creación o edición de contacto de emergencia | Un mismo usuario no puede registrar dos contactos activos con el mismo número de teléfono. | Verifica unicidad sobre `(id_usuario, telefono, activo = true, eliminado_en = null)`. | Devuelve `409 Conflict` con diagnóstico descriptivo. | `RF-09` |
 | **BR-03** | Intento de cancelación de alerta SOS | Una alerta SOS solo puede cancelarse dentro de los primeros **10 segundos** ($\le 10000\text{ ms}$) posteriores a su creación. | Calcula `elapsedMs = Date.now() - alerta.fecha_creacion.getTime()`. Si $\le 10000$, actualiza a `CANCELADA`. | Si `elapsedMs > 10000`, rechaza con `409 Conflict` (`CANCEL_WINDOW_EXPIRED`). | `RF-10`, `RF-11` |
-| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por `EMAIL` (`Disponible`) y muestra `WHATSAPP` y `SMS` como `No disponible`. | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
+| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por canal `CORREO` (`Disponible`) y mantiene `WHATSAPP` y `SMS` como `No disponible`. | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
 | **BR-05** | Navegación entre Paso 1 y Paso 2 de registro | El retroceso desde Contacto de Emergencia (Paso 2) hacia Datos Personales (Paso 1) y el avance posterior deben conservar todos los campos previamente llenados. | Sincroniza instantáneamente los estados en `asistente_step1_data` y `asistente_step2_data` (`localStorage`). | Se limpia únicamente tras completar el registro con éxito (`201 Created`). | `RF-01` |
 | **BR-06** | Coexistencia de voz con Android TalkBack | Las pestañas y botones de navegación no deben emitir voz propia al recibir foco o cambiar entre *Leer texto* y *Describir objeto*. | Emite únicamente retroalimentación háptica (`50 ms`); la voz propia se reserva para `Toast`, validaciones `onBlur` y lectura de resultados de cámara. | — | `RF-12` |
 
@@ -1130,12 +1131,12 @@ Para cada píxel muestreado $(R, G, B)$ en el recorte central del objeto ($62\%$
 <a id="s9"></a>
 ## 9. Modelo de datos y persistencia
 
-Esta sección presenta el diseño completo de la base de datos relacional PostgreSQL en Tercera Forma Normal (3FN), su diagrama Entidad-Relación de 17 tablas, el diccionario de datos, los índices de rendimiento y la estrategia de migraciones y borrado lógico.
+Esta sección presenta el diseño completo de la base de datos relacional PostgreSQL en Tercera Forma Normal (3FN), su diagrama Entidad-Relación de 21 tablas, el diccionario de datos, los índices de rendimiento y la estrategia de migraciones y borrado lógico.
 
 <a id="s9-1"></a>
 ### 9.1 Diagrama entidad-relación
 
-El siguiente diagrama `erDiagram` refleja fielmente las 17 entidades definidas en [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma):
+El siguiente diagrama `erDiagram` refleja fielmente las 21 entidades definidas en [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma):
 
 ```mermaid
 erDiagram
@@ -1178,12 +1179,14 @@ erDiagram
         string apellidos
         string correo UK
         string telefono
-        datetime fecha_nacimiento
+        date fecha_nacimiento
         int edad
         string password_hash
         string google_sub UK
         boolean activo
-        datetime eliminado_en "Soft-delete"
+        timestamptz creado_en
+        timestamptz actualizado_en
+        timestamptz eliminado_en "Soft-delete"
     }
 
     CONTACTOS_EMERGENCIA {
@@ -1194,7 +1197,9 @@ erDiagram
         string telefono
         string correo
         boolean activo
-        datetime eliminado_en "Soft-delete"
+        timestamptz creado_en
+        timestamptz actualizado_en
+        timestamptz eliminado_en "Soft-delete"
     }
 
     ESCANEOS_VISUALES {
@@ -1203,50 +1208,74 @@ erDiagram
         bigint id_version_modelo FK
         string modo_escaneo "OCR_TEXTO | DESCRIPCION_OBJETO"
         string tipo_superficie_origen
-        string texto_o_descripcion
+        text texto_o_descripcion
         int intentos_api_cloud
         boolean uso_fallback_local
-        datetime fecha_hora
+        timestamptz fecha_hora
     }
 
     ALERTAS {
         bigint id_alerta PK
         bigint id_usuario FK
+        bigint id_sesion FK
+        bigint id_evento FK
         int id_tipo_alerta FK
         int id_nivel_riesgo FK
-        string estado "PENDIENTE | ENVIADA | CANCELADA"
+        string estado "PENDIENTE | RESUELTA | CANCELADA"
+        string metodo_cancelacion "VOZ | BOTON"
         decimal latitud
         decimal longitud
+        decimal precision_gps_m
         decimal pico_aceleracion_g
-        datetime fecha_creacion
-        datetime fecha_resolucion
+        decimal pico_giroscopio_rad_s
+        timestamptz fecha_creacion
+        timestamptz fecha_resolucion
+    }
+
+    NOTIFICACIONES {
+        bigint id_notificacion PK
+        bigint id_alerta FK
+        bigint id_contacto FK
+        int id_canal FK
+        string destino
+        string estado "PENDIENTE | ENVIADA | FALLIDA"
+        timestamptz fecha_creacion
+        timestamptz fecha_ultimo_intento
+    }
+
+    CANALES_NOTIFICACION {
+        int id_canal PK
+        string codigo UK "CORREO | WHATSAPP | SMS"
+        string nombre UK
+        boolean implementado_produccion
+        string leyenda_estado
     }
 ```
-*Leyenda: Diagrama Entidad-Relación (ER) del esquema PostgreSQL normalizado en 3FN.*
+*Leyenda: Diagrama Entidad-Relación (ER) del esquema PostgreSQL normalizado en 3FN (21 tablas).*
 
 <a id="s9-2"></a>
 ### 9.2 Diccionario de datos
 
 | Tabla física (`@@map`) | Modelo Prisma | Clave Primaria | Descripción funcional |
 | :--- | :--- | :--- | :--- |
-| `roles` | `Rol` | `id_rol` (`Int`) | Catálogo de roles de acceso (`USUARIO_NO_VIDENTE`, `ADMINISTRADOR`). |
-| `usuarios` | `Usuario` | `id_usuario` (`BigInt`) | Datos personales, credenciales Argon2id/Google OAuth y estado de borrado lógico. |
+| `roles` | `Rol` | `id_rol` (`Int`) | Catálogo de roles de acceso (`USUARIO_NO_VIDENTE`, `ADMIN`). |
+| `usuarios` | `Usuario` | `id_usuario` (`BigInt`) | Datos personales, credenciales Argon2id / Google OAuth2 y estado de borrado lógico. |
 | `configuraciones_usuario` | `ConfiguracionUsuario` | `id_config` (`BigInt`) | Preferencias individuales de velocidad de voz, palabra de activación y vibración. |
 | `contactos_emergencia` | `ContactoEmergencia` | `id_contacto` (`BigInt`) | Contactos familiares vinculados al usuario para recepción de alertas SOS. |
-| `modulos_asistencia` | `ModuloAsistencia` | `id_modulo` (`Int`) | Catálogo de módulos operativos del sistema. |
-| `tipos_conectividad` | `TipoConectividad` | `id_tipo_conectividad` (`Int`) | Modalidades de red (`ONLINE_CLOUD`, `OFFLINE_EDGE`, `HIBRIDO_FALLBACK`). |
+| `modulos_asistencia` | `ModuloAsistencia` | `id_modulo` (`Int`) | Catálogo de módulos operativos (`GUIA_CAMINO`, `ESCANER_VISUAL`, `PRACTICA_VOZ`). |
+| `tipos_conectividad` | `TipoConectividad` | `id_tipo_conectividad` (`Int`) | Modalidades de red (`OFFLINE_LOCAL`, `ONLINE_CLOUD`, `HIBRIDO`). |
 | `sesiones_asistencia` | `SesionAsistencia` | `id_sesion` (`BigInt`) | Registro de sesiones de uso por módulo y tipo de conectividad. |
 | `modelos_ia` | `ModeloIa` | `id_modelo` (`Int`) | Catálogo maestro de motores de inteligencia artificial (locales y en la nube). |
 | `versiones_modelo` | `VersionModelo` | `id_version_modelo` (`BigInt`) | Versiones específicas y rutas/endpoints de cada modelo de IA. |
 | `categorias_objeto` | `CategoriaObjeto` | `id_categoria` (`Int`) | Agrupación semántica de objetos detectables en navegación. |
 | `objetos_catalogo` | `ObjetoCatalogo` | `id_objeto` (`Int`) | Objetos base con su nivel de riesgo predeterminado. |
-| `niveles_riesgo` | `NivelRiesgo` | `id_nivel_riesgo` (`Int`) | Escala jerárquica de criticidad (`BAJO`, `MEDIO`, `ALTO`, `CRITICO`). |
+| `niveles_riesgo` | `NivelRiesgo` | `id_nivel_riesgo` (`Int`) | Escala jerárquica de criticidad (`BAJO`, `MEDIO`, `ALTO`). |
 | `eventos_deteccion` | `EventoDeteccion` | `id_evento` (`BigInt`) | Cabecera de eventos de detección de obstáculos en navegación. |
 | `detalles_deteccion` | `DetalleDeteccion` | `id_detalle` (`BigInt`) | Objeto individual detectado con confianza, distancia en metros y dirección. |
 | `escaneos_visuales` | `EscaneoVisual` | `id_escaneo` (`BigInt`) | Resultado de lectura OCR o descripción de objetos, intentos cloud y flag de fallback local. |
-| `tipos_alerta` | `TipoAlerta` | `id_tipo_alerta` (`Int`) | Clasificación del motivo de emergencia (`COLISION_INMINENTE`, `CAIDA_DESNIVEL`, `BOTON_PANICO`). |
+| `tipos_alerta` | `TipoAlerta` | `id_tipo_alerta` (`Int`) | Clasificación del motivo de emergencia (`COLISION_INMINENTE`, `CAIDA_DESNIVEL`, `OBSTACULO_ESTATICO`, `BOTON_PANICO`). |
 | `alertas` | `Alerta` | `id_alerta` (`BigInt`) | Evento de emergencia con coordenadas GPS, picos inerciales y estado de resolución. |
-| `canales_notificacion` | `CanalNotificacion` | `id_canal` (`Int`) | Vías de alerta (`EMAIL`, `WHATSAPP`, `SMS`) y su disponibilidad en producción. |
+| `canales_notificacion` | `CanalNotificacion` | `id_canal` (`Int`) | Vías de alerta (`CORREO` implementado en producción; `WHATSAPP` y `SMS` en fase piloto no habilitados). |
 | `notificaciones` | `Notificacion` | `id_notificacion` (`BigInt`) | Orden de envío de una alerta hacia un contacto por un canal específico. |
 | `intentos_notificacion` | `IntentoNotificacion` | `id_intento` (`BigInt`) | Trazabilidad de cada intento de entrega al proveedor externo (SMTP). |
 | `logs_auditoria` | `LogAuditoria` | `id_log` (`BigInt`) | Bitácora inmutable de acciones, fallos de IA y comandos de voz con contexto JSON. |
@@ -1819,7 +1848,7 @@ El proyecto cuenta con **61 pruebas automatizadas** distribuidas en dos suites e
 
 | Capa | Suite / Archivo de prueba | Nº de Tests | Qué verifica exactamente | Comando |
 | :--- | :--- | :---: | :--- | :--- |
-| **Unidad (Backend)** | `backend/test/unit/schema-integrity.test.ts` | `6` | Existencia y estructura 3FN de los 17 modelos Prisma y sus relaciones. | `cd backend && npm test` |
+| **Unidad (Backend)** | `backend/test/unit/schema-integrity.test.ts` | `6` | Existencia y estructura 3FN de los 21 modelos Prisma y sus relaciones. | `cd backend && npm test` |
 | **Unidad (Backend)** | `backend/test/unit/soft-delete.test.ts` | `3` | Garantía de que el borrado de usuarios y contactos ejecuta `UPDATE` (`eliminado_en`) y nunca `DELETE` físico. | `cd backend && npm test` |
 | **Integración / Contratos API** | `backend/test/integration/routes.test.ts` | `17` | Flujos completos de `/health`, `/api/auth/*`, `/api/contacts/*` (anti-BOLA, duplicados), `/api/sos/*` (ventana de 10 s) y `/api/vision/*` (fallback local). | `cd backend && npm test` |
 | **Unidad (Frontend)** | `frontend/src/test/InertialFallDetector.test.ts` | `3` | Detección matemática de picos $\ge 2.7\text{ G}$ y ventana de enfriamiento (`cooldown`). | `cd frontend && npm test` |
@@ -2166,7 +2195,7 @@ gantt
     title Cronograma de Ejecución de Incrementos del Proyecto (2026)
     dateFormat YYYY-MM-DD
     section Fase 1 Base y BD 3FN
-    Modelado PostgreSQL 17 tablas y Seeds       :done, f1, 2026-10-01, 10d
+    Modelado PostgreSQL 21 tablas y Seeds       :done, f1, 2026-10-01, 10d
     API Fastify Auth Contacts SOS y Tests       :done, f2, after f1, 10d
     section Fase 2 Accesibilidad y Móvil
     Puente Nativo Kotlin TTS FallService OAuth  :done, f3, after f2, 8d
@@ -2410,6 +2439,6 @@ repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
 - [x] **Numeración fija respetada:** Las secciones condicionales sin aplicación llevan declaración explícita `No aplica: <motivo>`.
 - [x] **Veracidad y evidencia trazable (P1, P2):** Cada versión, comando, tabla, modelo de IA y ruta REST proviene directamente de `package.json`, `schema.prisma`, `app.ts` y el código fuente real.
 - [x] **Seguridad documental (P10):** Ningún secreto real ni clave API expuesta (uso de placeholders `<TU_GEMINI_API_KEY>`, `<TU_JWT_SECRET>`).
-- [x] **Catálogo completo de diagramas Mermaid validados:** Incluye `mindmap` (1.4), dependencias de módulos (3.1), C4-1 (6.2), C4-2 (6.3), C4-3 (6.4), despliegue (6.7), pipeline de inferencia IA (7.3), árbol y secuencia de fallback IA (7.9), algoritmo de caída inercial (8.2), diagrama ER de 17 tablas (9.1), casos de uso (13.1), topología de pantallas (14.3), recorrido de usuario `journey` (14.4), flujo de negocio (15.1), máquina de estados (15.2), secuencia SOS (15.3), DFD (15.4), pipeline de calidad (17.4), `gitGraph` (23.3) y `gantt` (23.5).
+- [x] **Catálogo completo de diagramas Mermaid validados:** Incluye `mindmap` (1.4), dependencias de módulos (3.1), C4-1 (6.2), C4-2 (6.3), C4-3 (6.4), despliegue (6.7), pipeline de inferencia IA (7.3), árbol y secuencia de fallback IA (7.9), algoritmo de caída inercial (8.2), diagrama ER de 21 tablas (9.1), casos de uso (13.1), topología de pantallas (14.3), recorrido de usuario `journey` (14.4), flujo de negocio (15.1), máquina de estados (15.2), secuencia SOS (15.3), DFD (15.4), pipeline de calidad (17.4), `gitGraph` (23.3) y `gantt` (23.5).
 
 [↑ Volver al índice](#toc)
