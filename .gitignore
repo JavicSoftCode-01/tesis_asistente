@@ -21,4 +21,6 @@ build/
 backend/public/models/*.task
 backend/public/models/*.tflite
 backend/public/models/*.bin
+backend/public/models/*.gguf
+backend/cloudflared.exe
 cloudflared.exe

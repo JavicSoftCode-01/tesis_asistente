@@ -481,10 +481,11 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         }
 
         val versionMetaFile = File(modelsDir, "current_model.json")
-        val modelFile = File(modelsDir, "${targetModelId}.task")
+        val modelFile = File(modelsDir, "gemma-3-12b-it-Q4_K_M.gguf")
+        val mmprojFile = File(modelsDir, "mmproj-BF16.gguf")
 
         var isModelValid = false
-        if (versionMetaFile.exists() && modelFile.exists() && modelFile.length() > 0) {
+        if (versionMetaFile.exists() && modelFile.exists() && modelFile.length() > 1024 * 1024 * 1000 && mmprojFile.exists()) {
             try {
                 val jsonStr = versionMetaFile.readText()
                 val meta = org.json.JSONObject(jsonStr)
@@ -500,12 +501,13 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 put("modelId", targetModelId)
                 put("version", targetVersion)
                 put("filePath", modelFile.absolutePath)
+                put("mmprojPath", mmprojFile.absolutePath)
                 put("fileSizeBytes", modelFile.length())
             }
             return call.resolve(res)
         }
 
-        // Si existe un modelo antiguo que no coincide con targetVersion, eliminarlo
+        // Si existe un modelo antiguo (ML Kit antiguo o versión previa), eliminarlo automáticamente
         if (modelsDir.exists()) {
             modelsDir.listFiles()?.forEach { file ->
                 try {

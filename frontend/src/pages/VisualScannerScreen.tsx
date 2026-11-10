@@ -271,11 +271,11 @@ export const VisualScannerScreen: React.FC = () => {
   const executeLocalPhoneAiCapture = useCallback(
     async (frameBase64: string, currentMode: 'text' | 'object') => {
       try {
-        // 1. Verificar si el modelo multimodal local está sincronizado
+        // 1. Verificar si el modelo multimodal local Gemma 3 está sincronizado
         const syncStatus = await HardwareControls.checkOrSyncLocalModel({
           modelId: 'gemma-3-multimodal-int4',
           version: '1.0.0',
-          downloadUrl: `${BACKEND_BASE_URL}/public/models/gemma-3-multimodal-int4.task`,
+          downloadUrl: `${BACKEND_BASE_URL}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
         });
 
         if (syncStatus.status === 'downloading') {
