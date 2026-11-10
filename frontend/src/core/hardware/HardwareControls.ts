@@ -34,6 +34,16 @@ export interface InternetStatusResult {
   hasCellular: boolean;
 }
 
+export interface LocalModelSyncResult {
+  status: 'ready' | 'downloading' | 'missing';
+  modelId?: string;
+  version?: string;
+  filePath?: string;
+  fileSizeBytes?: number;
+  downloadId?: number;
+  message?: string;
+}
+
 export interface HardwareControlsPluginInterface {
   isTalkBackActive(): Promise<TalkBackStatusResult>;
   startBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
@@ -41,6 +51,11 @@ export interface HardwareControlsPluginInterface {
   getServiceStatus(): Promise<ServiceStatusResult>;
   triggerEmergencyHaptics(): Promise<{ vibrating: boolean }>;
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
+  checkOrSyncLocalModel(options: {
+    modelId?: string;
+    version?: string;
+    downloadUrl?: string;
+  }): Promise<LocalModelSyncResult>;
   speak(options: { text: string; rate?: number }): Promise<{ success: boolean }>;
   stopSpeaking(): Promise<{ success: boolean }>;
   checkInternetStatus(): Promise<InternetStatusResult>;
@@ -59,6 +74,10 @@ export interface HardwareControlsPluginInterface {
   addListener(
     eventName: 'apkDownloadComplete',
     listenerFunc: (event: { success: boolean }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'localModelSyncComplete',
+    listenerFunc: (event: { success: boolean; modelId: string; version: string }) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -92,6 +111,17 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
       window.open(options.url, '_blank');
       return { status: 'downloading', downloadId: 1 };
     },
+    checkOrSyncLocalModel: async (options: {
+      modelId?: string;
+      version?: string;
+      downloadUrl?: string;
+    }) => ({
+      status: 'ready' as const,
+      modelId: options.modelId || 'gemma-3-multimodal-int4',
+      version: options.version || '1.0.0',
+      filePath: '/storage/emulated/0/Android/data/com.tesis.asistente/files/models/gemma-3-multimodal-int4.task',
+      fileSizeBytes: 5153960755,
+    }),
     speak: async (_options: { text: string; rate?: number }) => ({ success: true }),
     stopSpeaking: async () => ({ success: true }),
     checkInternetStatus: async () => ({

@@ -28,6 +28,7 @@ import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -458,6 +459,126 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             call.resolve(JSObject().put("status", "downloading").put("downloadId", downloadId))
         } catch (e: Exception) {
             call.reject("Error al iniciar descarga de APK: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Gestión del ciclo de vida y sincronización inteligente del modelo multimodal local:
+     * - Comprueba si existe el archivo del modelo en almacenamiento persistente del teléfono.
+     * - Si no existe o si pertenece a una versión obsoleta, elimina el modelo antiguo y descarga la nueva versión.
+     * - Si ya existe la versión esperada, la mantiene intacta sin descargarla de nuevo.
+     */
+    @PluginMethod
+    fun checkOrSyncLocalModel(call: PluginCall) {
+        val targetModelId = call.getString("modelId") ?: "gemma-3-multimodal-int4"
+        val targetVersion = call.getString("version") ?: "1.0.0"
+        val downloadUrl = call.getString("downloadUrl")
+        val context = context ?: return call.reject("Context is null")
+
+        val modelsDir = File(context.getExternalFilesDir(null), "models")
+        if (!modelsDir.exists()) {
+            modelsDir.mkdirs()
+        }
+
+        val versionMetaFile = File(modelsDir, "current_model.json")
+        val modelFile = File(modelsDir, "${targetModelId}.task")
+
+        var isModelValid = false
+        if (versionMetaFile.exists() && modelFile.exists() && modelFile.length() > 0) {
+            try {
+                val jsonStr = versionMetaFile.readText()
+                val meta = org.json.JSONObject(jsonStr)
+                if (meta.optString("modelId") == targetModelId && meta.optString("version") == targetVersion) {
+                    isModelValid = true
+                }
+            } catch (_: Exception) {}
+        }
+
+        if (isModelValid) {
+            val res = JSObject().apply {
+                put("status", "ready")
+                put("modelId", targetModelId)
+                put("version", targetVersion)
+                put("filePath", modelFile.absolutePath)
+                put("fileSizeBytes", modelFile.length())
+            }
+            return call.resolve(res)
+        }
+
+        // Si existe un modelo antiguo que no coincide con targetVersion, eliminarlo
+        if (modelsDir.exists()) {
+            modelsDir.listFiles()?.forEach { file ->
+                try {
+                    file.delete()
+                } catch (_: Exception) {}
+            }
+        }
+
+        if (downloadUrl.isNullOrBlank()) {
+            val res = JSObject().apply {
+                put("status", "missing")
+                put("message", "Modelo no instalado y no se proporcionó URL de descarga")
+            }
+            return call.resolve(res)
+        }
+
+        try {
+            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val uri = android.net.Uri.parse(downloadUrl)
+
+            val request = android.app.DownloadManager.Request(uri).apply {
+                setTitle("Modelo IA Multimodal Gemma 3")
+                setDescription("Descargando pesos neuronales para uso sin internet...")
+                setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+                setDestinationInExternalFilesDir(context, null, "models/${targetModelId}.task")
+            }
+
+            val downloadId = downloadManager.enqueue(request)
+
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(recvContext: Context?, intent: Intent?) {
+                    if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE == intent?.action) {
+                        val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
+                        if (id == downloadId) {
+                            try {
+                                val meta = org.json.JSONObject().apply {
+                                    put("modelId", targetModelId)
+                                    put("version", targetVersion)
+                                    put("installedAt", System.currentTimeMillis())
+                                }
+                                versionMetaFile.writeText(meta.toString())
+                                notifyListeners("localModelSyncComplete", JSObject().apply {
+                                    put("success", true)
+                                    put("modelId", targetModelId)
+                                    put("version", targetVersion)
+                                })
+                            } catch (_: Exception) {}
+                            finally {
+                                try {
+                                    context.unregisterReceiver(this)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+
+            val res = JSObject().apply {
+                put("status", "downloading")
+                put("downloadId", downloadId)
+                put("modelId", targetModelId)
+                put("version", targetVersion)
+            }
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("Error al iniciar sincronización del modelo: ${e.message}", e)
         }
     }
 

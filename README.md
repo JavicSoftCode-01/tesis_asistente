@@ -229,23 +229,23 @@ Esta sección ofrece una síntesis inmediata del propósito del proyecto, su fic
 <a id="s0-2"></a>
 ### 0.2 Quick Start (≤ 5 comandos)
 
-Ejecuta los siguientes comandos desde la raíz del repositorio para instalar dependencias, inicializar el esquema PostgreSQL con sus catálogos semilla y levantar tanto el backend como el frontend:
+Ejecuta los siguientes comandos desde la raíz del repositorio para poner en marcha el backend, activar el túnel global HTTPS y levantar el frontend web o compilar el APK móvil:
 
 ```bash
-# 1. Instalar dependencias del backend y generar cliente Prisma
-cd backend && npm install && npx prisma generate
+# 1. Configurar base de datos y levantar servidor API Fastify (puerto 3000)
+cd backend && npm install && npx prisma migrate dev && npm run prisma:seed && npm run dev
 
-# 2. Aplicar migraciones y poblar catálogos base (roles, riesgos, módulos, modelos IA)
-npx prisma migrate dev && npm run prisma:seed
+# 2. En otra terminal: Iniciar Túnel Global HTTPS (Cloudflare Tunnel público para móviles)
+cd backend && npm run tunnel
 
-# 3. Iniciar servidor API Fastify en modo desarrollo (puerto 3000, host 0.0.0.0)
-npm run dev
+# 3. En otra terminal: Iniciar Frontend para pruebas en navegador Web (puerto 5173)
+cd frontend && npm install && npm run dev
 
-# 4. En otra terminal: instalar dependencias del frontend y ejecutar entorno web/móvil
-cd ../frontend && npm install && npm run dev
+# 4. En otra terminal: Compilar nueva versión del APK Android y publicarla por OTA
+cd frontend && npm run build:apk
 
-# 5. (Opcional) Compilar APK Android con modelos IA locales y publicar actualización OTA
-npm run build:apk
+# 5. (Opcional) Aprovisionar / Descargar modelo local Gemma 3 Multimodal (.task)
+cd backend && npm run model:download
 ```
 
 **Salida esperada tras levantar el backend (`npm run dev`):**
@@ -1939,25 +1939,39 @@ Crea el archivo `backend/.env` basándote en la siguiente especificación verifi
 | `GOOGLE_CLIENT_ID` | No | `<TU_GOOGLE_CLIENT_ID>.apps.googleusercontent.com` | ID de cliente OAuth 2.0 de Google Cloud Console. | No |
 
 <a id="s18-3"></a>
-### 18.3 Puesta en marcha local
+### 18.3 Puesta en marcha local y acceso global
 
+#### Terminal 1 — Servidor Backend API (Fastify + PostgreSQL)
 ```bash
-# Paso 1: Configurar e iniciar el Backend
 cd backend
 npm install
-npx prisma generate
 npx prisma migrate dev --name init
 npm run prisma:seed
 npm run dev
+```
 
-# Paso 2: Ejecutar las pruebas automatizadas del Backend (Opcional)
-npm test
+#### Terminal 2 — Túnel Global HTTPS (Cloudflare Tunnel)
+Permite que teléfonos en cualquier red externa (datos móviles 4G/5G o Wi-Fi ajeno) se conecten al backend y consuman Gemini Cloud y actualizaciones OTA sin bloqueos:
+```bash
+cd backend
+npm run tunnel
+```
+*Genera una URL global segura (ej. `https://xxxx.trycloudflare.com`) y la guarda automáticamente en `backend/public/updates/active-tunnel-url.txt`.*
 
-# Paso 3: En una nueva terminal, configurar e iniciar el Frontend
-cd ../frontend
+#### Terminal 3 — Frontend en Navegador Web
+```bash
+cd frontend
 npm install
 npm run dev
 ```
+*Abre la aplicación en `http://localhost:5173` para pruebas de navegación y componentes.*
+
+#### Terminal 4 — Descarga del Modelo Local Gemma 3 Multimodal
+```bash
+cd backend
+npm run model:download
+```
+*Aprovisiona el binario `.task` en `backend/public/models/gemma-3-multimodal-int4.task` para servirlo a los dispositivos móviles.*
 
 <a id="s18-4"></a>
 ### 18.4 Contenedores
@@ -1967,17 +1981,19 @@ npm run dev
 <a id="s18-5"></a>
 ### 18.5 Despliegue a producción y compilación APK
 
-Para generar una nueva versión del APK con los modelos locales `.tflite` incluidos y publicarla automáticamente en el servidor de actualizaciones OTA:
+Para compilar e incrementar automáticamente la versión del APK (`v1.0.30+`):
 
 ```bash
 cd frontend
 npm run build:apk
 ```
 
-Este comando incrementa la versión semántica, compila el proyecto con Vite y Gradle, y deposita en `backend/public/updates/`:
-1. `AsistenteVisual_v<VERSION>.apk` (histórico versionado).
-2. `AsistenteVisual.apk` (enlace directo de descarga).
-3. `version.json` con `"mandatory": true` para que todos los teléfonos conectados reciban la notificación de actualización obligatoria al instante.
+Este comando:
+1. Incrementa el parche semántico en `frontend/package.json` y `src/version.ts`.
+2. Compila el bundle web con Vite (`npm run build`) y sincroniza Capacitor (`npx cap sync android`).
+3. Ejecuta Gradle con OpenJDK 21 local (`gradlew.bat assembleDebug`).
+4. Enlaza la URL activa del túnel Cloudflare HTTPS en `backend/public/updates/version.json`.
+5. Deposita el archivo `AsistenteVisual.apk` en la carpeta pública del backend para descarga OTA inmediata.
 
 <a id="s18-6"></a>
 ### 18.6 Verificación post-despliegue y rollback

@@ -14,6 +14,19 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     });
   });
 
+  // GET /api/vision/local-model-info - Información y manifiesto del modelo multimodal local
+  app.get('/local-model-info', async (_request, reply) => {
+    return reply.send({
+      statusCode: 200,
+      modelId: 'gemma-3-multimodal-int4',
+      version: '1.0.0',
+      fileName: 'gemma-3-multimodal-int4.task',
+      downloadUrl: '/public/models/gemma-3-multimodal-int4.task',
+      sizeBytes: 5153960755,
+      sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    });
+  });
+
   // POST /api/vision/ocr-scan
   app.post('/ocr-scan', async (request, reply) => {
     const parseResult = ocrScanSchema.safeParse(request.body);

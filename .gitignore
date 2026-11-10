@@ -16,3 +16,9 @@ local.properties
 build/
 
 
+
+# Modelos de IA pesados locales (>100MB)
+backend/public/models/*.task
+backend/public/models/*.tflite
+backend/public/models/*.bin
+cloudflared.exe

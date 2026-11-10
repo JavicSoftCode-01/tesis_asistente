@@ -4,6 +4,7 @@ import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { useApp } from '../context/AppContext';
 import { Download, RefreshCw, ShieldAlert } from 'lucide-react';
 import { APP_VERSION } from '../version';
+import { API_BASE_URL } from '../config/api';
 
 interface VersionInfo {
   version: string;
@@ -37,7 +38,7 @@ export const UpdateNotificationModal: React.FC = () => {
     const checkUpdate = async () => {
       try {
         console.log('[AutoUpdate] Consultando servidor...');
-        const res = await fetch('http://10.39.207.111:3000/api/app/latest-version');
+        const res = await fetch(`${API_BASE_URL}/api/app/latest-version`);
         if (!res.ok) return;
         const data: VersionInfo = await res.json();
         

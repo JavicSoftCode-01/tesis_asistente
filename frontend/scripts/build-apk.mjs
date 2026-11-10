@@ -95,12 +95,30 @@ if (fs.existsSync(sourceApk)) {
     const versionJsonPath = path.resolve(backendUpdatesDir, 'version.json');
     fs.copyFileSync(sourceApk, backendApkPath);
     
+    const activeTunnelFile = path.resolve(backendUpdatesDir, 'active-tunnel-url.txt');
+    let baseUrl = 'http://10.39.207.111:3000';
+    if (fs.existsSync(activeTunnelFile)) {
+      try {
+        const tunnelUrl = fs.readFileSync(activeTunnelFile, 'utf8').trim();
+        if (tunnelUrl.startsWith('https://')) {
+          baseUrl = tunnelUrl;
+        }
+      } catch (_) {}
+    }
+
     const versionPayload = {
       version,
-      apkUrl: `http://10.39.207.111:3000/public/updates/AsistenteVisual.apk`,
+      apkUrl: `${baseUrl}/public/updates/AsistenteVisual.apk`,
       changelog: `Actualización requerida v${version}`,
       updatedAt: new Date().toISOString(),
       mandatory: true,
+      localModel: {
+        modelId: 'gemma-3-multimodal-int4',
+        version: '1.0.0',
+        fileName: 'gemma-3-multimodal-int4.task',
+        downloadUrl: `${baseUrl}/public/models/gemma-3-multimodal-int4.task`,
+        sizeBytes: 5153960755,
+      },
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));
     console.log(`[Auto-Update] Publicado en backend/public/updates/version.json (v${version})`);

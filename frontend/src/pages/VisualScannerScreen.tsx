@@ -16,8 +16,9 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
+import { API_BASE_URL } from '../config/api';
 
-const BACKEND_BASE_URL = 'http://10.39.207.111:3000';
+const BACKEND_BASE_URL = API_BASE_URL;
 
 export const VisualScannerScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -37,6 +38,7 @@ export const VisualScannerScreen: React.FC = () => {
   const [describedObject, setDescribedObject] = useState(
     'Presiona el botón de subir volumen para describir el objeto frente a ti.'
   );
+  const [modelSyncing, setModelSyncing] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -269,6 +271,21 @@ export const VisualScannerScreen: React.FC = () => {
   const executeLocalPhoneAiCapture = useCallback(
     async (frameBase64: string, currentMode: 'text' | 'object') => {
       try {
+        // 1. Verificar si el modelo multimodal local está sincronizado
+        const syncStatus = await HardwareControls.checkOrSyncLocalModel({
+          modelId: 'gemma-3-multimodal-int4',
+          version: '1.0.0',
+          downloadUrl: `${BACKEND_BASE_URL}/public/models/gemma-3-multimodal-int4.task`,
+        });
+
+        if (syncStatus.status === 'downloading') {
+          setModelSyncing(true);
+          await globalVoiceEngine.speak(
+            'Descargando modelo de inteligencia artificial de alta precisión para uso sin internet. Por favor espere.'
+          );
+          showToast('Sincronizando modelo IA local...', 'info');
+        }
+
         await globalVoiceEngine.speak('Analizando con modelo local...');
         const offlineRes = await HardwareControls.analyzeImageOffline({
           imageBase64: frameBase64,
@@ -511,10 +528,18 @@ export const VisualScannerScreen: React.FC = () => {
           </span>
           <span
             className={`bg-black/65 backdrop-blur-xs px-3 py-1 rounded-full font-bold ${
-              isLocalAiMode ? 'text-amber-300' : 'text-emerald-400'
+              modelSyncing
+                ? 'text-cyan-300'
+                : isLocalAiMode
+                ? 'text-amber-300'
+                : cameraReady
+                ? 'text-emerald-400'
+                : '○ Iniciando...'
             }`}
           >
-            {isLocalAiMode
+            {modelSyncing
+              ? '● Sincronizando IA...'
+              : isLocalAiMode
               ? '● IA Local Activa'
               : cameraReady
               ? '● Cámara en vivo'

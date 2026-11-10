@@ -12,7 +12,9 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:studio": "prisma studio",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "tunnel": "node scripts/start-tunnel.mjs",
+    "model:download": "node scripts/download-gemma-model.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
