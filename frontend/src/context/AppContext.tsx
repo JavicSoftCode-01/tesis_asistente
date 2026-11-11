@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { globalFallDetector } from '../core/sensors/InertialFallDetector';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
+import { LOCAL_GEMMA4_MODEL_CONFIG } from '../config/api';
 
 export interface EmergencyContact {
   id: string;
@@ -62,6 +63,10 @@ interface AppContextType {
   sessions: HistorySession[];
   alerts: HistoryAlert[];
   addAlertRecord: (location: string) => void;
+
+  // Global Local Model Sync State (Gemma 4 26B-A4B)
+  localModelStatus: 'checking' | 'downloading' | 'ready' | 'missing' | 'unreachable';
+  localModelProgress: number;
 
   // Global Audio / Feedback triggers
   speakAnnouncement: (text: string) => Promise<void>;
@@ -124,6 +129,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  const [localModelStatus, setLocalModelStatus] = useState<
+    'checking' | 'downloading' | 'ready' | 'missing' | 'unreachable'
+  >('checking');
+  const [localModelProgress, setLocalModelProgress] = useState<number>(0);
+
   // Guardar en almacenamiento del teléfono automáticamente
   useEffect(() => {
     localStorage.setItem('asistente_contacts_v1', JSON.stringify(contacts));
@@ -155,8 +165,86 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     globalVoiceEngine.setWakeWord(word);
   };
 
-  // Start fall detector and native background service on mount
+  // 5. Inicialización global al abrir la app (desde Login / Registro / Inicio):
+  // - Solicita permisos nativos (Notificaciones, Cámara, Sensores)
+  // - Limpia modelos viejos (Gemma 3 / antiguos) y descarga Gemma 4 26B-A4B globalmente
   useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      setLocalModelStatus('ready');
+      setLocalModelProgress(100);
+      return;
+    }
+
+    let progressInterval: ReturnType<typeof setInterval> | null = null;
+    let syncSub: any = null;
+
+    const bootstrapStartupModelAndPermissions = async () => {
+      try {
+        await HardwareControls.requestStartupPermissions().catch(() => {});
+
+        syncSub = await HardwareControls.addListener('localModelSyncComplete', (evt) => {
+          if (evt.success) {
+            setLocalModelStatus('ready');
+            setLocalModelProgress(100);
+          }
+        });
+
+        const syncRes = await HardwareControls.checkOrSyncLocalModel({
+          modelId: LOCAL_GEMMA4_MODEL_CONFIG.modelId,
+          version: LOCAL_GEMMA4_MODEL_CONFIG.version,
+          fileName: LOCAL_GEMMA4_MODEL_CONFIG.fileName,
+          mmprojFileName: LOCAL_GEMMA4_MODEL_CONFIG.mmprojFileName,
+          downloadUrls: LOCAL_GEMMA4_MODEL_CONFIG.downloadUrls,
+          mmprojUrls: LOCAL_GEMMA4_MODEL_CONFIG.mmprojUrls,
+        });
+
+        setLocalModelStatus(syncRes.status);
+        if (syncRes.status === 'ready') {
+          setLocalModelProgress(100);
+        } else if (syncRes.status === 'downloading') {
+          setLocalModelProgress(syncRes.progressPercent || 1);
+          progressInterval = setInterval(async () => {
+            try {
+              const prog = await HardwareControls.getLocalModelDownloadProgress();
+              setLocalModelProgress(prog.progressPercent || 0);
+              if (prog.status === 'ready') {
+                setLocalModelStatus('ready');
+                setLocalModelProgress(100);
+                if (progressInterval) clearInterval(progressInterval);
+              } else if (prog.status === 'missing') {
+                setLocalModelStatus('missing');
+                if (progressInterval) clearInterval(progressInterval);
+              }
+            } catch {}
+          }, 3000);
+        }
+      } catch (err) {
+        console.warn('[Startup Model Sync] Error verificando modelo local:', err);
+      }
+    };
+
+    const startupTimer = setTimeout(bootstrapStartupModelAndPermissions, 1200);
+
+    return () => {
+      clearTimeout(startupTimer);
+      if (progressInterval) clearInterval(progressInterval);
+      if (syncSub && syncSub.remove) syncSub.remove();
+    };
+  }, []);
+
+  // Start fall detector and native background service ONLY when logged in with contacts
+  useEffect(() => {
+    const activeContactsCount = contacts.filter((c) => !c.isDeleted).length;
+    const isSessionProtected = isLoggedIn && activeContactsCount > 0;
+
+    if (!isSessionProtected) {
+      globalFallDetector.stop();
+      if (Capacitor.isNativePlatform()) {
+        HardwareControls.stopBackgroundFallService().catch(() => {});
+      }
+      return;
+    }
+
     globalFallDetector.start();
 
     if (Capacitor.isNativePlatform()) {
@@ -177,7 +265,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const handleNativeFall = (e: Event) => {
       const customEvt = e as CustomEvent<{ accelG: number }>;
       console.warn('[Native Hardware] Fall detected by background service:', customEvt.detail);
-      addAlertRecord(`Impacto detectado (${customEvt.detail?.accelG?.toFixed(1) ?? '3.5'}G)`);
+      addAlertRecord(`Caída real detectada (${customEvt.detail?.accelG?.toFixed(1) ?? '4.8'}G)`);
       speakAnnouncement('¡Alerta! Caída detectada.');
     };
 
@@ -188,7 +276,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubKeys();
       window.removeEventListener('nativeFallDetected', handleNativeFall);
     };
-  }, []);
+  }, [isLoggedIn, contacts.length]);
 
   const login = (email: string, name?: string) => {
     const finalName = name || email.split('@')[0] || 'Usuario';
@@ -286,6 +374,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sessions,
         alerts,
         addAlertRecord,
+        localModelStatus,
+        localModelProgress,
         speakAnnouncement,
         triggerFieldFeedback,
       }}

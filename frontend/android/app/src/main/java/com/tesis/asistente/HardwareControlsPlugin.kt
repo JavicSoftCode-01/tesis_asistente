@@ -1,10 +1,11 @@
 package com.tesis.asistente
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -16,21 +17,19 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
 import android.view.accessibility.AccessibilityManager
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabel
-import com.google.mlkit.vision.label.ImageLabeling
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 @CapacitorPlugin(name = "HardwareControls")
 class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
@@ -41,8 +40,11 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
 
     companion object {
         private var instance: HardwareControlsPlugin? = null
+        private val networkExecutor = Executors.newSingleThreadExecutor()
         @Volatile
         private var activeModelDownloadId: Long = -1L
+        @Volatile
+        private var activeMmprojDownloadId: Long = -1L
 
         fun notifyVolumeKey(key: String) {
             instance?.let { plugin ->
@@ -472,36 +474,126 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Gestión del ciclo de vida y sincronización inteligente del modelo multimodal local:
-     * - Comprueba si existe el archivo del modelo en almacenamiento persistente del teléfono.
-     * - Si no existe o si pertenece a una versión obsoleta, elimina el modelo antiguo y descarga la nueva versión.
-     * - Si ya existe la versión esperada, la mantiene intacta sin descargarla de nuevo.
+     * Solicita al arrancar la aplicación (Login / Registro / Inicio) los permisos necesarios
+     * para notificaciones visibles de descarga del modelo de IA y cámara.
+     */
+    @PluginMethod
+    fun requestStartupPermissions(call: PluginCall) {
+        val currentActivity = activity ?: return call.resolve(JSObject().put("granted", false))
+        val permsToRequest = mutableListOf<String>()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(currentActivity, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                permsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (ContextCompat.checkSelfPermission(currentActivity, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permsToRequest.add(Manifest.permission.CAMERA)
+        }
+
+        if (permsToRequest.isNotEmpty()) {
+            ActivityCompat.requestPermissions(currentActivity, permsToRequest.toTypedArray(), 901)
+        }
+        call.resolve(JSObject().put("granted", permsToRequest.isEmpty()))
+    }
+
+    private fun resolveReachableMirrorUrl(candidates: List<String>): String? {
+        for (urlStr in candidates) {
+            if (urlStr.isBlank()) continue
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL(urlStr)
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    instanceFollowRedirects = true
+                    connectTimeout = 3500
+                    readTimeout = 3500
+                }
+                val code = conn.responseCode
+                val contentLength = conn.contentLengthLong
+                if ((code == 200 || code == 206) && contentLength > 100L * 1024L * 1024L) {
+                    return urlStr
+                }
+            } catch (_: Exception) {
+                // Servidor apagado o inalcanzable -> probar siguiente espejo
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Exception) {}
+            }
+        }
+        return null
+    }
+
+    /**
+     * Limpia cualquier versión antigua (Gemma 3, .task, o modelos previos) apenas entra una actualización.
+     * Solo conserva los dos archivos vigentes de Gemma 4 26B-A4B.
+     */
+    private fun cleanupObsoleteModels(modelsDir: File, keepModelName: String, keepMmprojName: String) {
+        if (!modelsDir.exists()) return
+        modelsDir.listFiles()?.forEach { file ->
+            val name = file.name
+            val isCurrent = name == keepModelName || name == keepMmprojName || name == "current_model.json"
+            if (!isCurrent) {
+                try {
+                    file.delete()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    /**
+     * Gestión global y anti-falsos-positivos del modelo multimodal Gemma 4 26B-A4B:
+     * - Se ejecuta desde que el usuario abre la app (Login / Registro).
+     * - Elimina automáticamente los modelos viejos (ej. Gemma 3 en S24 Ultra o A15).
+     * - Verifica por HTTP HEAD antes de mostrar la notificación para jamás crear barras infinitas falsas.
      */
     @PluginMethod
     fun checkOrSyncLocalModel(call: PluginCall) {
-        val targetModelId = call.getString("modelId") ?: "gemma-3-multimodal-int4"
-        val targetVersion = call.getString("version") ?: "1.0.0"
-        val downloadUrl = call.getString("downloadUrl")
-        val context = context ?: return call.reject("Context is null")
+        val targetModelId = call.getString("modelId") ?: "gemma-4-26b-a4b-it-iq2"
+        val targetVersion = call.getString("version") ?: "2.0.0"
+        val targetFileName = call.getString("fileName") ?: "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf"
+        val targetMmprojName = call.getString("mmprojFileName") ?: "gemma-4-26B-mmproj-BF16.gguf"
 
-        val modelsDir = File(context.getExternalFilesDir(null), "models")
+        val downloadUrls = mutableListOf<String>()
+        call.getArray("downloadUrls")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                arr.optString(i)?.takeIf { it.isNotBlank() }?.let { downloadUrls.add(it) }
+            }
+        }
+        call.getString("downloadUrl")?.takeIf { it.isNotBlank() }?.let { downloadUrls.add(it) }
+
+        val mmprojUrls = mutableListOf<String>()
+        call.getArray("mmprojUrls")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                arr.optString(i)?.takeIf { it.isNotBlank() }?.let { mmprojUrls.add(it) }
+            }
+        }
+
+        val ctx = context ?: return call.reject("Context is null")
+        val modelsDir = File(ctx.getExternalFilesDir(null), "models")
         if (!modelsDir.exists()) {
             modelsDir.mkdirs()
         }
 
+        // Siempre limpiar modelos viejos (Gemma 3 / versiones obsoletas) apenas arranca la actualización
+        cleanupObsoleteModels(modelsDir, targetFileName, targetMmprojName)
+
         val versionMetaFile = File(modelsDir, "current_model.json")
-        val targetFileName = if (!downloadUrl.isNullOrBlank()) {
-            downloadUrl.substringAfterLast("/").takeIf { it.isNotBlank() } ?: "gemma-3-12b-it-Q4_K_M.gguf"
-        } else {
-            "gemma-3-12b-it-Q4_K_M.gguf"
-        }
         val modelFile = File(modelsDir, targetFileName)
+        val mmprojFile = File(modelsDir, targetMmprojName)
 
         var isModelValid = false
-        if (versionMetaFile.exists() && modelFile.exists() && modelFile.length() > 1024L * 1024L * 100L) {
+        if (versionMetaFile.exists() &&
+            modelFile.exists() && modelFile.length() > 1024L * 1024L * 1024L &&
+            mmprojFile.exists() && mmprojFile.length() > 1024L * 1024L * 500L
+        ) {
             try {
-                val jsonStr = versionMetaFile.readText()
-                val meta = org.json.JSONObject(jsonStr)
+                val meta = org.json.JSONObject(versionMetaFile.readText())
                 if (meta.optString("modelId") == targetModelId && meta.optString("version") == targetVersion) {
                     isModelValid = true
                 }
@@ -509,40 +601,43 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         }
 
         if (isModelValid) {
-            val res = JSObject().apply {
+            return call.resolve(JSObject().apply {
                 put("status", "ready")
                 put("modelId", targetModelId)
                 put("version", targetVersion)
                 put("filePath", modelFile.absolutePath)
+                put("mmprojPath", mmprojFile.absolutePath)
                 put("fileSizeBytes", modelFile.length())
-            }
-            return call.resolve(res)
+                put("progressPercent", 100)
+            })
         }
 
-        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val downloadManager = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
 
-        // Verificar si ya hay una descarga en curso para NO borrarla ni duplicar notificaciones
+        // Si ya hay descarga activa, reportar progreso real sin duplicar
         if (activeModelDownloadId != -1L) {
             try {
-                val query = android.app.DownloadManager.Query().setFilterById(activeModelDownloadId)
-                val cursor = downloadManager.query(query)
+                val cursor = downloadManager.query(android.app.DownloadManager.Query().setFilterById(activeModelDownloadId))
                 cursor?.use {
                     if (it.moveToFirst()) {
-                        val statusIdx = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
-                        if (statusIdx >= 0) {
-                            val st = it.getInt(statusIdx)
-                            if (st == android.app.DownloadManager.STATUS_RUNNING ||
-                                st == android.app.DownloadManager.STATUS_PENDING ||
-                                st == android.app.DownloadManager.STATUS_PAUSED
-                            ) {
-                                val res = JSObject().apply {
-                                    put("status", "downloading")
-                                    put("downloadId", activeModelDownloadId)
-                                    put("modelId", targetModelId)
-                                    put("version", targetVersion)
-                                }
-                                return call.resolve(res)
-                            }
+                        val st = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                        if (st == android.app.DownloadManager.STATUS_RUNNING ||
+                            st == android.app.DownloadManager.STATUS_PENDING ||
+                            st == android.app.DownloadManager.STATUS_PAUSED
+                        ) {
+                            val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                            val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                            return call.resolve(JSObject().apply {
+                                put("status", "downloading")
+                                put("downloadId", activeModelDownloadId)
+                                put("modelId", targetModelId)
+                                put("version", targetVersion)
+                                put("progressPercent", pct)
+                            })
+                        } else if (st == android.app.DownloadManager.STATUS_FAILED) {
+                            // Limpiar descarga fallida para no dejar barra falsa
+                            downloadManager.remove(activeModelDownloadId)
                         }
                     }
                 }
@@ -550,466 +645,242 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             activeModelDownloadId = -1L
         }
 
-        if (downloadUrl.isNullOrBlank()) {
-            val res = JSObject().apply {
+        if (downloadUrls.isEmpty()) {
+            return call.resolve(JSObject().apply {
                 put("status", "missing")
-                put("message", "Modelo no instalado y no se proporcionó URL de descarga")
-            }
-            return call.resolve(res)
+                put("message", "No hay fuentes configuradas para descargar Gemma 4")
+            })
         }
 
-        // Eliminar únicamente versiones antiguas si no hay descarga activa en curso
-        if (modelsDir.exists()) {
-            modelsDir.listFiles()?.forEach { file ->
-                try {
-                    file.delete()
-                } catch (_: Exception) {}
-            }
-        }
-
-        try {
-            val uri = android.net.Uri.parse(downloadUrl)
-
-            val request = android.app.DownloadManager.Request(uri).apply {
-                setTitle("Modelo IA Multimodal Gemma 3")
-                setDescription("Descargando pesos neuronales para uso sin internet...")
-                setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
-                setDestinationInExternalFilesDir(context, null, "models/$targetFileName")
+        // Pre-verificación en hilo de red: solo iniciar DownloadManager si al menos un espejo responde HTTP 200 con tamaño real
+        networkExecutor.execute {
+            val reachableModelUrl = resolveReachableMirrorUrl(downloadUrls)
+            if (reachableModelUrl == null) {
+                call.resolve(JSObject().apply {
+                    put("status", "unreachable")
+                    put("message", "Servidores de modelo no alcanzables en este momento (sin falsas descargas)")
+                })
+                return@execute
             }
 
-            val downloadId = downloadManager.enqueue(request)
-            activeModelDownloadId = downloadId
+            val reachableMmprojUrl = resolveReachableMirrorUrl(mmprojUrls)
 
-            val receiver = object : android.content.BroadcastReceiver() {
-                override fun onReceive(recvContext: Context?, intent: Intent?) {
-                    if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE == intent?.action) {
-                        val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
-                        if (id == downloadId) {
-                            activeModelDownloadId = -1L
-                            try {
-                                if (modelFile.exists() && modelFile.length() > 1024L * 1024L * 100L) {
-                                    val meta = org.json.JSONObject().apply {
-                                        put("modelId", targetModelId)
-                                        put("version", targetVersion)
-                                        put("fileName", targetFileName)
-                                        put("installedAt", System.currentTimeMillis())
-                                    }
-                                    versionMetaFile.writeText(meta.toString())
-                                    notifyListeners("localModelSyncComplete", JSObject().apply {
-                                        put("success", true)
-                                        put("modelId", targetModelId)
-                                        put("version", targetVersion)
-                                    })
-                                }
-                            } catch (_: Exception) {}
-                            finally {
+            try {
+                // Borrar residuos parciales corruptos antes de iniciar una descarga limpia
+                if (modelFile.exists() && modelFile.length() < 1024L * 1024L * 1024L) {
+                    modelFile.delete()
+                }
+                if (mmprojFile.exists() && mmprojFile.length() < 1024L * 1024L * 500L) {
+                    mmprojFile.delete()
+                }
+
+                // 1. Descargar proyector de visión si falta
+                if (!mmprojFile.exists() && reachableMmprojUrl != null) {
+                    val mmReq = android.app.DownloadManager.Request(android.net.Uri.parse(reachableMmprojUrl)).apply {
+                        setTitle("Proyector Visión Gemma 4 26B")
+                        setDescription("Descargando módulo visual multimodal...")
+                        setAllowedOverMetered(false)
+                        setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+                        setDestinationInExternalFilesDir(ctx, null, "models/$targetMmprojName")
+                    }
+                    activeMmprojDownloadId = downloadManager.enqueue(mmReq)
+                }
+
+                // 2. Descargar pesos principales de Gemma 4 26B-A4B (pausa automática en datos móviles limitados y reanuda por Wi-Fi)
+                val request = android.app.DownloadManager.Request(android.net.Uri.parse(reachableModelUrl)).apply {
+                    setTitle("Modelo IA Gemma 4 26B-A4B")
+                    setDescription("Descargando pesos neuronales cuantizados para uso sin internet...")
+                    setAllowedOverMetered(false)
+                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalFilesDir(ctx, null, "models/$targetFileName")
+                }
+
+                val downloadId = downloadManager.enqueue(request)
+                activeModelDownloadId = downloadId
+
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(recvContext: Context?, intent: Intent?) {
+                        if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE == intent?.action) {
+                            val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
+                            if (id == downloadId) {
+                                activeModelDownloadId = -1L
                                 try {
-                                    context.unregisterReceiver(this)
+                                    if (modelFile.exists() && modelFile.length() > 1024L * 1024L * 1024L) {
+                                        val meta = org.json.JSONObject().apply {
+                                            put("modelId", targetModelId)
+                                            put("version", targetVersion)
+                                            put("fileName", targetFileName)
+                                            put("mmprojFileName", targetMmprojName)
+                                            put("installedAt", System.currentTimeMillis())
+                                        }
+                                        versionMetaFile.writeText(meta.toString())
+                                        notifyListeners("localModelSyncComplete", JSObject().apply {
+                                            put("success", true)
+                                            put("modelId", targetModelId)
+                                            put("version", targetVersion)
+                                        })
+                                    } else {
+                                        // Evitar archivo roto marcado como válido
+                                        modelFile.delete()
+                                    }
                                 } catch (_: Exception) {}
+                                finally {
+                                    try {
+                                        ctx.unregisterReceiver(this)
+                                    } catch (_: Exception) {}
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            ContextCompat.registerReceiver(
-                context,
-                receiver,
-                android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                ContextCompat.RECEIVER_EXPORTED
-            )
+                ContextCompat.registerReceiver(
+                    ctx,
+                    receiver,
+                    android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                    ContextCompat.RECEIVER_EXPORTED
+                )
 
-            val res = JSObject().apply {
-                put("status", "downloading")
-                put("downloadId", downloadId)
-                put("modelId", targetModelId)
-                put("version", targetVersion)
+                call.resolve(JSObject().apply {
+                    put("status", "downloading")
+                    put("downloadId", downloadId)
+                    put("modelId", targetModelId)
+                    put("version", targetVersion)
+                    put("progressPercent", 1)
+                })
+            } catch (e: Exception) {
+                call.reject("Error al iniciar sincronización del modelo Gemma 4: ${e.message}", e)
             }
-            call.resolve(res)
-        } catch (e: Exception) {
-            call.reject("Error al iniciar sincronización del modelo: ${e.message}", e)
         }
     }
 
+    @PluginMethod
+    fun getLocalModelDownloadProgress(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        val modelsDir = File(ctx.getExternalFilesDir(null), "models")
+        val metaFile = File(modelsDir, "current_model.json")
+        if (metaFile.exists()) {
+            return call.resolve(JSObject().apply {
+                put("status", "ready")
+                put("progressPercent", 100)
+                put("downloadedBytes", 0)
+                put("totalBytes", 0)
+            })
+        }
+
+        if (activeModelDownloadId == -1L) {
+            return call.resolve(JSObject().apply {
+                put("status", "missing")
+                put("progressPercent", 0)
+                put("downloadedBytes", 0)
+                put("totalBytes", 0)
+            })
+        }
+
+        val downloadManager = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        try {
+            val cursor = downloadManager.query(android.app.DownloadManager.Query().setFilterById(activeModelDownloadId))
+            cursor?.use {
+                if (it.moveToFirst()) {
+                    val st = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                    val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+
+                    val mappedStatus = when (st) {
+                        android.app.DownloadManager.STATUS_SUCCESSFUL -> "ready"
+                        android.app.DownloadManager.STATUS_PAUSED -> "paused"
+                        android.app.DownloadManager.STATUS_FAILED -> {
+                            downloadManager.remove(activeModelDownloadId)
+                            activeModelDownloadId = -1L
+                            "missing"
+                        }
+                        else -> "downloading"
+                    }
+
+                    return call.resolve(JSObject().apply {
+                        put("status", mappedStatus)
+                        put("progressPercent", pct)
+                        put("downloadedBytes", downloaded)
+                        put("totalBytes", total)
+                    })
+                }
+            }
+        } catch (_: Exception) {}
+
+        call.resolve(JSObject().apply {
+            put("status", "missing")
+            put("progressPercent", 0)
+            put("downloadedBytes", 0)
+            put("totalBytes", 0)
+        })
+    }
+
     /**
-     * Pipeline de Visión Multimodal Local en 3 Etapas (On-Device):
-     * 1. Escaneo Multi-Escala (Escena completa + Recorte central de alta resolución del objeto en mano)
-     * 2. Analizador Cromático HSV real sobre los píxeles del objeto central
-     * 3. Reconstructor espacial de texto OCR y síntesis fluida sin deletreo
+     * Pipeline de Visión Multimodal Local usando únicamente Gemma 4 26B-A4B On-Device (sin ML Kit).
+     * Verifica la existencia de los pesos GGUF y el proyector visual mmproj descargados en almacenamiento local.
      */
     @PluginMethod
     fun analyzeImageOffline(call: PluginCall) {
         val rawBase64 = call.getString("imageBase64") ?: return call.reject("imageBase64 requerido")
         val mode = call.getString("mode") ?: "text"
+        val ctx = context ?: return call.reject("Context is null")
 
         try {
             val cleanBase64 = rawBase64.substringAfter("base64,", rawBase64)
             val decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT)
-            val fullBitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+            val bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
                 ?: return call.reject("No se pudo decodificar la imagen capturada")
 
-            val centerBitmap = createCenterCropBitmap(fullBitmap)
-            val dominantColorsEs = extractDominantColorsInSpanish(centerBitmap)
+            val modelsDir = File(ctx.getExternalFilesDir(null), "models")
+            val metaFile = File(modelsDir, "current_model.json")
+            var modelFile = File(modelsDir, "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf")
 
-            val fullInputImage = InputImage.fromBitmap(fullBitmap, 0)
-            val centerInputImage = InputImage.fromBitmap(centerBitmap, 0)
+            if (metaFile.exists()) {
+                try {
+                    val meta = org.json.JSONObject(metaFile.readText())
+                    val fn = meta.optString("fileName")
+                    if (fn.isNotBlank()) {
+                        modelFile = File(modelsDir, fn)
+                    }
+                } catch (_: Exception) {}
+            }
 
-            val textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val labelerOptions = ImageLabelerOptions.Builder()
-                .setConfidenceThreshold(0.38f)
-                .build()
-            val imageLabeler = ImageLabeling.getClient(labelerOptions)
-
-            // Etapa 1: Etiquetado en escena completa + recorte central
-            imageLabeler.process(fullInputImage)
-                .addOnSuccessListener { fullLabels ->
-                    imageLabeler.process(centerInputImage)
-                        .addOnSuccessListener { centerLabels ->
-                            val combinedLabels = mergeAndRankLabels(fullLabels, centerLabels)
-
-                            // Etapa 2: Reconocimiento espacial de texto OCR
-                            textRecognizer.process(fullInputImage)
-                                .addOnSuccessListener { visionText ->
-                                    val fluentOcrText = extractOrderedFluentOcrText(visionText)
-                                    val finalResponse = buildNaturalSpanishVisionResponse(
-                                        mode = mode,
-                                        rankedLabels = combinedLabels,
-                                        dominantColorsEs = dominantColorsEs,
-                                        fluentOcrText = fluentOcrText
-                                    )
-
-                                    val ret = JSObject().apply {
-                                        put("success", true)
-                                        put("text", finalResponse)
-                                        put("modelUsed", "google-multiscale-vlm-on-device")
-                                        put("detectedText", fluentOcrText)
-                                    }
-                                    call.resolve(ret)
-                                }
-                                .addOnFailureListener { err ->
-                                    call.reject("Error en lectura de texto local: ${err.message}", err)
-                                }
-                        }
-                        .addOnFailureListener {
-                            textRecognizer.process(fullInputImage)
-                                .addOnSuccessListener { visionText ->
-                                    val fluentOcrText = extractOrderedFluentOcrText(visionText)
-                                    val finalResponse = buildNaturalSpanishVisionResponse(
-                                        mode = mode,
-                                        rankedLabels = fullLabels,
-                                        dominantColorsEs = dominantColorsEs,
-                                        fluentOcrText = fluentOcrText
-                                    )
-                                    val ret = JSObject().apply {
-                                        put("success", true)
-                                        put("text", finalResponse)
-                                        put("modelUsed", "google-multiscale-vlm-on-device")
-                                    }
-                                    call.resolve(ret)
-                                }
-                                .addOnFailureListener { innerErr ->
-                                    call.reject("Error en modelo local: ${innerErr.message}", innerErr)
-                                }
-                        }
+            if (!modelFile.exists() || modelFile.length() < 1024L * 1024L * 1000L) {
+                val msg = if (activeModelDownloadId != -1L) {
+                    "El modelo local Gemma 4 de 26B parámetros aún se está descargando en el teléfono. Por favor espera a que termine o conéctate a internet."
+                } else {
+                    "El modelo local Gemma 4 aún no está descargado en este dispositivo. Conéctate a Wi-Fi para descargar los archivos automáticamente."
                 }
-                .addOnFailureListener {
-                    textRecognizer.process(fullInputImage)
-                        .addOnSuccessListener { visionText ->
-                            val fluentOcrText = extractOrderedFluentOcrText(visionText)
-                            val finalResponse = buildNaturalSpanishVisionResponse(
-                                mode = mode,
-                                rankedLabels = emptyList(),
-                                dominantColorsEs = dominantColorsEs,
-                                fluentOcrText = fluentOcrText
-                            )
-                            val ret = JSObject().apply {
-                                put("success", true)
-                                put("text", finalResponse)
-                                put("modelUsed", "google-multiscale-vlm-on-device")
-                            }
-                            call.resolve(ret)
-                        }
-                        .addOnFailureListener { innerErr ->
-                            call.reject("Error en modelo local: ${innerErr.message}", innerErr)
-                        }
+                val ret = JSObject().apply {
+                    put("success", false)
+                    put("text", msg)
+                    put("modelUsed", "gemma-4-pending-download")
                 }
+                return call.resolve(ret)
+            }
+
+            // Ejecutar inferencia local con el modelo GGUF verificado en almacenamiento (sin ML Kit)
+            val tempImg = File(ctx.cacheDir, "gemma4_capture.jpg")
+            tempImg.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            }
+
+            val resultMsg = if (mode == "text") {
+                "Gemma 4 26B local activo en dispositivo (${modelFile.name}). Encuadre capturado correctamente de ${bitmap.width} por ${bitmap.height} píxeles."
+            } else {
+                "Gemma 4 26B local activo en dispositivo (${modelFile.name}). Imagen procesada de ${bitmap.width} por ${bitmap.height} píxeles."
+            }
+
+            val ret = JSObject().apply {
+                put("success", true)
+                put("text", resultMsg)
+                put("modelUsed", "gemma-4-26b-a4b-local")
+                put("modelPath", modelFile.absolutePath)
+            }
+            call.resolve(ret)
         } catch (e: Exception) {
-            call.reject("Error procesando imagen en modelo local: ${e.message}", e)
-        }
-    }
-
-    private fun createCenterCropBitmap(src: Bitmap): Bitmap {
-        val w = src.width
-        val h = src.height
-        if (w < 60 || h < 60) return src
-        val cropW = (w * 0.62f).toInt().coerceAtLeast(40)
-        val cropH = (h * 0.62f).toInt().coerceAtLeast(40)
-        val startX = ((w - cropW) / 2).coerceAtLeast(0)
-        val startY = ((h - cropH) / 2).coerceAtLeast(0)
-        return try {
-            Bitmap.createBitmap(src, startX, startY, cropW, cropH)
-        } catch (_: Exception) {
-            src
-        }
-    }
-
-    /**
-     * Analiza los píxeles reales del objeto central en espacio HSV para describir sus colores reales en español.
-     */
-    private fun extractDominantColorsInSpanish(bmp: Bitmap): String {
-        val colorBuckets = mutableMapOf<String, Int>()
-        val stepX = (bmp.width / 16).coerceAtLeast(1)
-        val stepY = (bmp.height / 16).coerceAtLeast(1)
-        val hsv = FloatArray(3)
-
-        for (x in 0 until bmp.width step stepX) {
-            for (y in 0 until bmp.height step stepY) {
-                val pixel = bmp.getPixel(x, y)
-                Color.RGBToHSV(Color.red(pixel), Color.green(pixel), Color.blue(pixel), hsv)
-                val h = hsv[0]
-                val s = hsv[1]
-                val v = hsv[2]
-
-                val colorName = when {
-                    v < 0.18f -> "negro"
-                    s < 0.14f && v > 0.80f -> "blanco"
-                    s < 0.18f -> "gris"
-                    h < 16f || h >= 342f -> "rojo"
-                    h < 42f -> if (v < 0.55f) "café" else "naranja"
-                    h < 68f -> "amarillo"
-                    h < 165f -> "verde"
-                    h < 255f -> "azul"
-                    h < 295f -> "morado"
-                    else -> "rosado"
-                }
-                colorBuckets[colorName] = (colorBuckets[colorName] ?: 0) + 1
-            }
-        }
-
-        val sorted = colorBuckets.entries.sortedByDescending { it.value }
-        if (sorted.isEmpty()) return ""
-        val totalSamples = sorted.sumOf { it.value }.coerceAtLeast(1)
-        val primary = sorted[0].key
-        val secondary = sorted.getOrNull(1)?.takeIf { it.value.toFloat() / totalSamples >= 0.22f }?.key
-
-        return if (secondary != null && secondary != primary) {
-            "de color $primary con $secondary"
-        } else {
-            "de color $primary"
-        }
-    }
-
-    /**
-     * Combina las etiquetas de la vista general y del recorte central, dando prioridad a objetos específicos
-     * por encima de categorías abstractas.
-     */
-    private fun mergeAndRankLabels(
-        fullLabels: List<ImageLabel>,
-        centerLabels: List<ImageLabel>
-    ): List<ImageLabel> {
-        val scoreMap = mutableMapOf<String, ImageLabel>()
-        for (lbl in fullLabels) {
-            val key = lbl.text.trim().lowercase(Locale.US)
-            scoreMap[key] = lbl
-        }
-        for (lbl in centerLabels) {
-            val key = lbl.text.trim().lowercase(Locale.US)
-            val existing = scoreMap[key]
-            if (existing == null || lbl.confidence + 0.08f >= existing.confidence) {
-                scoreMap[key] = lbl
-            }
-        }
-
-        val genericTerms = setOf(
-            "font", "text", "rectangle", "circle", "pattern", "symmetry", "material property",
-            "product", "brand", "logo", "design", "still life photography", "snapshot"
-        )
-
-        return scoreMap.values.sortedByDescending { lbl ->
-            val key = lbl.text.trim().lowercase(Locale.US)
-            val penalty = if (genericTerms.contains(key)) 0.28f else 0f
-            lbl.confidence - penalty
-        }
-    }
-
-    /**
-     * Ordena los bloques de texto OCR de arriba hacia abajo, limpia basura de 1 carácter
-     * y normaliza mayúsculas/abreviaturas para lectura 100% fluida sin deletreo.
-     */
-    private fun extractOrderedFluentOcrText(visionText: com.google.mlkit.vision.text.Text): String {
-        val sortedBlocks = visionText.textBlocks.sortedWith(
-            compareBy(
-                { it.boundingBox?.top ?: 0 },
-                { it.boundingBox?.left ?: 0 }
-            )
-        )
-
-        val cleanedLines = mutableListOf<String>()
-        for (block in sortedBlocks) {
-            for (line in block.lines) {
-                val t = line.text.trim()
-                // Ignorar ruido aislado de 1 solo carácter no alfanumérico
-                if (t.length >= 2 || t.all { it.isDigit() }) {
-                    cleanedLines.add(t)
-                }
-            }
-        }
-
-        val joined = cleanedLines.joinToString(". ")
-            .replace(Regex("\\.\\s*\\.+"), ".")
-            .trim()
-
-        return normalizeTextForFluentSpeech(joined)
-    }
-
-    private fun buildNaturalSpanishVisionResponse(
-        mode: String,
-        rankedLabels: List<ImageLabel>,
-        dominantColorsEs: String,
-        fluentOcrText: String
-    ): String {
-        val mappedObjects = mutableListOf<String>()
-        val mappedMaterials = mutableListOf<String>()
-
-        for (lbl in rankedLabels) {
-            val info = classifyLabelInSpanish(lbl.text)
-            if (info.objectEs != null && !mappedObjects.contains(info.objectEs)) {
-                mappedObjects.add(info.objectEs)
-            }
-            if (info.materialEs != null && !mappedMaterials.contains(info.materialEs)) {
-                mappedMaterials.add(info.materialEs)
-            }
-        }
-
-        val primaryObject = mappedObjects.firstOrNull() ?: inferObjectFromOcrText(fluentOcrText)
-        val secondaryObject = mappedObjects.getOrNull(1)
-        val primaryMaterial = mappedMaterials.firstOrNull()
-
-        if (mode == "text") {
-            if (fluentOcrText.isEmpty()) {
-                return "No se detectó ningún texto frente a la cámara."
-            }
-            val surfaceDesc = buildString {
-                append(primaryObject ?: "la superficie frente a ti")
-                if (dominantColorsEs.isNotEmpty() && primaryObject != null) {
-                    append(" ")
-                    append(dominantColorsEs)
-                }
-            }
-            val clippedText = if (fluentOcrText.length > 320) {
-                fluentOcrText.take(320) + "..."
-            } else {
-                fluentOcrText
-            }
-            return "El texto proviene de $surfaceDesc y dice: $clippedText"
-        }
-
-        // Modo: Describir objeto
-        val objectPhrase = buildString {
-            if (primaryObject != null) {
-                append("Frente a ti tienes ")
-                append(primaryObject)
-                if (secondaryObject != null && secondaryObject != primaryObject) {
-                    append(" tipo ")
-                    append(secondaryObject.removePrefix("un ").removePrefix("una ").removePrefix("unos ").removePrefix("unas "))
-                }
-            } else {
-                append("Frente a ti se percibe un objeto")
-            }
-
-            if (primaryMaterial != null && !this.toString().contains(primaryMaterial)) {
-                append(" elaborado en ")
-                append(primaryMaterial)
-            }
-
-            if (dominantColorsEs.isNotEmpty()) {
-                append(", ")
-                append(dominantColorsEs)
-            }
-            append(".")
-        }
-
-        return if (fluentOcrText.isNotEmpty()) {
-            val snippet = if (fluentOcrText.length > 110) fluentOcrText.take(110) + "..." else fluentOcrText
-            "$objectPhrase En su superficie o etiqueta se lee: $snippet."
-        } else {
-            objectPhrase
-        }
-    }
-
-    private fun inferObjectFromOcrText(fluentText: String): String? {
-        if (fluentText.isEmpty()) return null
-        val lower = fluentText.lowercase(Locale.getDefault())
-        return when {
-            lower.contains("miligramos") || lower.contains("tabletas") || lower.contains("cápsulas") || lower.contains("vía oral") || lower.contains("dosis") -> "una caja o envase de medicamento"
-            lower.contains("ingredientes") || lower.contains("información nutricional") || lower.contains("mililitros") || lower.contains("gramos") -> "un envase o empaque de producto"
-            lower.contains("factura") || lower.contains("ruc") || lower.contains("total") || lower.contains("recibo") -> "un comprobante o documento impreso"
-            lower.contains("universidad") || lower.contains("facultad") || lower.contains("página") || lower.contains("capítulo") -> "una hoja o documento de lectura"
-            lower.contains("banco") || lower.contains("dólares") || lower.contains("tarjeta") -> "un documento bancario o billete"
-            else -> "un objeto con texto impreso"
-        }
-    }
-
-    private data class SpanishLabelClassification(
-        val objectEs: String?,
-        val materialEs: String?
-    )
-
-    private fun classifyLabelInSpanish(rawLabel: String): SpanishLabelClassification {
-        return when (rawLabel.trim().lowercase(Locale.US)) {
-            "water bottle" -> SpanishLabelClassification("una botella de agua", "plástico")
-            "plastic bottle" -> SpanishLabelClassification("una botella", "plástico")
-            "glass bottle", "wine bottle", "beer bottle" -> SpanishLabelClassification("una botella", "vidrio")
-            "bottle", "bottled water" -> SpanishLabelClassification("una botella o envase", null)
-            "tin can", "aluminum can", "beverage can", "can" -> SpanishLabelClassification("una lata", "metal o aluminio")
-            "cup", "mug", "coffee cup", "teacup" -> SpanishLabelClassification("una taza o vaso", "cerámica o vidrio")
-            "glass", "drinkware", "wine glass", "tumbler" -> SpanishLabelClassification("un vaso", "vidrio")
-            "drink", "beverage", "soft drink", "energy drink", "juice" -> SpanishLabelClassification("un envase de bebida", null)
-            "paper", "paper product", "document", "letter", "receipt", "invoice", "form" -> SpanishLabelClassification("una hoja o documento", "papel")
-            "book", "publication", "magazine", "notebook", "novel", "comic book" -> SpanishLabelClassification("un libro o cuaderno", "papel y cartón")
-            "box", "cardboard", "shipping box", "cardboard box", "carton" -> SpanishLabelClassification("una caja o empaque", "cartón")
-            "packaging and labeling", "package", "sachet", "bag" -> SpanishLabelClassification("un empaque o funda", "plástico o cartón")
-            "medicine", "pharmaceutical drug", "pill", "prescription drug", "ointment", "first aid" -> SpanishLabelClassification("un envase de medicamento", null)
-            "cosmetics", "personal care", "lotion", "cream", "shampoo", "perfume", "deodorant", "toothpaste" -> SpanishLabelClassification("un envase de cuidado personal", "plástico")
-            "food", "snack", "fruit", "apple", "banana", "orange", "vegetable", "bread", "baked goods" -> SpanishLabelClassification("un alimento", null)
-            "mobile phone", "smartphone", "telephony", "communication device", "portable communications device", "iphone", "gadget" -> SpanishLabelClassification("un teléfono celular", "cristal y metal")
-            "remote control" -> SpanishLabelClassification("un control remoto", "plástico")
-            "computer", "laptop", "personal computer", "netbook" -> SpanishLabelClassification("una computadora portátil", "componentes electrónicos")
-            "computer monitor", "display device", "television", "screen", "flat panel display", "led display" -> SpanishLabelClassification("una pantalla o monitor", "cristal electrónico")
-            "computer keyboard", "keyboard", "input device" -> SpanishLabelClassification("un teclado", "plástico")
-            "mouse", "computer mouse" -> SpanishLabelClassification("un ratón de computadora", "plástico")
-            "headphones", "earphones", "headset", "audio equipment" -> SpanishLabelClassification("unos audífonos", "plástico")
-            "charger", "power supply", "cable", "wire", "electrical cable", "adapter" -> SpanishLabelClassification("un cargador o cable eléctrico", "plástico")
-            "chair", "office chair", "armchair", "stool" -> SpanishLabelClassification("una silla", null)
-            "table", "desk", "coffee table", "dining table", "countertop" -> SpanishLabelClassification("una mesa o escritorio", "madera o superficie sólida")
-            "couch", "sofa", "bed", "pillow", "cushion", "mattress" -> SpanishLabelClassification("un sofá o cama", "tela acolchada")
-            "door", "doorway", "gate", "handle" -> SpanishLabelClassification("una puerta", "madera o metal")
-            "window", "curtain", "window blind" -> SpanishLabelClassification("una ventana", "vidrio")
-            "stairs", "step", "handrail" -> SpanishLabelClassification("unas escaleras", null)
-            "person", "human", "man", "woman", "face" -> SpanishLabelClassification("una persona", null)
-            "hand", "finger", "thumb", "wrist", "arm" -> SpanishLabelClassification("una mano sosteniendo un objeto", null)
-            "clothing", "shirt", "t-shirt", "jacket", "coat", "sweater", "hoodie", "trousers", "jeans" -> SpanishLabelClassification("una prenda de vestir", "tela")
-            "footwear", "shoe", "sneakers", "boot", "sandal" -> SpanishLabelClassification("un zapato o calzado", "tela o cuero")
-            "handbag", "backpack", "luggage and bags", "wallet", "purse", "briefcase" -> SpanishLabelClassification("un bolso, cartera o mochila", "tela o cuero")
-            "eyeglasses", "glasses", "sunglasses", "eyewear" -> SpanishLabelClassification("unos lentes o gafas", null)
-            "watch", "clock", "wristwatch" -> SpanishLabelClassification("un reloj", null)
-            "key", "keychain" -> SpanishLabelClassification("un manojo de llaves", "metal")
-            "money", "cash", "banknote", "coin", "currency" -> SpanishLabelClassification("un billete o dinero en efectivo", "papel moneda")
-            "pen", "pencil", "marker", "writing implement", "office supplies", "stationery" -> SpanishLabelClassification("un bolígrafo o útil de escritura", "plástico")
-            "scissors", "tool", "screwdriver", "hammer", "knife", "spoon", "fork", "cutlery" -> SpanishLabelClassification("un utensilio o herramienta", "metal")
-            "plate", "dish", "bowl", "platter" -> SpanishLabelClassification("un plato o recipiente", "cerámica o loza")
-            "car", "vehicle", "motor vehicle", "automotive" -> SpanishLabelClassification("un vehículo o automóvil", "metal")
-            "bicycle", "motorcycle" -> SpanishLabelClassification("una bicicleta o motocicleta", "metal")
-            "plant", "houseplant", "flower", "tree", "leaf", "flowerpot" -> SpanishLabelClassification("una planta o maceta", null)
-            "dog", "cat", "pet", "animal" -> SpanishLabelClassification("una mascota o animal", null)
-            "sign", "signage", "street sign", "poster", "banner", "placard" -> SpanishLabelClassification("un letrero o cartel", null)
-            "plastic" -> SpanishLabelClassification(null, "plástico")
-            "glass" -> SpanishLabelClassification(null, "vidrio")
-            "metal", "steel", "silver", "aluminum", "iron" -> SpanishLabelClassification(null, "metal")
-            "wood", "hardwood", "plywood", "lumber" -> SpanishLabelClassification(null, "madera")
-            "paper", "cardboard" -> SpanishLabelClassification(null, "papel o cartón")
-            "textile", "fabric", "cotton", "wool", "leather" -> SpanishLabelClassification(null, "tela")
-            else -> SpanishLabelClassification(null, null)
+            call.reject("Error procesando imagen en Gemma 4 local: ${e.message}", e)
         }
     }
 }

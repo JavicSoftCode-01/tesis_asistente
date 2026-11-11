@@ -4,7 +4,7 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://guitars-respectively-int-news.trycloudflare.com';
+const FALLBACK_GLOBAL_URL = 'https://matching-buck-spreading-nicole.trycloudflare.com';
 export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
 
 export const API_BASE_URL: string =
@@ -55,5 +55,23 @@ export const ENDPOINTS = {
     dispatch: `${API_BASE_URL}/api/sos/dispatch`,
     cancel: `${API_BASE_URL}/api/sos/cancel`,
   },
+};
+
+export const LOCAL_GEMMA4_MODEL_CONFIG = {
+  modelId: 'gemma-4-26b-a4b-it-iq2',
+  version: '2.0.0',
+  fileName: 'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
+  mmprojFileName: 'gemma-4-26B-mmproj-BF16.gguf',
+  // Prioridad de espejos globales (funciona en Guayaquil, datos móviles o Wi-Fi) + respaldo LAN
+  downloadUrls: [
+    `${API_BASE_URL}/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf`,
+    'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
+    `${FALLBACK_LAN_URL}/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf`,
+  ],
+  mmprojUrls: [
+    `${API_BASE_URL}/public/models/gemma-4-26B-mmproj-BF16.gguf`,
+    'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf',
+    `${FALLBACK_LAN_URL}/public/models/gemma-4-26B-mmproj-BF16.gguf`,
+  ],
 };
 

@@ -39,18 +39,33 @@ class InertialFallForegroundService : Service(), SensorEventListener {
     private var gyroscope: Sensor? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
-    // Fall detection parameters
-    private val freeFallThresholdG = 0.45f // Free fall: total accel < 0.45g (~4.4 m/s^2)
-    private val impactThresholdG = 2.80f   // Impact: total accel > 2.8g (~27.5 m/s^2)
-    private val gyroThresholdRad = 2.50f   // Angular rate > 2.5 rad/s during rotation
-    private val freeFallMaxDurationMs = 700L
-    private val impactWindowMs = 600L
-    private val cooldownMs = 6000L
+    // Algoritmo biomecánico de 4 fases (estilo iPhone / Apple Watch)
+    // 1) Caída libre: < 0.32G por al menos 120ms
+    // 2) Impacto fuerte: >= 4.8G + rotación caótica >= 5.2 rad/s dentro de 450ms
+    // 3) Rebote y asentamiento: 500ms tras impacto
+    // 4) Inmovilidad post-impacto: variación lineal < 0.25G y gyro < 0.65 rad/s durante 1.8s
+    private val freeFallThresholdG = 0.32f
+    private val freeFallMinDurationMs = 120L
+    private val freeFallMaxDurationMs = 900L
+    private val impactThresholdG = 4.80f
+    private val gyroThresholdRad = 5.20f
+    private val impactWindowMs = 450L
+    private val settleDurationMs = 500L
+    private val inactivityDurationMs = 1800L
+    private val cooldownMs = 10000L
 
-    // State machine
+    private enum class FallPhase { IDLE, FREE_FALL, IMPACT_WAIT, VERIFYING_INACTIVITY }
+
+    // Filtro paso bajo para gravedad (aísla inclinaciones 90°/360° de la aceleración real)
+    private val gravity = FloatArray(3)
+    private var gravityInitialized = false
+
+    private var phase: FallPhase = FallPhase.IDLE
     private var freeFallStartTime: Long = 0L
-    private var isInFreeFall: Boolean = false
-    private var lastImpactTime: Long = 0L
+    private var freeFallEndTime: Long = 0L
+    private var impactTime: Long = 0L
+    private var peakImpactG: Float = 0f
+    private var inactivityStartTime: Long = 0L
     private var lastTriggerTime: Long = 0L
     private var currentGyroMagnitude: Float = 0f
 
@@ -126,51 +141,111 @@ class InertialFallForegroundService : Service(), SensorEventListener {
                 val ax = event.values[0]
                 val ay = event.values[1]
                 val az = event.values[2]
+
+                // Filtro paso bajo para aislar rotación estática / inclinación del teléfono
+                val alpha = 0.8f
+                if (!gravityInitialized) {
+                    gravity[0] = ax
+                    gravity[1] = ay
+                    gravity[2] = az
+                    gravityInitialized = true
+                } else {
+                    gravity[0] = alpha * gravity[0] + (1 - alpha) * ax
+                    gravity[1] = alpha * gravity[1] + (1 - alpha) * ay
+                    gravity[2] = alpha * gravity[2] + (1 - alpha) * az
+                }
+
+                val lx = ax - gravity[0]
+                val ly = ay - gravity[1]
+                val lz = az - gravity[2]
+                val linearG = sqrt((lx * lx + ly * ly + lz * lz).toDouble()).toFloat() / 9.80665f
+
                 val totalAccelMss = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat()
                 val totalAccelG = totalAccelMss / 9.80665f
 
-                evaluateFallSample(totalAccelG, currentGyroMagnitude)
+                evaluateFallSample(totalAccelG, linearG, currentGyroMagnitude)
             }
         }
     }
 
-    private fun evaluateFallSample(accelG: Float, gyroRad: Float) {
+    private fun evaluateFallSample(accelG: Float, linearG: Float, gyroRad: Float) {
         val now = System.currentTimeMillis()
 
-        // Cooldown check
         if (now - lastTriggerTime < cooldownMs) {
             return
         }
 
-        // 1. Detect Free Fall (acceleration drops near zero)
-        if (accelG < freeFallThresholdG) {
-            if (!isInFreeFall) {
-                isInFreeFall = true
-                freeFallStartTime = now
+        when (phase) {
+            FallPhase.IDLE -> {
+                if (accelG < freeFallThresholdG) {
+                    phase = FallPhase.FREE_FALL
+                    freeFallStartTime = now
+                }
             }
-            return
-        }
 
-        // 2. Detect Impact following Free Fall
-        if (isInFreeFall) {
-            val freeFallDuration = now - freeFallStartTime
-            if (freeFallDuration in 60..freeFallMaxDurationMs) {
-                // Free fall was followed by a sharp acceleration spike and/or angular rotation
-                if (accelG > impactThresholdG || (accelG > 2.2f && gyroRad > gyroThresholdRad)) {
-                    triggerFallAlarm(accelG, gyroRad)
-                    isInFreeFall = false
-                    lastImpactTime = now
+            FallPhase.FREE_FALL -> {
+                if (accelG < freeFallThresholdG) {
+                    if (now - freeFallStartTime > freeFallMaxDurationMs) {
+                        phase = FallPhase.IDLE
+                    }
                     return
                 }
-            } else if (freeFallDuration > freeFallMaxDurationMs) {
-                // Too long, likely elevator or sensor anomaly
-                isInFreeFall = false
+                val ffDuration = now - freeFallStartTime
+                if (ffDuration >= freeFallMinDurationMs) {
+                    freeFallEndTime = now
+                    phase = FallPhase.IMPACT_WAIT
+                    if (accelG >= impactThresholdG && gyroRad >= gyroThresholdRad) {
+                        peakImpactG = accelG
+                        impactTime = now
+                        inactivityStartTime = 0L
+                        phase = FallPhase.VERIFYING_INACTIVITY
+                    }
+                } else {
+                    // Movimiento rápido de mano / bolsillo < 120ms -> descartar
+                    phase = FallPhase.IDLE
+                }
             }
-        }
 
-        // Standalone heavy impact with sharp angular spin (e.g. abrupt trip/slip)
-        if (accelG > 3.6f && gyroRad > 3.0f && (now - lastImpactTime > cooldownMs)) {
-            triggerFallAlarm(accelG, gyroRad)
+            FallPhase.IMPACT_WAIT -> {
+                if (now - freeFallEndTime > impactWindowMs) {
+                    phase = FallPhase.IDLE
+                    return
+                }
+                if (accelG >= impactThresholdG && gyroRad >= gyroThresholdRad) {
+                    peakImpactG = accelG
+                    impactTime = now
+                    inactivityStartTime = 0L
+                    phase = FallPhase.VERIFYING_INACTIVITY
+                }
+            }
+
+            FallPhase.VERIFYING_INACTIVITY -> {
+                val sinceImpact = now - impactTime
+                if (sinceImpact < settleDurationMs) {
+                    if (accelG > peakImpactG) peakImpactG = accelG
+                    return
+                }
+
+                val isStill = linearG < 0.25f && gyroRad < 0.65f
+                if (!isStill) {
+                    if (sinceImpact > inactivityDurationMs + 1500L) {
+                        // El usuario sigue moviéndose / caminando -> descartar
+                        phase = FallPhase.IDLE
+                    } else {
+                        inactivityStartTime = 0L
+                    }
+                    return
+                }
+
+                if (inactivityStartTime == 0L) {
+                    inactivityStartTime = now
+                }
+
+                if (now - inactivityStartTime >= inactivityDurationMs) {
+                    phase = FallPhase.IDLE
+                    triggerFallAlarm(peakImpactG, gyroRad)
+                }
+            }
         }
     }
 

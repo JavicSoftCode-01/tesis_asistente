@@ -35,17 +35,20 @@ export interface InternetStatusResult {
 }
 
 export interface LocalModelSyncResult {
-  status: 'ready' | 'downloading' | 'missing';
+  status: 'ready' | 'downloading' | 'missing' | 'unreachable';
   modelId?: string;
   version?: string;
   filePath?: string;
+  mmprojPath?: string;
   fileSizeBytes?: number;
   downloadId?: number;
+  progressPercent?: number;
   message?: string;
 }
 
 export interface HardwareControlsPluginInterface {
   isTalkBackActive(): Promise<TalkBackStatusResult>;
+  requestStartupPermissions(): Promise<{ granted: boolean }>;
   startBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
   stopBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
   getServiceStatus(): Promise<ServiceStatusResult>;
@@ -54,8 +57,18 @@ export interface HardwareControlsPluginInterface {
   checkOrSyncLocalModel(options: {
     modelId?: string;
     version?: string;
+    downloadUrls?: string[];
+    mmprojUrls?: string[];
+    fileName?: string;
+    mmprojFileName?: string;
     downloadUrl?: string;
   }): Promise<LocalModelSyncResult>;
+  getLocalModelDownloadProgress(): Promise<{
+    status: 'ready' | 'downloading' | 'missing' | 'paused';
+    progressPercent: number;
+    downloadedBytes: number;
+    totalBytes: number;
+  }>;
   speak(options: { text: string; rate?: number }): Promise<{ success: boolean }>;
   stopSpeaking(): Promise<{ success: boolean }>;
   checkInternetStatus(): Promise<InternetStatusResult>;
@@ -89,6 +102,7 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
       isEnabled: false,
       isTouchExplorationEnabled: false,
     }),
+    requestStartupPermissions: async () => ({ granted: true }),
     startBackgroundFallService: async () => ({
       success: false,
       running: false,
@@ -114,13 +128,25 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
     checkOrSyncLocalModel: async (options: {
       modelId?: string;
       version?: string;
+      downloadUrls?: string[];
+      mmprojUrls?: string[];
+      fileName?: string;
+      mmprojFileName?: string;
       downloadUrl?: string;
     }) => ({
       status: 'ready' as const,
-      modelId: options.modelId || 'gemma-3-multimodal-int4',
-      version: options.version || '1.0.0',
-      filePath: '/storage/emulated/0/Android/data/com.tesis.asistente/files/models/gemma-3-multimodal-int4.task',
-      fileSizeBytes: 5153960755,
+      modelId: options.modelId || 'gemma-4-26b-a4b-it-iq2',
+      version: options.version || '2.0.0',
+      filePath: '/storage/emulated/0/Android/data/com.tesis.asistente/files/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
+      mmprojPath: '/storage/emulated/0/Android/data/com.tesis.asistente/files/models/gemma-4-26B-mmproj-BF16.gguf',
+      fileSizeBytes: 9922480608,
+      progressPercent: 100,
+    }),
+    getLocalModelDownloadProgress: async () => ({
+      status: 'ready' as const,
+      progressPercent: 100,
+      downloadedBytes: 9922480608,
+      totalBytes: 9922480608,
     }),
     speak: async (_options: { text: string; rate?: number }) => ({ success: true }),
     stopSpeaking: async () => ({ success: true }),

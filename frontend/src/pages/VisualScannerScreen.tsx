@@ -7,7 +7,6 @@ import {
   Pause,
   RotateCcw,
   ArrowLeft,
-  Camera as CameraIcon,
   Loader2,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
@@ -16,11 +15,11 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
-import { FALLBACK_LAN_URL, fetchWithApiFallback } from '../config/api';
+import { fetchWithApiFallback } from '../config/api';
 
 export const VisualScannerScreen: React.FC = () => {
   const navigate = useNavigate();
-  const { triggerFieldFeedback } = useApp();
+  const { triggerFieldFeedback, localModelStatus, localModelProgress } = useApp();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'text' | 'object'>('text');
@@ -36,8 +35,8 @@ export const VisualScannerScreen: React.FC = () => {
   const [describedObject, setDescribedObject] = useState(
     'Presiona el botón de subir volumen para describir el objeto frente a ti.'
   );
-  const [modelSyncing, setModelSyncing] = useState(false);
 
+  const viewfinderRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const announcedCameraRef = useRef(false);
@@ -45,6 +44,9 @@ export const VisualScannerScreen: React.FC = () => {
   const isProcessingRef = useRef(false);
   const isLocalAiModeRef = useRef(false);
   const isAnnouncingToastRef = useRef(false);
+  const isGreetingRef = useRef(false);
+
+  const modelSyncing = localModelStatus === 'downloading';
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -63,7 +65,8 @@ export const VisualScannerScreen: React.FC = () => {
    * completamente de hablar más una pausa de 1.2 segundos antes de permitir capturas.
    */
   const activateLocalAiModeWithToast = useCallback(async () => {
-    if (isLocalAiModeRef.current || isAnnouncingToastRef.current) return;
+    // Nunca interrumpir la locución inicial de bienvenida ni otra notificación activa
+    if (isLocalAiModeRef.current || isAnnouncingToastRef.current || isGreetingRef.current) return;
 
     setIsLocalAiMode(true);
     isLocalAiModeRef.current = true;
@@ -143,7 +146,12 @@ export const VisualScannerScreen: React.FC = () => {
     window.addEventListener('offline', handleOffline);
 
     const intervalId = setInterval(async () => {
-      if (isProcessingRef.current || isAnnouncingToastRef.current || !announcedCameraRef.current) {
+      if (
+        isProcessingRef.current ||
+        isAnnouncingToastRef.current ||
+        isGreetingRef.current ||
+        !announcedCameraRef.current
+      ) {
         return;
       }
       try {
@@ -164,36 +172,6 @@ export const VisualScannerScreen: React.FC = () => {
       clearInterval(intervalId);
     };
   }, [activateLocalAiModeWithToast, verifyConnectivityWithoutFrame]);
-
-  // Escuchar finalización de descarga del modelo local en segundo plano (una sola vez)
-  useEffect(() => {
-    let sub: any = null;
-    try {
-      sub = HardwareControls.addListener('localModelSyncComplete', () => {
-        setModelSyncing(false);
-        showToast('Modelo de IA local Gemma 3 descargado y listo en el teléfono.', 'success');
-      });
-    } catch {}
-
-    // Verificar silenciosamente al montar si el modelo local ya está en el teléfono
-    if (Capacitor.isNativePlatform()) {
-      HardwareControls.checkOrSyncLocalModel({
-        modelId: 'gemma-3-multimodal-int4',
-        version: '1.0.0',
-        downloadUrl: `${FALLBACK_LAN_URL}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
-      })
-        .then((res) => {
-          if (res.status === 'ready') {
-            setModelSyncing(false);
-          }
-        })
-        .catch(() => {});
-    }
-
-    return () => {
-      if (sub && sub.remove) sub.remove();
-    };
-  }, [showToast]);
 
   // Iniciar cámara en tiempo real al entrar a la vista y validar disponibilidad de red/modelos
   useEffect(() => {
@@ -238,16 +216,22 @@ export const VisualScannerScreen: React.FC = () => {
 
         if (!announcedCameraRef.current) {
           announcedCameraRef.current = true;
-          await globalVoiceEngine.speak(
-            'Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen.'
-          );
-          // Pausa breve tras el saludo inicial antes de verificar conexión a internet / IA local
-          await new Promise((resolve) => setTimeout(resolve, 650));
+          isGreetingRef.current = true;
+          try {
+            await globalVoiceEngine.speak(
+              'Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen.'
+            );
+          } finally {
+            isGreetingRef.current = false;
+          }
+          // Pausa de cortesía después de terminar completamente la bienvenida antes de revisar red
+          await new Promise((resolve) => setTimeout(resolve, 750));
           if (isMounted) {
             await verifyConnectivityWithoutFrame();
           }
         }
       } catch (err: any) {
+        isGreetingRef.current = false;
         console.error('Error al iniciar cámara en vivo:', err);
         if (isMounted) {
           setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
@@ -259,6 +243,7 @@ export const VisualScannerScreen: React.FC = () => {
 
     return () => {
       isMounted = false;
+      isGreetingRef.current = false;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
@@ -267,33 +252,60 @@ export const VisualScannerScreen: React.FC = () => {
     };
   }, [verifyConnectivityWithoutFrame]);
 
-  // Extraer el frame actual del elemento <video> como JPEG en Base64
+  // Extraer EXACTAMENTE el área visible del contenedor grande de la cámara (compensando object-cover)
   const captureVideoFrameBase64 = (): string | null => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
       return null;
     }
 
-    const maxDim = 960;
-    let width = video.videoWidth;
-    let height = video.videoHeight;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
 
-    if (width > height && width > maxDim) {
-      height = Math.round((height * maxDim) / width);
-      width = maxDim;
-    } else if (height >= width && height > maxDim) {
-      width = Math.round((width * maxDim) / height);
-      height = maxDim;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    const container = viewfinderRef.current;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const containerAspect = rect.width / rect.height;
+        const videoAspect = vw / vh;
+
+        if (videoAspect > containerAspect) {
+          // El sensor de cámara es más ancho que el cuadro visible -> recortar bordes izquierdo/derecho ocultos
+          sw = Math.round(vh * containerAspect);
+          sx = Math.round((vw - sw) / 2);
+        } else if (videoAspect < containerAspect) {
+          // El sensor es más alto (vertical) que el cuadro visible -> recortar franja superior/inferior oculta
+          sh = Math.round(vw / containerAspect);
+          sy = Math.round((vh - sh) / 2);
+        }
+      }
+    }
+
+    const maxDim = 960;
+    let targetW = sw;
+    let targetH = sh;
+
+    if (targetW > targetH && targetW > maxDim) {
+      targetH = Math.round((targetH * maxDim) / targetW);
+      targetW = maxDim;
+    } else if (targetH >= targetW && targetH > maxDim) {
+      targetW = Math.round((targetW * maxDim) / targetH);
+      targetH = maxDim;
     }
 
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = targetW;
+    canvas.height = targetH;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.drawImage(video, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.82);
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    return canvas.toDataURL('image/jpeg', 0.85);
   };
 
   const executeLocalPhoneAiCapture = useCallback(
@@ -538,7 +550,10 @@ export const VisualScannerScreen: React.FC = () => {
       </div>
 
       {/* Live Camera Viewfinder */}
-      <div className="bg-[#1C2B38] rounded-3xl overflow-hidden text-white shadow-lg relative min-h-[240px] flex flex-col justify-between border-2 border-[#2B5784]">
+      <div
+        ref={viewfinderRef}
+        className="bg-[#1C2B38] rounded-3xl overflow-hidden text-white shadow-lg relative min-h-[240px] flex flex-col justify-between border-2 border-[#2B5784]"
+      >
         {/* Real-time Video Element */}
         <video
           ref={videoRef}
@@ -565,7 +580,7 @@ export const VisualScannerScreen: React.FC = () => {
             }`}
           >
             {modelSyncing
-              ? '● Sincronizando IA...'
+              ? `● Descargando IA (${localModelProgress}%)`
               : isLocalAiMode
               ? '● IA Local Activa'
               : cameraReady
@@ -574,7 +589,7 @@ export const VisualScannerScreen: React.FC = () => {
           </span>
         </div>
 
-        {/* Center Reticle / Processing Indicator */}
+        {/* Center Processing / Error Overlay (Sin recuadro verde restrictivo: todo el visor es el área de captura) */}
         <div className="relative z-10 my-auto mx-auto p-4 text-center">
           {isProcessing ? (
             <div className="bg-black/75 backdrop-blur-xs border-2 border-amber-400 rounded-2xl px-5 py-4 flex flex-col items-center gap-2">
@@ -585,11 +600,7 @@ export const VisualScannerScreen: React.FC = () => {
             <div className="bg-red-950/85 border border-red-400 rounded-2xl px-4 py-3 max-w-[260px]">
               <p className="text-xs font-bold text-red-200">{cameraError}</p>
             </div>
-          ) : (
-            <div className="w-48 h-32 border-2 border-dashed border-emerald-400/80 rounded-2xl flex items-center justify-center bg-black/20">
-              <CameraIcon className="w-7 h-7 text-emerald-300/80" />
-            </div>
-          )}
+          ) : null}
         </div>
 
         {/* Bottom Instruction Bar inside Camera */}

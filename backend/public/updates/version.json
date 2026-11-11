@@ -1,14 +1,18 @@
 {
-  "version": "1.0.33",
-  "apkUrl": "https://guitars-respectively-int-news.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.33",
-  "updatedAt": "2026-11-10T02:06:00.884Z",
+  "version": "1.0.37",
+  "apkUrl": "https://matching-buck-spreading-nicole.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.37",
+  "updatedAt": "2026-11-11T03:11:03.055Z",
   "mandatory": true,
   "localModel": {
-    "modelId": "gemma-3-multimodal-int4",
-    "version": "1.0.0",
-    "fileName": "gemma-3-12b-it-Q4_K_M.gguf",
-    "downloadUrl": "http://192.168.1.5:3000/public/models/gemma-3-12b-it-Q4_K_M.gguf",
-    "sizeBytes": 7300778336
+    "modelId": "gemma-4-26b-a4b-it-iq2",
+    "version": "2.0.0",
+    "fileName": "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
+    "mmprojFileName": "gemma-4-26B-mmproj-BF16.gguf",
+    "downloadUrl": "https://matching-buck-spreading-nicole.trycloudflare.com/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
+    "mmprojUrl": "https://matching-buck-spreading-nicole.trycloudflare.com/public/models/gemma-4-26B-mmproj-BF16.gguf",
+    "directDownloadUrl": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
+    "directMmprojUrl": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf",
+    "sizeBytes": 9922480608
   }
 }
