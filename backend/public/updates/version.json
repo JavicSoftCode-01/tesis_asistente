@@ -1,7 +1,14 @@
 {
-  "version": "1.0.30",
-  "apkUrl": "http://10.39.207.111:3000/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.30",
-  "updatedAt": "2026-11-09T20:47:21.264Z",
-  "mandatory": true
+  "version": "1.0.33",
+  "apkUrl": "https://guitars-respectively-int-news.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.33",
+  "updatedAt": "2026-11-10T02:06:00.884Z",
+  "mandatory": true,
+  "localModel": {
+    "modelId": "gemma-3-multimodal-int4",
+    "version": "1.0.0",
+    "fileName": "gemma-3-12b-it-Q4_K_M.gguf",
+    "downloadUrl": "http://192.168.1.5:3000/public/models/gemma-3-12b-it-Q4_K_M.gguf",
+    "sizeBytes": 7300778336
+  }
 }

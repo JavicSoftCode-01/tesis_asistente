@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
@@ -9,6 +10,50 @@ const rootDir = path.resolve(__dirname, '..', '..');
 const frontendDir = path.resolve(__dirname, '..');
 const androidDir = path.resolve(frontendDir, 'android');
 const pkgPath = path.resolve(frontendDir, 'package.json');
+const backendUpdatesDir = path.resolve(rootDir, 'backend', 'public', 'updates');
+
+// 0. Detectar IP LAN local y URL activa del túnel ANTES de compilar Vite
+function detectLanIp() {
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal && !net.address.startsWith('172.')) {
+        return net.address;
+      }
+    }
+  }
+  return '192.168.1.5';
+}
+
+const lanIp = detectLanIp();
+const lanUrl = `http://${lanIp}:3000`;
+let activeBaseUrl = lanUrl;
+
+const activeTunnelFile = path.resolve(backendUpdatesDir, 'active-tunnel-url.txt');
+if (fs.existsSync(activeTunnelFile)) {
+  try {
+    const tunnelUrl = fs.readFileSync(activeTunnelFile, 'utf8').trim();
+    if (tunnelUrl.startsWith('https://')) {
+      activeBaseUrl = tunnelUrl;
+    }
+  } catch (_) {}
+}
+
+// Actualizar src/config/api.ts antes de npm run build para que el bundle lleve las URLs reales
+const apiTsPath = path.resolve(frontendDir, 'src', 'config', 'api.ts');
+if (fs.existsSync(apiTsPath)) {
+  let apiTs = fs.readFileSync(apiTsPath, 'utf8');
+  apiTs = apiTs.replace(
+    /const FALLBACK_GLOBAL_URL = '[^']*';/,
+    `const FALLBACK_GLOBAL_URL = '${activeBaseUrl}';`
+  );
+  apiTs = apiTs.replace(
+    /export const FALLBACK_LAN_URL = '[^']*';/,
+    `export const FALLBACK_LAN_URL = '${lanUrl}';`
+  );
+  fs.writeFileSync(apiTsPath, apiTs);
+  console.log(`[Config] API_BASE_URL inyectada en bundle: ${activeBaseUrl} (Respaldo LAN: ${lanUrl})`);
+}
 
 // 1. Leer version actual de package.json
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
@@ -89,35 +134,23 @@ if (fs.existsSync(sourceApk)) {
   console.log(`========================================\n`);
 
   // Copiar también a la carpeta pública del backend para auto-actualización
-  const backendUpdatesDir = path.resolve(rootDir, 'backend', 'public', 'updates');
   if (fs.existsSync(backendUpdatesDir)) {
     const backendApkPath = path.resolve(backendUpdatesDir, 'AsistenteVisual.apk');
     const versionJsonPath = path.resolve(backendUpdatesDir, 'version.json');
     fs.copyFileSync(sourceApk, backendApkPath);
-    
-    const activeTunnelFile = path.resolve(backendUpdatesDir, 'active-tunnel-url.txt');
-    let baseUrl = 'http://10.39.207.111:3000';
-    if (fs.existsSync(activeTunnelFile)) {
-      try {
-        const tunnelUrl = fs.readFileSync(activeTunnelFile, 'utf8').trim();
-        if (tunnelUrl.startsWith('https://')) {
-          baseUrl = tunnelUrl;
-        }
-      } catch (_) {}
-    }
 
     const versionPayload = {
       version,
-      apkUrl: `${baseUrl}/public/updates/AsistenteVisual.apk`,
+      apkUrl: `${activeBaseUrl}/public/updates/AsistenteVisual.apk`,
       changelog: `Actualización requerida v${version}`,
       updatedAt: new Date().toISOString(),
       mandatory: true,
       localModel: {
         modelId: 'gemma-3-multimodal-int4',
         version: '1.0.0',
-        fileName: 'gemma-3-multimodal-int4.task',
-        downloadUrl: `${baseUrl}/public/models/gemma-3-multimodal-int4.task`,
-        sizeBytes: 5153960755,
+        fileName: 'gemma-3-12b-it-Q4_K_M.gguf',
+        downloadUrl: `${lanUrl}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
+        sizeBytes: 7300778336,
       },
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));

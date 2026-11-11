@@ -16,9 +16,7 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
-import { API_BASE_URL } from '../config/api';
-
-const BACKEND_BASE_URL = API_BASE_URL;
+import { FALLBACK_LAN_URL, fetchWithApiFallback } from '../config/api';
 
 export const VisualScannerScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -103,8 +101,8 @@ export const VisualScannerScreen: React.FC = () => {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch(`${BACKEND_BASE_URL}/api/vision/status`, {
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const res = await fetchWithApiFallback('/api/vision/status', {
         method: 'GET',
         signal: controller.signal,
       });
@@ -166,6 +164,36 @@ export const VisualScannerScreen: React.FC = () => {
       clearInterval(intervalId);
     };
   }, [activateLocalAiModeWithToast, verifyConnectivityWithoutFrame]);
+
+  // Escuchar finalización de descarga del modelo local en segundo plano (una sola vez)
+  useEffect(() => {
+    let sub: any = null;
+    try {
+      sub = HardwareControls.addListener('localModelSyncComplete', () => {
+        setModelSyncing(false);
+        showToast('Modelo de IA local Gemma 3 descargado y listo en el teléfono.', 'success');
+      });
+    } catch {}
+
+    // Verificar silenciosamente al montar si el modelo local ya está en el teléfono
+    if (Capacitor.isNativePlatform()) {
+      HardwareControls.checkOrSyncLocalModel({
+        modelId: 'gemma-3-multimodal-int4',
+        version: '1.0.0',
+        downloadUrl: `${FALLBACK_LAN_URL}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
+      })
+        .then((res) => {
+          if (res.status === 'ready') {
+            setModelSyncing(false);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      if (sub && sub.remove) sub.remove();
+    };
+  }, [showToast]);
 
   // Iniciar cámara en tiempo real al entrar a la vista y validar disponibilidad de red/modelos
   useEffect(() => {
@@ -271,21 +299,6 @@ export const VisualScannerScreen: React.FC = () => {
   const executeLocalPhoneAiCapture = useCallback(
     async (frameBase64: string, currentMode: 'text' | 'object') => {
       try {
-        // 1. Verificar si el modelo multimodal local Gemma 3 está sincronizado
-        const syncStatus = await HardwareControls.checkOrSyncLocalModel({
-          modelId: 'gemma-3-multimodal-int4',
-          version: '1.0.0',
-          downloadUrl: `${BACKEND_BASE_URL}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
-        });
-
-        if (syncStatus.status === 'downloading') {
-          setModelSyncing(true);
-          await globalVoiceEngine.speak(
-            'Descargando modelo de inteligencia artificial de alta precisión para uso sin internet. Por favor espere.'
-          );
-          showToast('Sincronizando modelo IA local...', 'info');
-        }
-
         await globalVoiceEngine.speak('Analizando con modelo local...');
         const offlineRes = await HardwareControls.analyzeImageOffline({
           imageBase64: frameBase64,
@@ -304,10 +317,17 @@ export const VisualScannerScreen: React.FC = () => {
           setDescribedObject(resultText);
         }
 
+        // Apagar indicador amarillo de "Analizando con IA..." inmediatamente al obtener el texto,
+        // ANTES de que el teléfono empiece a hablar por voz alta.
+        setIsProcessing(false);
+        isProcessingRef.current = false;
+
         setIsPlaying(true);
         await globalVoiceEngine.speak(resultText);
         setIsPlaying(false);
       } catch (localErr) {
+        setIsProcessing(false);
+        isProcessingRef.current = false;
         console.error('Error en ejecución de modelo IA local:', localErr);
         showToast('No se pudo procesar la foto con el modelo local. Intenta de nuevo.', 'error');
       }
@@ -357,10 +377,8 @@ export const VisualScannerScreen: React.FC = () => {
     globalVoiceEngine.triggerHapticVibration(90);
     await globalVoiceEngine.playSoftBeep(880, 120);
 
-    const endpoint =
-      currentMode === 'text'
-        ? `${BACKEND_BASE_URL}/api/vision/ocr-scan`
-        : `${BACKEND_BASE_URL}/api/vision/describe`;
+    const endpointPath =
+      currentMode === 'text' ? '/api/vision/ocr-scan' : '/api/vision/describe';
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 14000);
@@ -368,7 +386,7 @@ export const VisualScannerScreen: React.FC = () => {
     try {
       await globalVoiceEngine.speak('Analizando imagen...');
 
-      const res = await fetch(endpoint, {
+      const res = await fetchWithApiFallback(endpointPath, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -402,15 +420,24 @@ export const VisualScannerScreen: React.FC = () => {
           });
         }
 
+        // Apagar el cuadro amarillo "Analizando con IA..." inmediatamente al recibir la respuesta,
+        // ANTES de comenzar la lectura en voz alta.
+        setIsProcessing(false);
+        isProcessingRef.current = false;
+
         setIsPlaying(true);
         await globalVoiceEngine.speak(resultText);
         setIsPlaying(false);
       } else {
+        setIsProcessing(false);
+        isProcessingRef.current = false;
         // Fallo de todos los modelos en la nube -> activar Modo de IA Local y esperar a que el Toast termine de hablar
         await activateLocalAiModeWithToast();
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
+      setIsProcessing(false);
+      isProcessingRef.current = false;
       console.error('Error al consultar servicio de visión en la nube:', err);
       // Sin internet o servidor inalcanzable -> activar Modo de IA Local y esperar a que el Toast termine de hablar
       await activateLocalAiModeWithToast();

@@ -4,10 +4,39 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'http://10.39.207.111:3000';
+const FALLBACK_GLOBAL_URL = 'https://guitars-respectively-int-news.trycloudflare.com';
+export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
 
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL || FALLBACK_GLOBAL_URL;
+
+/**
+ * Realiza una petición HTTP probando primero el túnel global HTTPS (API_BASE_URL)
+ * y, si falla por red/túnel caído, reintenta automáticamente contra la IP LAN local (FALLBACK_LAN_URL).
+ */
+export async function fetchWithApiFallback(
+  pathOrUrl: string,
+  options?: RequestInit
+): Promise<Response> {
+  const relativePath = pathOrUrl.startsWith('http')
+    ? pathOrUrl.replace(API_BASE_URL, '').replace(FALLBACK_LAN_URL, '')
+    : pathOrUrl;
+
+  const primaryUrl = `${API_BASE_URL}${relativePath}`;
+  try {
+    const res = await fetch(primaryUrl, options);
+    // Si Cloudflare devuelve 530 / 502 (túnel reiniciado), probar IP LAN
+    if (res.status === 530 || res.status === 502) {
+      throw new Error(`Tunnel HTTP ${res.status}`);
+    }
+    return res;
+  } catch (primaryErr) {
+    if (API_BASE_URL !== FALLBACK_LAN_URL) {
+      return fetch(`${FALLBACK_LAN_URL}${relativePath}`, options);
+    }
+    throw primaryErr;
+  }
+}
 
 export const ENDPOINTS = {
   health: `${API_BASE_URL}/health`,

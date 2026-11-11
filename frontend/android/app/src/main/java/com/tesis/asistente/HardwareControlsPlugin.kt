@@ -41,6 +41,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
 
     companion object {
         private var instance: HardwareControlsPlugin? = null
+        @Volatile
+        private var activeModelDownloadId: Long = -1L
 
         fun notifyVolumeKey(key: String) {
             instance?.let { plugin ->
@@ -157,6 +159,13 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
 
         // Eliminar letras mayúsculas o consonantes sueltas de 1 carácter producto de ruido de bordes OCR
         cleaned = Regex("(?<=\\s)[B-DF-HJ-NP-TV-Z](?=\\s)").replace(cleaned, "")
+
+        // Eliminar fragmentos de URLs, nombres de archivo o barra de herramientas de navegadores/editores
+        cleaned = cleaned
+            .replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\b\\S*google\\s*com/document/\\S*", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\b\\S+\\.(docx?|pdf|xlsx?|txt)\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\b(archivo|editar|ver|insertar|formato|herramientas|extensiones|ayuda|zotero|calibri|arial|encabezado)\\b", RegexOption.IGNORE_CASE), " ")
 
         return cleaned.replace(Regex("\\s+"), " ").trim()
     }
@@ -481,11 +490,15 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         }
 
         val versionMetaFile = File(modelsDir, "current_model.json")
-        val modelFile = File(modelsDir, "gemma-3-12b-it-Q4_K_M.gguf")
-        val mmprojFile = File(modelsDir, "mmproj-BF16.gguf")
+        val targetFileName = if (!downloadUrl.isNullOrBlank()) {
+            downloadUrl.substringAfterLast("/").takeIf { it.isNotBlank() } ?: "gemma-3-12b-it-Q4_K_M.gguf"
+        } else {
+            "gemma-3-12b-it-Q4_K_M.gguf"
+        }
+        val modelFile = File(modelsDir, targetFileName)
 
         var isModelValid = false
-        if (versionMetaFile.exists() && modelFile.exists() && modelFile.length() > 1024 * 1024 * 1000 && mmprojFile.exists()) {
+        if (versionMetaFile.exists() && modelFile.exists() && modelFile.length() > 1024L * 1024L * 100L) {
             try {
                 val jsonStr = versionMetaFile.readText()
                 val meta = org.json.JSONObject(jsonStr)
@@ -501,19 +514,40 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 put("modelId", targetModelId)
                 put("version", targetVersion)
                 put("filePath", modelFile.absolutePath)
-                put("mmprojPath", mmprojFile.absolutePath)
                 put("fileSizeBytes", modelFile.length())
             }
             return call.resolve(res)
         }
 
-        // Si existe un modelo antiguo (ML Kit antiguo o versión previa), eliminarlo automáticamente
-        if (modelsDir.exists()) {
-            modelsDir.listFiles()?.forEach { file ->
-                try {
-                    file.delete()
-                } catch (_: Exception) {}
-            }
+        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+
+        // Verificar si ya hay una descarga en curso para NO borrarla ni duplicar notificaciones
+        if (activeModelDownloadId != -1L) {
+            try {
+                val query = android.app.DownloadManager.Query().setFilterById(activeModelDownloadId)
+                val cursor = downloadManager.query(query)
+                cursor?.use {
+                    if (it.moveToFirst()) {
+                        val statusIdx = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+                        if (statusIdx >= 0) {
+                            val st = it.getInt(statusIdx)
+                            if (st == android.app.DownloadManager.STATUS_RUNNING ||
+                                st == android.app.DownloadManager.STATUS_PENDING ||
+                                st == android.app.DownloadManager.STATUS_PAUSED
+                            ) {
+                                val res = JSObject().apply {
+                                    put("status", "downloading")
+                                    put("downloadId", activeModelDownloadId)
+                                    put("modelId", targetModelId)
+                                    put("version", targetVersion)
+                                }
+                                return call.resolve(res)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            activeModelDownloadId = -1L
         }
 
         if (downloadUrl.isNullOrBlank()) {
@@ -524,36 +558,49 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             return call.resolve(res)
         }
 
+        // Eliminar únicamente versiones antiguas si no hay descarga activa en curso
+        if (modelsDir.exists()) {
+            modelsDir.listFiles()?.forEach { file ->
+                try {
+                    file.delete()
+                } catch (_: Exception) {}
+            }
+        }
+
         try {
-            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val uri = android.net.Uri.parse(downloadUrl)
 
             val request = android.app.DownloadManager.Request(uri).apply {
                 setTitle("Modelo IA Multimodal Gemma 3")
                 setDescription("Descargando pesos neuronales para uso sin internet...")
                 setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
-                setDestinationInExternalFilesDir(context, null, "models/${targetModelId}.task")
+                setDestinationInExternalFilesDir(context, null, "models/$targetFileName")
             }
 
             val downloadId = downloadManager.enqueue(request)
+            activeModelDownloadId = downloadId
 
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(recvContext: Context?, intent: Intent?) {
                     if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE == intent?.action) {
                         val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
                         if (id == downloadId) {
+                            activeModelDownloadId = -1L
                             try {
-                                val meta = org.json.JSONObject().apply {
-                                    put("modelId", targetModelId)
-                                    put("version", targetVersion)
-                                    put("installedAt", System.currentTimeMillis())
+                                if (modelFile.exists() && modelFile.length() > 1024L * 1024L * 100L) {
+                                    val meta = org.json.JSONObject().apply {
+                                        put("modelId", targetModelId)
+                                        put("version", targetVersion)
+                                        put("fileName", targetFileName)
+                                        put("installedAt", System.currentTimeMillis())
+                                    }
+                                    versionMetaFile.writeText(meta.toString())
+                                    notifyListeners("localModelSyncComplete", JSObject().apply {
+                                        put("success", true)
+                                        put("modelId", targetModelId)
+                                        put("version", targetVersion)
+                                    })
                                 }
-                                versionMetaFile.writeText(meta.toString())
-                                notifyListeners("localModelSyncComplete", JSObject().apply {
-                                    put("success", true)
-                                    put("modelId", targetModelId)
-                                    put("version", targetVersion)
-                                })
                             } catch (_: Exception) {}
                             finally {
                                 try {

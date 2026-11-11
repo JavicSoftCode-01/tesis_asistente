@@ -20,9 +20,9 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       statusCode: 200,
       modelId: 'gemma-3-multimodal-int4',
       version: '1.0.0',
-      fileName: 'gemma-3-multimodal-int4.task',
-      downloadUrl: '/public/models/gemma-3-multimodal-int4.task',
-      sizeBytes: 5153960755,
+      fileName: 'gemma-3-12b-it-Q4_K_M.gguf',
+      downloadUrl: '/public/models/gemma-3-12b-it-Q4_K_M.gguf',
+      sizeBytes: 7300778336,
       sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
     });
   });
