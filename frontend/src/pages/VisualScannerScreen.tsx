@@ -19,7 +19,7 @@ import { fetchWithApiFallback } from '../config/api';
 
 export const VisualScannerScreen: React.FC = () => {
   const navigate = useNavigate();
-  const { triggerFieldFeedback, localModelStatus, localModelProgress } = useApp();
+  const { triggerFieldFeedback } = useApp();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'text' | 'object'>('text');
@@ -46,8 +46,6 @@ export const VisualScannerScreen: React.FC = () => {
   const isAnnouncingToastRef = useRef(false);
   const isGreetingRef = useRef(false);
 
-  const modelSyncing = localModelStatus === 'downloading';
-
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
@@ -65,8 +63,15 @@ export const VisualScannerScreen: React.FC = () => {
    * completamente de hablar más una pausa de 1.2 segundos antes de permitir capturas.
    */
   const activateLocalAiModeWithToast = useCallback(async () => {
-    // Nunca interrumpir la locución inicial de bienvenida ni otra notificación activa
-    if (isLocalAiModeRef.current || isAnnouncingToastRef.current || isGreetingRef.current) return;
+    // Nunca interrumpir la locución inicial, otra notificación activa o si el usuario salió de la app a otra aplicación
+    if (
+      isLocalAiModeRef.current ||
+      isAnnouncingToastRef.current ||
+      isGreetingRef.current ||
+      (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+    ) {
+      return;
+    }
 
     setIsLocalAiMode(true);
     isLocalAiModeRef.current = true;
@@ -86,92 +91,48 @@ export const VisualScannerScreen: React.FC = () => {
     }
   }, [showToast]);
 
-  /**
-   * Verifica proactivamente (sin enviar ningún frame de foto) si el teléfono tiene
-   * conexión a Wi-Fi / Datos Móviles y si los modelos en la nube están alcanzables.
-   */
-  const verifyConnectivityWithoutFrame = useCallback(async (): Promise<boolean> => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        await activateLocalAiModeWithToast();
-        return false;
-      }
-
-      const netStatus = await HardwareControls.checkInternetStatus();
-      if (!netStatus.online) {
-        await activateLocalAiModeWithToast();
-        return false;
-      }
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetchWithApiFallback('/api/vision/status', {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (!res.ok) {
-        await activateLocalAiModeWithToast();
-        return false;
-      }
-
-      const data = await res.json();
-      if (data?.cloudAvailable === false) {
-        await activateLocalAiModeWithToast();
-        return false;
-      }
-
-      if (isLocalAiModeRef.current) {
-        setIsLocalAiMode(false);
-        isLocalAiModeRef.current = false;
-      }
-      return true;
-    } catch {
-      await activateLocalAiModeWithToast();
-      return false;
-    }
-  }, [activateLocalAiModeWithToast]);
-
-  // Monitoreo continuo y eventos de red (Wi-Fi / Datos Móviles) sin necesidad de tomar foto
+  // Monitoreo silencioso de red en primer plano (nunca interrumpe otras apps en segundo plano)
   useEffect(() => {
-    const handleOnline = () => {
-      verifyConnectivityWithoutFrame();
+    const handleOnline = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const net = await HardwareControls.checkInternetStatus();
+        if (net.online && isLocalAiModeRef.current) {
+          setIsLocalAiMode(false);
+          isLocalAiModeRef.current = false;
+        }
+      } catch {}
     };
+
     const handleOffline = () => {
-      activateLocalAiModeWithToast();
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      // Cambiar solo la píldora a amarillo silenciosamente sin hablar por encima de nada
+      setIsLocalAiMode(true);
+      isLocalAiModeRef.current = true;
+    };
+
+    const handleVisibilityChange = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        // Silenciar inmediatamente cualquier audio nativo/web si el usuario minimizó la app
+        HardwareControls.stopSpeaking().catch(() => {});
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      } else {
+        await handleOnline();
+      }
     };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
-    const intervalId = setInterval(async () => {
-      if (
-        isProcessingRef.current ||
-        isAnnouncingToastRef.current ||
-        isGreetingRef.current ||
-        !announcedCameraRef.current
-      ) {
-        return;
-      }
-      try {
-        const net = await HardwareControls.checkInternetStatus();
-        if (!net.online && !isLocalAiModeRef.current) {
-          await activateLocalAiModeWithToast();
-        } else if (net.online && isLocalAiModeRef.current) {
-          await verifyConnectivityWithoutFrame();
-        }
-      } catch {
-        // Ignorar errores de sondeo
-      }
-    }, 3500);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [activateLocalAiModeWithToast, verifyConnectivityWithoutFrame]);
+  }, []);
 
   // Iniciar cámara en tiempo real al entrar a la vista y validar disponibilidad de red/modelos
   useEffect(() => {
@@ -224,10 +185,16 @@ export const VisualScannerScreen: React.FC = () => {
           } finally {
             isGreetingRef.current = false;
           }
-          // Pausa de cortesía después de terminar completamente la bienvenida antes de revisar red
-          await new Promise((resolve) => setTimeout(resolve, 750));
-          if (isMounted) {
-            await verifyConnectivityWithoutFrame();
+          // Pausa breve y verificación SILENCIOSA (no habla al entrar ni al minimizar; solo ajusta indicador si ya estaba offline)
+          await new Promise((resolve) => setTimeout(resolve, 650));
+          if (isMounted && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+            try {
+              const net = await HardwareControls.checkInternetStatus();
+              if (!net.online || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+                setIsLocalAiMode(true);
+                isLocalAiModeRef.current = true;
+              }
+            } catch {}
           }
         }
       } catch (err: any) {
@@ -250,7 +217,7 @@ export const VisualScannerScreen: React.FC = () => {
       }
       HardwareControls.stopSpeaking().catch(() => {});
     };
-  }, [verifyConnectivityWithoutFrame]);
+  }, []);
 
   // Extraer EXACTAMENTE el área visible del contenedor grande de la cámara (compensando object-cover)
   const captureVideoFrameBase64 = (): string | null => {
@@ -334,9 +301,11 @@ export const VisualScannerScreen: React.FC = () => {
         setIsProcessing(false);
         isProcessingRef.current = false;
 
-        setIsPlaying(true);
-        await globalVoiceEngine.speak(resultText);
-        setIsPlaying(false);
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          setIsPlaying(true);
+          await globalVoiceEngine.speak(resultText);
+          setIsPlaying(false);
+        }
       } catch (localErr) {
         setIsProcessing(false);
         isProcessingRef.current = false;
@@ -437,9 +406,11 @@ export const VisualScannerScreen: React.FC = () => {
         setIsProcessing(false);
         isProcessingRef.current = false;
 
-        setIsPlaying(true);
-        await globalVoiceEngine.speak(resultText);
-        setIsPlaying(false);
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          setIsPlaying(true);
+          await globalVoiceEngine.speak(resultText);
+          setIsPlaying(false);
+        }
       } else {
         setIsProcessing(false);
         isProcessingRef.current = false;
@@ -570,22 +541,18 @@ export const VisualScannerScreen: React.FC = () => {
           </span>
           <span
             className={`bg-black/65 backdrop-blur-xs px-3 py-1 rounded-full font-bold ${
-              modelSyncing
-                ? 'text-cyan-300'
+              !cameraReady
+                ? 'text-slate-300'
                 : isLocalAiMode
                 ? 'text-amber-300'
-                : cameraReady
-                ? 'text-emerald-400'
-                : '○ Iniciando...'
+                : 'text-emerald-400'
             }`}
           >
-            {modelSyncing
-              ? `● Descargando IA (${localModelProgress}%)`
+            {!cameraReady
+              ? '○ Iniciando...'
               : isLocalAiMode
               ? '● IA Local Activa'
-              : cameraReady
-              ? '● Cámara en vivo'
-              : '○ Iniciando...'}
+              : '● IA Activa'}
           </span>
         </div>
 

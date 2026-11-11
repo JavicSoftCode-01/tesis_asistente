@@ -30,6 +30,10 @@ import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @CapacitorPlugin(name = "HardwareControls")
 class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
@@ -37,10 +41,15 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val pendingSpeechCalls = ConcurrentHashMap<String, PluginCall>()
+    private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var localVisionEngine: GemmaLocalVisionEngine? = null
 
     companion object {
         private var instance: HardwareControlsPlugin? = null
         private val networkExecutor = Executors.newSingleThreadExecutor()
+        private const val PREFS_MODEL_SYNC = "asistente_model_sync_prefs"
+        private const val KEY_MODEL_DOWNLOAD_ID = "model_download_id"
+        private const val KEY_MMPROJ_DOWNLOAD_ID = "mmproj_download_id"
         @Volatile
         private var activeModelDownloadId: Long = -1L
         @Volatile
@@ -74,6 +83,12 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         try {
             val appCtx = context?.applicationContext ?: context
             tts = TextToSpeech(appCtx, this)
+            if (appCtx != null) {
+                localVisionEngine = GemmaLocalVisionEngine(appCtx)
+                val prefs = appCtx.getSharedPreferences(PREFS_MODEL_SYNC, Context.MODE_PRIVATE)
+                activeModelDownloadId = prefs.getLong(KEY_MODEL_DOWNLOAD_ID, -1L)
+                activeMmprojDownloadId = prefs.getLong(KEY_MMPROJ_DOWNLOAD_ID, -1L)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -278,6 +293,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         try {
             tts?.stop()
             tts?.shutdown()
+            localVisionEngine?.release()
         } catch (_: Exception) {}
         super.handleOnDestroy()
     }
@@ -546,11 +562,67 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun saveDownloadIdPref(ctx: Context, key: String, id: Long) {
+        try {
+            ctx.getSharedPreferences(PREFS_MODEL_SYNC, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(key, id)
+                .apply()
+        } catch (_: Exception) {}
+    }
+
     /**
-     * Gestión global y anti-falsos-positivos del modelo multimodal Gemma 4 26B-A4B:
-     * - Se ejecuta desde que el usuario abre la app (Login / Registro).
-     * - Elimina automáticamente los modelos viejos (ej. Gemma 3 en S24 Ultra o A15).
-     * - Verifica por HTTP HEAD antes de mostrar la notificación para jamás crear barras infinitas falsas.
+     * Busca en DownloadManager TODAS las descargas activas/pausadas/completadas con ese título
+     * para impedir duplicados aunque la app haya sido cerrada o reiniciada tras apagarse el teléfono.
+     */
+    private fun findAndDeduplicateActiveDownload(
+        dm: android.app.DownloadManager,
+        expectedTitle: String,
+        savedId: Long
+    ): Pair<Long, Int>? {
+        val matching = mutableListOf<Triple<Long, Int, Long>>()
+        try {
+            val query = android.app.DownloadManager.Query()
+            val cursor = dm.query(query)
+            cursor?.use {
+                val idIdx = it.getColumnIndex(android.app.DownloadManager.COLUMN_ID)
+                val titleIdx = it.getColumnIndex(android.app.DownloadManager.COLUMN_TITLE)
+                val statusIdx = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+                val bytesIdx = it.getColumnIndex(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+
+                while (it.moveToNext()) {
+                    val id = if (idIdx >= 0) it.getLong(idIdx) else -1L
+                    val title = if (titleIdx >= 0) it.getString(titleIdx) ?: "" else ""
+                    val status = if (statusIdx >= 0) it.getInt(statusIdx) else 0
+                    val bytes = if (bytesIdx >= 0) it.getLong(bytesIdx) else 0L
+
+                    val isAlive = status == android.app.DownloadManager.STATUS_RUNNING ||
+                        status == android.app.DownloadManager.STATUS_PENDING ||
+                        status == android.app.DownloadManager.STATUS_PAUSED
+
+                    if (isAlive && (title == expectedTitle || id == savedId)) {
+                        matching.add(Triple(id, status, bytes))
+                    } else if (status == android.app.DownloadManager.STATUS_FAILED && (title == expectedTitle || id == savedId)) {
+                        try { dm.remove(id) } catch (_: Exception) {}
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        if (matching.isEmpty()) return null
+        // Conservar únicamente la descarga con más bytes descargados y purgar duplicados
+        matching.sortByDescending { it.third }
+        val primary = matching.first()
+        for (i in 1 until matching.size) {
+            try { dm.remove(matching[i].first) } catch (_: Exception) {}
+        }
+        return Pair(primary.first, primary.second)
+    }
+
+    /**
+     * Gestión global y anti-duplicados del modelo multimodal Gemma 4 26B-A4B:
+     * - Persiste IDs en SharedPreferences y escanea DownloadManager del sistema para NUNCA duplicar descargas.
+     * - Elimina únicamente versiones viejas (Gemma 3), jamás borra progreso parcial vivo aunque sea < 1GB.
      */
     @PluginMethod
     fun checkOrSyncLocalModel(call: PluginCall) {
@@ -580,27 +652,31 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             modelsDir.mkdirs()
         }
 
-        // Siempre limpiar modelos viejos (Gemma 3 / versiones obsoletas) apenas arranca la actualización
+        val downloadManager = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+
+        // Siempre limpiar modelos de versiones viejas (ej. Gemma 3) sin tocar archivos actuales ni en descarga
         cleanupObsoleteModels(modelsDir, targetFileName, targetMmprojName)
 
         val versionMetaFile = File(modelsDir, "current_model.json")
         val modelFile = File(modelsDir, targetFileName)
         val mmprojFile = File(modelsDir, targetMmprojName)
 
-        var isModelValid = false
-        if (versionMetaFile.exists() &&
-            modelFile.exists() && modelFile.length() > 1024L * 1024L * 1024L &&
-            mmprojFile.exists() && mmprojFile.length() > 1024L * 1024L * 500L
-        ) {
-            try {
-                val meta = org.json.JSONObject(versionMetaFile.readText())
-                if (meta.optString("modelId") == targetModelId && meta.optString("version") == targetVersion) {
-                    isModelValid = true
-                }
-            } catch (_: Exception) {}
-        }
+        // Si ambos archivos existen completos en disco (aunque se haya apagado el teléfono o faltado meta), validar y marcar ready
+        val hasFullFiles = modelFile.exists() && modelFile.length() > 8000L * 1024L * 1024L &&
+            mmprojFile.exists() && mmprojFile.length() > 1000L * 1024L * 1024L
 
-        if (isModelValid) {
+        if (hasFullFiles) {
+            try {
+                val meta = org.json.JSONObject().apply {
+                    put("modelId", targetModelId)
+                    put("version", targetVersion)
+                    put("fileName", targetFileName)
+                    put("mmprojFileName", targetMmprojName)
+                    put("installedAt", System.currentTimeMillis())
+                }
+                versionMetaFile.writeText(meta.toString())
+            } catch (_: Exception) {}
+
             return call.resolve(JSObject().apply {
                 put("status", "ready")
                 put("modelId", targetModelId)
@@ -612,37 +688,35 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             })
         }
 
-        val downloadManager = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        // Buscar descarga viva o pausada en DownloadManager (inmune a cierre de app o apagón de teléfono)
+        val existingModelDownload = findAndDeduplicateActiveDownload(
+            downloadManager,
+            "Modelo IA Gemma 4 26B-A4B",
+            activeModelDownloadId
+        )
+        if (existingModelDownload != null) {
+            activeModelDownloadId = existingModelDownload.first
+            saveDownloadIdPref(ctx, KEY_MODEL_DOWNLOAD_ID, activeModelDownloadId)
 
-        // Si ya hay descarga activa, reportar progreso real sin duplicar
-        if (activeModelDownloadId != -1L) {
+            var pct = 0
             try {
                 val cursor = downloadManager.query(android.app.DownloadManager.Query().setFilterById(activeModelDownloadId))
                 cursor?.use {
                     if (it.moveToFirst()) {
-                        val st = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
-                        if (st == android.app.DownloadManager.STATUS_RUNNING ||
-                            st == android.app.DownloadManager.STATUS_PENDING ||
-                            st == android.app.DownloadManager.STATUS_PAUSED
-                        ) {
-                            val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                            val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                            val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
-                            return call.resolve(JSObject().apply {
-                                put("status", "downloading")
-                                put("downloadId", activeModelDownloadId)
-                                put("modelId", targetModelId)
-                                put("version", targetVersion)
-                                put("progressPercent", pct)
-                            })
-                        } else if (st == android.app.DownloadManager.STATUS_FAILED) {
-                            // Limpiar descarga fallida para no dejar barra falsa
-                            downloadManager.remove(activeModelDownloadId)
-                        }
+                        val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        if (total > 0) pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 99)
                     }
                 }
             } catch (_: Exception) {}
-            activeModelDownloadId = -1L
+
+            return call.resolve(JSObject().apply {
+                put("status", "downloading")
+                put("downloadId", activeModelDownloadId)
+                put("modelId", targetModelId)
+                put("version", targetVersion)
+                put("progressPercent", pct)
+            })
         }
 
         if (downloadUrls.isEmpty()) {
@@ -666,46 +740,90 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             val reachableMmprojUrl = resolveReachableMirrorUrl(mmprojUrls)
 
             try {
-                // Borrar residuos parciales corruptos antes de iniciar una descarga limpia
-                if (modelFile.exists() && modelFile.length() < 1024L * 1024L * 1024L) {
-                    modelFile.delete()
-                }
-                if (mmprojFile.exists() && mmprojFile.length() < 1024L * 1024L * 500L) {
-                    mmprojFile.delete()
+                // Re-verificar justo antes de encolar para evitar condiciones de carrera entre llamadas paralelas
+                val raceCheck = findAndDeduplicateActiveDownload(
+                    downloadManager,
+                    "Modelo IA Gemma 4 26B-A4B",
+                    activeModelDownloadId
+                )
+                if (raceCheck != null) {
+                    activeModelDownloadId = raceCheck.first
+                    saveDownloadIdPref(ctx, KEY_MODEL_DOWNLOAD_ID, activeModelDownloadId)
+                    call.resolve(JSObject().apply {
+                        put("status", "downloading")
+                        put("downloadId", activeModelDownloadId)
+                        put("modelId", targetModelId)
+                        put("version", targetVersion)
+                        put("progressPercent", 1)
+                    })
+                    return@execute
                 }
 
-                // 1. Descargar proyector de visión si falta
-                if (!mmprojFile.exists() && reachableMmprojUrl != null) {
+                // 1. Descargar proyector de visión solo si no está completo y no hay descarga activa de mmproj
+                val isMmprojComplete = mmprojFile.exists() && mmprojFile.length() > 1000L * 1024L * 1024L
+                val existingMmproj = findAndDeduplicateActiveDownload(
+                    downloadManager,
+                    "Proyector Visión Gemma 4 26B",
+                    activeMmprojDownloadId
+                )
+                var launchedMmprojId = -1L
+                if (existingMmproj != null) {
+                    activeMmprojDownloadId = existingMmproj.first
+                    launchedMmprojId = existingMmproj.first
+                    saveDownloadIdPref(ctx, KEY_MMPROJ_DOWNLOAD_ID, activeMmprojDownloadId)
+                } else if (!isMmprojComplete && reachableMmprojUrl != null) {
+                    if (mmprojFile.exists()) mmprojFile.delete()
                     val mmReq = android.app.DownloadManager.Request(android.net.Uri.parse(reachableMmprojUrl)).apply {
                         setTitle("Proyector Visión Gemma 4 26B")
                         setDescription("Descargando módulo visual multimodal...")
                         setAllowedOverMetered(false)
+                        setAllowedOverRoaming(false)
                         setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
                         setDestinationInExternalFilesDir(ctx, null, "models/$targetMmprojName")
                     }
                     activeMmprojDownloadId = downloadManager.enqueue(mmReq)
+                    launchedMmprojId = activeMmprojDownloadId
+                    saveDownloadIdPref(ctx, KEY_MMPROJ_DOWNLOAD_ID, activeMmprojDownloadId)
                 }
 
-                // 2. Descargar pesos principales de Gemma 4 26B-A4B (pausa automática en datos móviles limitados y reanuda por Wi-Fi)
-                val request = android.app.DownloadManager.Request(android.net.Uri.parse(reachableModelUrl)).apply {
-                    setTitle("Modelo IA Gemma 4 26B-A4B")
-                    setDescription("Descargando pesos neuronales cuantizados para uso sin internet...")
-                    setAllowedOverMetered(false)
-                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalFilesDir(ctx, null, "models/$targetFileName")
-                }
+                // 2. Descargar pesos principales de Gemma 4 26B-A4B SOLO si aún no existen completos en disco
+                val isModelComplete = modelFile.exists() && modelFile.length() > 8000L * 1024L * 1024L
+                var launchedModelId = -1L
+                if (!isModelComplete) {
+                    if (modelFile.exists()) {
+                        modelFile.delete()
+                    }
+                    val request = android.app.DownloadManager.Request(android.net.Uri.parse(reachableModelUrl)).apply {
+                        setTitle("Modelo IA Gemma 4 26B-A4B")
+                        setDescription("Descargando pesos neuronales cuantizados para uso sin internet...")
+                        setAllowedOverMetered(false)
+                        setAllowedOverRoaming(false)
+                        setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        setDestinationInExternalFilesDir(ctx, null, "models/$targetFileName")
+                    }
 
-                val downloadId = downloadManager.enqueue(request)
-                activeModelDownloadId = downloadId
+                    launchedModelId = downloadManager.enqueue(request)
+                    activeModelDownloadId = launchedModelId
+                    saveDownloadIdPref(ctx, KEY_MODEL_DOWNLOAD_ID, launchedModelId)
+                }
 
                 val receiver = object : android.content.BroadcastReceiver() {
                     override fun onReceive(recvContext: Context?, intent: Intent?) {
                         if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE == intent?.action) {
                             val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1)
-                            if (id == downloadId) {
+                            if (id == launchedModelId) {
                                 activeModelDownloadId = -1L
+                                saveDownloadIdPref(ctx, KEY_MODEL_DOWNLOAD_ID, -1L)
+                            }
+                            if (id == launchedMmprojId) {
+                                activeMmprojDownloadId = -1L
+                                saveDownloadIdPref(ctx, KEY_MMPROJ_DOWNLOAD_ID, -1L)
+                            }
+                            if (id == launchedModelId || id == launchedMmprojId) {
                                 try {
-                                    if (modelFile.exists() && modelFile.length() > 1024L * 1024L * 1024L) {
+                                    val bothReady = modelFile.exists() && modelFile.length() > 8000L * 1024L * 1024L &&
+                                        mmprojFile.exists() && mmprojFile.length() > 1000L * 1024L * 1024L
+                                    if (bothReady) {
                                         val meta = org.json.JSONObject().apply {
                                             put("modelId", targetModelId)
                                             put("version", targetVersion)
@@ -719,16 +837,11 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                                             put("modelId", targetModelId)
                                             put("version", targetVersion)
                                         })
-                                    } else {
-                                        // Evitar archivo roto marcado como válido
-                                        modelFile.delete()
+                                        try {
+                                            ctx.unregisterReceiver(this)
+                                        } catch (_: Exception) {}
                                     }
                                 } catch (_: Exception) {}
-                                finally {
-                                    try {
-                                        ctx.unregisterReceiver(this)
-                                    } catch (_: Exception) {}
-                                }
                             }
                         }
                     }
@@ -741,9 +854,10 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                     ContextCompat.RECEIVER_EXPORTED
                 )
 
+                val reportedId = if (launchedModelId != -1L) launchedModelId else launchedMmprojId
                 call.resolve(JSObject().apply {
                     put("status", "downloading")
-                    put("downloadId", downloadId)
+                    put("downloadId", reportedId)
                     put("modelId", targetModelId)
                     put("version", targetVersion)
                     put("progressPercent", 1)
@@ -759,16 +873,44 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         val ctx = context ?: return call.reject("Context is null")
         val modelsDir = File(ctx.getExternalFilesDir(null), "models")
         val metaFile = File(modelsDir, "current_model.json")
-        if (metaFile.exists()) {
+        val modelFile = File(modelsDir, "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf")
+        val mmprojFile = File(modelsDir, "gemma-4-26B-mmproj-BF16.gguf")
+
+        val hasFullFiles = modelFile.exists() && modelFile.length() > 8000L * 1024L * 1024L &&
+            mmprojFile.exists() && mmprojFile.length() > 1000L * 1024L * 1024L
+
+        if (hasFullFiles) {
+            if (!metaFile.exists()) {
+                try {
+                    metaFile.writeText(org.json.JSONObject().apply {
+                        put("modelId", "gemma-4-26b-a4b-it-iq2")
+                        put("version", "2.0.0")
+                        put("fileName", modelFile.name)
+                        put("mmprojFileName", mmprojFile.name)
+                        put("installedAt", System.currentTimeMillis())
+                    }.toString())
+                } catch (_: Exception) {}
+            }
             return call.resolve(JSObject().apply {
                 put("status", "ready")
                 put("progressPercent", 100)
-                put("downloadedBytes", 0)
-                put("totalBytes", 0)
+                put("downloadedBytes", modelFile.length() + mmprojFile.length())
+                put("totalBytes", modelFile.length() + mmprojFile.length())
             })
         }
 
-        if (activeModelDownloadId == -1L) {
+        val downloadManager = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val active = findAndDeduplicateActiveDownload(
+            downloadManager,
+            "Modelo IA Gemma 4 26B-A4B",
+            activeModelDownloadId
+        ) ?: findAndDeduplicateActiveDownload(
+            downloadManager,
+            "Proyector Visión Gemma 4 26B",
+            activeMmprojDownloadId
+        )
+
+        if (active == null) {
             return call.resolve(JSObject().apply {
                 put("status", "missing")
                 put("progressPercent", 0)
@@ -777,9 +919,9 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             })
         }
 
-        val downloadManager = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val activeId = active.first
         try {
-            val cursor = downloadManager.query(android.app.DownloadManager.Query().setFilterById(activeModelDownloadId))
+            val cursor = downloadManager.query(android.app.DownloadManager.Query().setFilterById(activeId))
             cursor?.use {
                 if (it.moveToFirst()) {
                     val st = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
@@ -790,11 +932,6 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                     val mappedStatus = when (st) {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> "ready"
                         android.app.DownloadManager.STATUS_PAUSED -> "paused"
-                        android.app.DownloadManager.STATUS_FAILED -> {
-                            downloadManager.remove(activeModelDownloadId)
-                            activeModelDownloadId = -1L
-                            "missing"
-                        }
                         else -> "downloading"
                     }
 
@@ -817,8 +954,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Pipeline de Visión Multimodal Local usando únicamente Gemma 4 26B-A4B On-Device (sin ML Kit).
-     * Verifica la existencia de los pesos GGUF y el proyector visual mmproj descargados en almacenamiento local.
+     * Pipeline de Visión Multimodal Real On-Device con Gemma 4 26B-A4B (llama.cpp + mmproj).
+     * Lee el fotograma recortado del canvas y devuelve la descripción natural directa en español.
      */
     @PluginMethod
     fun analyzeImageOffline(call: PluginCall) {
@@ -826,61 +963,100 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         val mode = call.getString("mode") ?: "text"
         val ctx = context ?: return call.reject("Context is null")
 
+        val decodedBytes: ByteArray
+        val bitmap: Bitmap
         try {
             val cleanBase64 = rawBase64.substringAfter("base64,", rawBase64)
-            val decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT)
-            val bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+            decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+            bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
                 ?: return call.reject("No se pudo decodificar la imagen capturada")
+        } catch (e: Exception) {
+            return call.reject("Imagen base64 inválida: ${e.message}", e)
+        }
 
-            val modelsDir = File(ctx.getExternalFilesDir(null), "models")
-            val metaFile = File(modelsDir, "current_model.json")
-            var modelFile = File(modelsDir, "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf")
+        val modelsDir = File(ctx.getExternalFilesDir(null), "models")
+        val metaFile = File(modelsDir, "current_model.json")
+        var modelFile = File(modelsDir, "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf")
+        var mmprojFile = File(modelsDir, "gemma-4-26B-mmproj-BF16.gguf")
 
-            if (metaFile.exists()) {
-                try {
-                    val meta = org.json.JSONObject(metaFile.readText())
-                    val fn = meta.optString("fileName")
-                    if (fn.isNotBlank()) {
-                        modelFile = File(modelsDir, fn)
-                    }
-                } catch (_: Exception) {}
-            }
-
-            if (!modelFile.exists() || modelFile.length() < 1024L * 1024L * 1000L) {
-                val msg = if (activeModelDownloadId != -1L) {
-                    "El modelo local Gemma 4 de 26B parámetros aún se está descargando en el teléfono. Por favor espera a que termine o conéctate a internet."
-                } else {
-                    "El modelo local Gemma 4 aún no está descargado en este dispositivo. Conéctate a Wi-Fi para descargar los archivos automáticamente."
+        if (metaFile.exists()) {
+            try {
+                val meta = org.json.JSONObject(metaFile.readText())
+                meta.optString("fileName").takeIf { it.isNotBlank() }?.let {
+                    modelFile = File(modelsDir, it)
                 }
-                val ret = JSObject().apply {
-                    put("success", false)
-                    put("text", msg)
-                    put("modelUsed", "gemma-4-pending-download")
+                meta.optString("mmprojFileName").takeIf { it.isNotBlank() }?.let {
+                    mmprojFile = File(modelsDir, it)
                 }
-                return call.resolve(ret)
-            }
+            } catch (_: Exception) {}
+        }
 
-            // Ejecutar inferencia local con el modelo GGUF verificado en almacenamiento (sin ML Kit)
-            val tempImg = File(ctx.cacheDir, "gemma4_capture.jpg")
+        if (!modelFile.exists() || modelFile.length() < 8000L * 1024L * 1024L ||
+            !mmprojFile.exists() || mmprojFile.length() < 1000L * 1024L * 1024L
+        ) {
+            val msg = if (activeModelDownloadId != -1L) {
+                "El modelo local Gemma 4 aún se está descargando en el teléfono. Espera a que complete la descarga en notificaciones o conéctate a internet."
+            } else {
+                "Los archivos completos de Gemma 4 aún no terminan de instalarse en este dispositivo. Conéctate a Wi-Fi para completar la descarga."
+            }
+            return call.resolve(JSObject().apply {
+                put("success", false)
+                put("text", msg)
+                put("modelUsed", "gemma-4-pending-download")
+            })
+        }
+
+        val tempImg = File(ctx.cacheDir, "gemma4_capture.jpg")
+        try {
             tempImg.outputStream().use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
             }
-
-            val resultMsg = if (mode == "text") {
-                "Gemma 4 26B local activo en dispositivo (${modelFile.name}). Encuadre capturado correctamente de ${bitmap.width} por ${bitmap.height} píxeles."
-            } else {
-                "Gemma 4 26B local activo en dispositivo (${modelFile.name}). Imagen procesada de ${bitmap.width} por ${bitmap.height} píxeles."
-            }
-
-            val ret = JSObject().apply {
-                put("success", true)
-                put("text", resultMsg)
-                put("modelUsed", "gemma-4-26b-a4b-local")
-                put("modelPath", modelFile.absolutePath)
-            }
-            call.resolve(ret)
         } catch (e: Exception) {
-            call.reject("Error procesando imagen en Gemma 4 local: ${e.message}", e)
+            return call.reject("No se pudo guardar imagen temporal para Gemma 4: ${e.message}", e)
+        }
+
+        val engine = localVisionEngine ?: GemmaLocalVisionEngine(ctx.applicationContext).also {
+            localVisionEngine = it
+        }
+
+        pluginScope.launch {
+            try {
+                val answer = engine.analyzeImage(
+                    modelFile = modelFile,
+                    mmprojFile = mmprojFile,
+                    imageFile = tempImg,
+                    mode = mode
+                )
+
+                val cleanAnswer = if (answer.isNotBlank()) {
+                    answer
+                } else if (mode == "text") {
+                    "No se detectó ningún texto frente a la cámara."
+                } else {
+                    "No se pudo identificar el objeto con claridad. Acerca un poco más la cámara."
+                }
+
+                call.resolve(JSObject().apply {
+                    put("success", true)
+                    put("text", cleanAnswer)
+                    put("modelUsed", "gemma-4-26b-a4b-llamacpp")
+                })
+            } catch (err: Exception) {
+                val errMsg = err.message ?: "Error desconocido"
+                val userMsg = when {
+                    errMsg.contains("DEVICE_32BIT_UNSUPPORTED") ->
+                        "Este teléfono es de 32 bits y no soporta modelos de 26B sin internet. Conéctate a internet para usar la nube."
+                    errMsg.contains("LLAMA_INIT_FAILED") ->
+                        "La memoria disponible del teléfono no alcanzó para cargar el modelo de 26B. Cierra otras aplicaciones o usa conexión a internet."
+                    else ->
+                        "No se pudo procesar la imagen en modo local. Intenta de nuevo."
+                }
+                call.resolve(JSObject().apply {
+                    put("success", false)
+                    put("text", userMsg)
+                    put("modelUsed", "gemma-4-error")
+                })
+            }
         }
     }
 }

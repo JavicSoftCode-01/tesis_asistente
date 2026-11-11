@@ -1,16 +1,16 @@
 {
-  "version": "1.0.37",
-  "apkUrl": "https://matching-buck-spreading-nicole.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.37",
-  "updatedAt": "2026-11-11T03:11:03.055Z",
+  "version": "1.0.38",
+  "apkUrl": "https://charges-aurora-drive-tag.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.38",
+  "updatedAt": "2026-11-11T16:58:26.914Z",
   "mandatory": true,
   "localModel": {
     "modelId": "gemma-4-26b-a4b-it-iq2",
     "version": "2.0.0",
     "fileName": "gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
     "mmprojFileName": "gemma-4-26B-mmproj-BF16.gguf",
-    "downloadUrl": "https://matching-buck-spreading-nicole.trycloudflare.com/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
-    "mmprojUrl": "https://matching-buck-spreading-nicole.trycloudflare.com/public/models/gemma-4-26B-mmproj-BF16.gguf",
+    "downloadUrl": "https://charges-aurora-drive-tag.trycloudflare.com/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
+    "mmprojUrl": "https://charges-aurora-drive-tag.trycloudflare.com/public/models/gemma-4-26B-mmproj-BF16.gguf",
     "directDownloadUrl": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf",
     "directMmprojUrl": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf",
     "sizeBytes": 9922480608

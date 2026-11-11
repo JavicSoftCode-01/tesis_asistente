@@ -224,9 +224,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const startupTimer = setTimeout(bootstrapStartupModelAndPermissions, 1200);
+    const handleOnlineRetry = () => {
+      bootstrapStartupModelAndPermissions();
+    };
+    window.addEventListener('online', handleOnlineRetry);
 
     return () => {
       clearTimeout(startupTimer);
+      window.removeEventListener('online', handleOnlineRetry);
       if (progressInterval) clearInterval(progressInterval);
       if (syncSub && syncSub.remove) syncSub.remove();
     };
@@ -276,7 +281,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubKeys();
       window.removeEventListener('nativeFallDetected', handleNativeFall);
     };
-  }, [isLoggedIn, contacts.length]);
+  }, [isLoggedIn, contacts]);
 
   const login = (email: string, name?: string) => {
     const finalName = name || email.split('@')[0] || 'Usuario';
