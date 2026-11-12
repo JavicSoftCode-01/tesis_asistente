@@ -207,8 +207,8 @@ export class VisionService {
     }
 
     if (id_usuario) {
-      try {
-        await this.auditoriaRepo.createLog({
+      void this.auditoriaRepo
+        .createLog({
           id_usuario,
           categoria: 'NAVIGATION_CLOUD',
           accion: 'GUIA_PEATONAL_GEMINI',
@@ -218,10 +218,8 @@ export class VisionService {
             accion: parsed.accion_recomendada,
             timestamp: new Date().toISOString(),
           },
-        });
-      } catch {
-        // No bloquear respuesta en tiempo real si auditoría falla
-      }
+        })
+        .catch(() => {});
     }
 
     return {

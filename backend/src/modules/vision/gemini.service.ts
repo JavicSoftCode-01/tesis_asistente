@@ -31,6 +31,8 @@ export class GeminiService {
   private readonly apiKey: string;
   private readonly primaryModel: string;
   private readonly fallbackModels: string[];
+  // Cooldown en memoria para saltar en 0ms modelos con cuota 429 agotada o error transitorio
+  private static readonly modelCooldowns = new Map<string, number>();
 
   constructor() {
     this.apiKey = env.GEMINI_API_KEY;
@@ -55,10 +57,28 @@ export class GeminiService {
   }
 
   private getModelChain(): string[] {
-    return [
+    const all = [
       this.primaryModel,
       ...this.fallbackModels.filter((m) => m !== this.primaryModel),
     ];
+    const now = Date.now();
+    // Priorizar modelos activos; si todos están en cooldown, intentar los menos expirados
+    const active = all.filter((m) => {
+      const until = GeminiService.modelCooldowns.get(m);
+      return !until || until <= now;
+    });
+    return active.length > 0 ? active : all;
+  }
+
+  private markModelCooldown(model: string, status: number, errText: string) {
+    const now = Date.now();
+    const isDailyLimit =
+      errText.includes('PerDay') ||
+      errText.includes('quotaId=GenerateRequestsPerDay') ||
+      errText.includes('quotaId=GenerateContentInputTokensPerModelPerDay');
+    // Si agotó RPD (límite diario): 15 minutos de enfriamiento; si es RPM/503: 35 segundos
+    const durationMs = isDailyLimit ? 15 * 60 * 1000 : status === 429 ? 35 * 1000 : 20 * 1000;
+    GeminiService.modelCooldowns.set(model, now + durationMs);
   }
 
   async checkCloudReachable(): Promise<{
@@ -247,6 +267,7 @@ export class GeminiService {
 
         if (!res.ok) {
           const errText = await res.text();
+          this.markModelCooldown(targetModel, res.status, errText);
           const classified = this.classifyError(errText, res.status);
           lastErrorCode = classified.code;
           lastUserMessage = classified.userMessage;

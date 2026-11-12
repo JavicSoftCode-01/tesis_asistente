@@ -54,9 +54,9 @@ const DEFAULT_NAVIGATION: NavigationResult = {
     'Presiona el botón de subir volumen para iniciar la guía peatonal en tiempo real.',
 };
 
-const FRAME_COOLDOWN_MS = 2500;
-const QUOTA_BACKOFF_MS = 6000;
-const SPEECH_REPEAT_COOLDOWN_MS = 4000;
+const FRAME_COOLDOWN_MS = 1400; // Reducido para permitir pipeline fluido
+const QUOTA_BACKOFF_MS = 5000;
+const SPEECH_REPEAT_COOLDOWN_MS = 2600; // Permite actualización dinámica cuando cambia la trayectoria
 
 function formatMeters(distancia: number | null): string | null {
   if (distancia === null || Number.isNaN(distancia)) return null;
@@ -271,7 +271,7 @@ export const ObjectDetectionScreen: React.FC = () => {
       return null;
     }
 
-    const maxDim = 640;
+    const maxDim = 448; // Resolución optimizada para subida ultra-rápida por túnel y red móvil
     const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
     const width = Math.max(1, Math.round(video.videoWidth * scale));
     const height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -283,7 +283,7 @@ export const ObjectDetectionScreen: React.FC = () => {
     if (!ctx) return null;
 
     ctx.drawImage(video, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.68);
+    return canvas.toDataURL('image/jpeg', 0.58);
   }, []);
 
   const runNavigationCycle = useCallback(async () => {
@@ -352,7 +352,8 @@ export const ObjectDetectionScreen: React.FC = () => {
           lastActionRef.current = nav.accion_recomendada;
           lastSpokenTextRef.current = nav.indicacion_hablada;
           lastSpokenAtRef.current = now;
-          await globalVoiceEngine.speak(nav.indicacion_hablada);
+          // Locución no bloqueante en pipeline: emitir voz sin congelar la captura del siguiente frame
+          void globalVoiceEngine.speak(nav.indicacion_hablada);
         }
       } else if (data?.codigo_error_cloud === 'QUOTA_EXCEEDED' || data?.cloud_available === false) {
         const stillOnline = await checkConnectivity(true);
@@ -410,7 +411,8 @@ export const ObjectDetectionScreen: React.FC = () => {
       setIsGuiding(true);
       loopActiveRef.current = true;
 
-      await globalVoiceEngine.speak(announceMsg);
+      // Hablar anuncio y disparar primer frame en paralelo (cero latencia de arranque)
+      void globalVoiceEngine.speak(announceMsg);
       if (isMountedRef.current && loopActiveRef.current) {
         void runNavigationCycle();
       }
