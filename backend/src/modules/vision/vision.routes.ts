@@ -18,28 +18,28 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
   app.get('/local-model-info', async (_request, reply) => {
     return reply.send({
       statusCode: 200,
-      modelId: 'qwen3-vl-2b-q4',
-      version: '5.0.0',
+      modelId: 'smolvlm2-500m-q8',
+      version: '6.0.0',
       files: [
         {
-          fileName: 'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
-          downloadUrl: '/public/models/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
+          fileName: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+          downloadUrl: '/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
           directUrl:
-            'https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
-          sizeBytes: 445053056,
+            'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+          sizeBytes: 108785184,
         },
         {
-          fileName: 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-          downloadUrl: '/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
+          fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+          downloadUrl: '/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
           directUrl:
-            'https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-          sizeBytes: 1107410624,
+            'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+          sizeBytes: 436808704,
         },
       ],
-      fileName: 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-      downloadUrl: '/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-      sizeBytes: 1107410624,
-      sha256: 'qwen3-vl-2b-instruct-q4km-2026',
+      fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+      downloadUrl: '/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+      sizeBytes: 436808704,
+      sha256: 'smolvlm2-500m-q8-2026',
     });
   });
 

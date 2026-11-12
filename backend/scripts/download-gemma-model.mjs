@@ -15,17 +15,17 @@ if (!fs.existsSync(modelsDir)) {
 // Token de autenticación de Hugging Face
 const HF_TOKEN = process.env.HF_TOKEN || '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';
 
-// Archivos oficiales de Qwen3-VL-2B-Instruct Multimodal Cuantizado (1 ronda, visión Q8_0 ultrarrápida)
-const targetModelFile = path.resolve(modelsDir, 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf');
-const targetMmprojFile = path.resolve(modelsDir, 'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf');
+// Archivos oficiales de SmolVLM2-500M-Video-Instruct Q8_0 (ultrarrápido y bajo consumo RAM ~520 MB)
+const targetModelFile = path.resolve(modelsDir, 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf');
+const targetMmprojFile = path.resolve(modelsDir, 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf');
 
 console.log('=====================================================');
-console.log('Gestor de Descarga de Modelo Qwen3-VL-2B-Instruct');
+console.log('Gestor de Descarga de Modelo SmolVLM2-500M Multimodal');
 console.log('Modelo Destino:', targetModelFile);
 console.log('Proyector Visión:', targetMmprojFile);
 console.log('=====================================================\n');
 
-// Limpiar modelos anteriores pesados/lentos (Gemma 4 26B, Gemma 3 12B, Gemma 3 4B) si existen en el servidor
+// Limpiar modelos anteriores más pesados (Qwen3-VL 2B, Gemma 3, Gemma 4)
 for (const oldFile of [
   'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
   'gemma-4-26B-mmproj-BF16.gguf',
@@ -33,6 +33,8 @@ for (const oldFile of [
   'mmproj-BF16.gguf',
   'gemma-3-4b-it-Q4_K_M.gguf',
   'gemma-3-4b-mmproj-BF16.gguf',
+  'Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
+  'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
 ]) {
   const oldPath = path.resolve(modelsDir, oldFile);
   if (fs.existsSync(oldPath)) {
@@ -45,16 +47,16 @@ for (const oldFile of [
 
 const DOWNLOAD_ITEMS = [
   {
-    name: 'Proyector Visión Qwen3-VL-2B (Q8_0, ~424 MB)',
-    url: 'https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
+    name: 'Proyector Visión SmolVLM2-500M (Q8_0, ~104 MB)',
+    url: 'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
     dest: targetMmprojFile,
-    minBytes: 420000000,
+    minBytes: 100000000,
   },
   {
-    name: 'Pesos Qwen3-VL-2B-Instruct Cuantizado Q4_K_M (~1.05 GB)',
-    url: 'https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
+    name: 'Pesos SmolVLM2-500M-Video-Instruct Q8_0 (~417 MB)',
+    url: 'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
     dest: targetModelFile,
-    minBytes: 1050000000,
+    minBytes: 420000000,
   },
 ];
 
@@ -78,7 +80,7 @@ for (const item of DOWNLOAD_ITEMS) {
 }
 
 console.log('\n=====================================================');
-console.log('✓ Qwen3-VL-2B-Instruct Multimodal listo en backend/public/models/');
+console.log('✓ SmolVLM2-500M-Video-Instruct listo en backend/public/models/');
 console.log('=====================================================');
 
 

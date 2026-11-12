@@ -4,7 +4,7 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://echo-couple-swimming-nearest.trycloudflare.com';
+const FALLBACK_GLOBAL_URL = 'https://cookies-categories-distinct-revision.trycloudflare.com';
 export const FALLBACK_LAN_URL = 'http://192.168.100.6:3000';
 
 export const API_BASE_URL: string =
@@ -58,20 +58,20 @@ export const ENDPOINTS = {
 };
 
 export const LOCAL_GEMMA3_MODEL_CONFIG = {
-  modelId: 'qwen3-vl-2b-q4',
-  version: '5.0.0',
-  fileName: 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-  mmprojFileName: 'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
+  modelId: 'smolvlm2-500m-q8',
+  version: '6.0.0',
+  fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+  mmprojFileName: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
   // Prioridad de espejos globales (funciona en Guayaquil, datos móviles o Wi-Fi) + respaldo LAN
   downloadUrls: [
-    `${API_BASE_URL}/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf`,
-    'https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
-    `${FALLBACK_LAN_URL}/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf`,
+    `${API_BASE_URL}/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
+    'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+    `${FALLBACK_LAN_URL}/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
   ],
   mmprojUrls: [
-    `${API_BASE_URL}/public/models/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf`,
-    'https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
-    `${FALLBACK_LAN_URL}/public/models/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf`,
+    `${API_BASE_URL}/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
+    'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+    `${FALLBACK_LAN_URL}/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
   ],
 };
 

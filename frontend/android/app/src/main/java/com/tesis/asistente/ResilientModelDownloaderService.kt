@@ -64,13 +64,13 @@ class ResilientModelDownloaderService : Service() {
 
         val modelUrls = intent.getStringArrayListExtra("modelUrls") ?: arrayListOf()
         val mmprojUrls = intent.getStringArrayListExtra("mmprojUrls") ?: arrayListOf()
-        val modelFileName = intent.getStringExtra("modelFileName") ?: "Qwen3-VL-2B-Instruct-Q4_K_M.gguf"
-        val mmprojFileName = intent.getStringExtra("mmprojFileName") ?: "mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf"
-        val modelId = intent.getStringExtra("modelId") ?: "qwen3-vl-2b-q4"
-        val version = intent.getStringExtra("version") ?: "5.0.0"
+        val modelFileName = intent.getStringExtra("modelFileName") ?: "SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
+        val mmprojFileName = intent.getStringExtra("mmprojFileName") ?: "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
+        val modelId = intent.getStringExtra("modelId") ?: "smolvlm2-500m-q8"
+        val version = intent.getStringExtra("version") ?: "6.0.0"
 
         val initNotif = buildProgressNotification(
-            "Qwen3-VL 2B Multimodal",
+            "SmolVLM2 500M Multimodal",
             "Preparando descarga con reanudación automática...",
             currentProgressPercent,
             indeterminate = true
@@ -270,24 +270,24 @@ class ResilientModelDownloaderService : Service() {
         val mmprojFile = File(modelsDir, mmprojFileName)
         val modelFile = File(modelsDir, modelFileName)
 
-        // 1. Descargar proyector visual mmproj cuantizado Q8_0 (~424 MB) primero
+        // 1. Descargar proyector visual mmproj Q8_0 (~104 MB) primero
         val mmOk = downloadSingleFileWithResume(
             candidates = mmprojUrls,
             destFile = mmprojFile,
-            label = "Qwen3-VL 2B (Módulo Visual 1/2)",
-            minExpectedBytes = 420_000_000L
+            label = "SmolVLM2 500M (Módulo Visual 1/2)",
+            minExpectedBytes = 100_000_000L
         )
         if (!mmOk) {
             stopSelfCleanly()
             return
         }
 
-        // 2. Descargar modelo principal Qwen3-VL 2B Q4_K_M (~1.05 GB)
+        // 2. Descargar modelo principal SmolVLM2 500M Q8_0 (~417 MB)
         val modelOk = downloadSingleFileWithResume(
             candidates = modelUrls,
             destFile = modelFile,
-            label = "Qwen3-VL 2B Multimodal (2/2)",
-            minExpectedBytes = 1_050_000_000L
+            label = "SmolVLM2 500M Multimodal (2/2)",
+            minExpectedBytes = 420_000_000L
         )
 
         if (modelOk) {
@@ -306,7 +306,7 @@ class ResilientModelDownloaderService : Service() {
 
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val doneNotif = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Modelo IA Qwen3-VL 2B Listo")
+                .setContentTitle("Modelo IA SmolVLM2 500M Listo")
                 .setContentText("Descarga completada al 100%. Ya funciona sin internet.")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setOngoing(false)

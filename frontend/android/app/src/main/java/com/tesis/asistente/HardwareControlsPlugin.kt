@@ -43,6 +43,12 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
 
     companion object {
         private var instance: HardwareControlsPlugin? = null
+        private const val DEFAULT_MODEL_ID = "smolvlm2-500m-q8"
+        private const val DEFAULT_MODEL_VERSION = "6.0.0"
+        private const val DEFAULT_MODEL_FILE = "SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
+        private const val DEFAULT_MMPROJ_FILE = "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
+        private const val MIN_MODEL_BYTES = 420L * 1000L * 1000L
+        private const val MIN_MMPROJ_BYTES = 100L * 1000L * 1000L
 
         fun notifyVolumeKey(key: String) {
             instance?.let { plugin ->
@@ -279,7 +285,11 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         try {
             tts?.stop()
             tts?.shutdown()
-            localVisionEngine?.release()
+            localVisionEngine?.let { engine ->
+                CoroutineScope(Dispatchers.IO).launch {
+                    try { engine.release() } catch (_: Throwable) {}
+                }
+            }
         } catch (_: Exception) {}
         super.handleOnDestroy()
     }
@@ -531,10 +541,10 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
      */
     @PluginMethod
     fun checkOrSyncLocalModel(call: PluginCall) {
-        val targetModelId = call.getString("modelId") ?: "qwen3-vl-2b-q4"
-        val targetVersion = call.getString("version") ?: "5.0.0"
-        val targetFileName = call.getString("fileName") ?: "Qwen3-VL-2B-Instruct-Q4_K_M.gguf"
-        val targetMmprojName = call.getString("mmprojFileName") ?: "mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf"
+        val targetModelId = call.getString("modelId") ?: DEFAULT_MODEL_ID
+        val targetVersion = call.getString("version") ?: DEFAULT_MODEL_VERSION
+        val targetFileName = call.getString("fileName") ?: DEFAULT_MODEL_FILE
+        val targetMmprojName = call.getString("mmprojFileName") ?: DEFAULT_MMPROJ_FILE
 
         val downloadUrls = ArrayList<String>()
         call.getArray("downloadUrls")?.let { arr ->
@@ -568,6 +578,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                     val title = if (titleIdx >= 0) it.getString(titleIdx) ?: "" else ""
                     if (title.contains("Gemma", ignoreCase = true) ||
                         title.contains("Qwen", ignoreCase = true) ||
+                        title.contains("SmolVLM", ignoreCase = true) ||
                         title.contains("Proyector Visión", ignoreCase = true)
                     ) {
                         if (idIdx >= 0) dm.remove(it.getLong(idIdx))
@@ -576,16 +587,16 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {}
 
-        // Limpiar automáticamente modelos anteriores (Gemma 4 / Gemma 3) en todos los dispositivos
+        // Limpiar automáticamente modelos anteriores (Qwen3-VL / Gemma 4 / Gemma 3) en todos los dispositivos
         cleanupObsoleteModels(modelsDir, targetFileName, targetMmprojName)
 
         val versionMetaFile = File(modelsDir, "current_model.json")
         val modelFile = File(modelsDir, targetFileName)
         val mmprojFile = File(modelsDir, targetMmprojName)
 
-        // Validar archivos completos de Qwen3-VL 2B (>1.05 GB modelo + >420 MB proyector Q8_0)
-        val hasFullFiles = modelFile.exists() && modelFile.length() > 1050L * 1000L * 1000L &&
-            mmprojFile.exists() && mmprojFile.length() > 420L * 1000L * 1000L
+        // Validar archivos completos de SmolVLM2 500M (>420 MB modelo + >100 MB proyector Q8_0)
+        val hasFullFiles = modelFile.exists() && modelFile.length() > MIN_MODEL_BYTES &&
+            mmprojFile.exists() && mmprojFile.length() > MIN_MMPROJ_BYTES
 
         if (!hasFullFiles && versionMetaFile.exists()) {
             try { versionMetaFile.delete() } catch (_: Exception) {}
@@ -662,18 +673,18 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         val ctx = context ?: return call.reject("Context is null")
         val modelsDir = File(ctx.getExternalFilesDir(null), "models")
         val metaFile = File(modelsDir, "current_model.json")
-        val modelFile = File(modelsDir, "Qwen3-VL-2B-Instruct-Q4_K_M.gguf")
-        val mmprojFile = File(modelsDir, "mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf")
+        val modelFile = File(modelsDir, DEFAULT_MODEL_FILE)
+        val mmprojFile = File(modelsDir, DEFAULT_MMPROJ_FILE)
 
-        val hasFullFiles = modelFile.exists() && modelFile.length() > 1050L * 1000L * 1000L &&
-            mmprojFile.exists() && mmprojFile.length() > 420L * 1000L * 1000L
+        val hasFullFiles = modelFile.exists() && modelFile.length() > MIN_MODEL_BYTES &&
+            mmprojFile.exists() && mmprojFile.length() > MIN_MMPROJ_BYTES
 
         if (hasFullFiles) {
             if (!metaFile.exists()) {
                 try {
                     metaFile.writeText(org.json.JSONObject().apply {
-                        put("modelId", "qwen3-vl-2b-q4")
-                        put("version", "5.0.0")
+                        put("modelId", DEFAULT_MODEL_ID)
+                        put("version", DEFAULT_MODEL_VERSION)
                         put("fileName", modelFile.name)
                         put("mmprojFileName", mmprojFile.name)
                         put("installedAt", System.currentTimeMillis())
@@ -705,7 +716,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         })
     }
 
-    private fun scaleBitmapForEdgeVision(source: Bitmap, maxDimension: Int = 448): Bitmap {
+    private fun scaleBitmapForEdgeVision(source: Bitmap, maxDimension: Int = 384): Bitmap {
         val width = source.width
         val height = source.height
         if (width <= maxDimension && height <= maxDimension) {
@@ -725,8 +736,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Pipeline de Visión Multimodal Real On-Device con Qwen3-VL 2B (llama.cpp + mmproj Q8_0).
-     * Escala la imagen a <=448px y devuelve lectura OCR o descripción natural en español.
+     * Pipeline de Visión Multimodal Real On-Device con SmolVLM2 500M (llama.cpp + mmproj Q8_0).
+     * Escala la imagen a <=384px para procesarla en 1 solo tile visual rápido sin saturar RAM.
      */
     @PluginMethod
     fun analyzeImageOffline(call: PluginCall) {
@@ -747,13 +758,13 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
 
         val modelsDir = File(ctx.getExternalFilesDir(null), "models")
         val metaFile = File(modelsDir, "current_model.json")
-        var modelFile = File(modelsDir, "Qwen3-VL-2B-Instruct-Q4_K_M.gguf")
-        var mmprojFile = File(modelsDir, "mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf")
+        var modelFile = File(modelsDir, DEFAULT_MODEL_FILE)
+        var mmprojFile = File(modelsDir, DEFAULT_MMPROJ_FILE)
 
         if (metaFile.exists()) {
             try {
                 val meta = org.json.JSONObject(metaFile.readText())
-                if (meta.optString("modelId") == "qwen3-vl-2b-q4") {
+                if (meta.optString("modelId") == DEFAULT_MODEL_ID) {
                     meta.optString("fileName").takeIf { it.isNotBlank() }?.let {
                         modelFile = File(modelsDir, it)
                     }
@@ -764,8 +775,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {}
         }
 
-        if (!modelFile.exists() || modelFile.length() < 1050L * 1000L * 1000L ||
-            !mmprojFile.exists() || mmprojFile.length() < 420L * 1000L * 1000L
+        if (!modelFile.exists() || modelFile.length() < MIN_MODEL_BYTES ||
+            !mmprojFile.exists() || mmprojFile.length() < MIN_MMPROJ_BYTES
         ) {
             rawBitmap.recycle()
             val msg = if (ResilientModelDownloaderService.isDownloading) {
@@ -776,18 +787,19 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             return call.resolve(JSObject().apply {
                 put("success", false)
                 put("text", msg)
-                put("modelUsed", "qwen3-vl-pending-download")
+                put("modelUsed", "smolvlm2-pending-download")
             })
         }
 
-        val tempImg = File(ctx.cacheDir, "qwen3vl_capture.jpg")
-        val scaledBitmap = scaleBitmapForEdgeVision(rawBitmap, 448)
+        val tempImg = File.createTempFile("smolvlm2_", ".jpg", ctx.cacheDir)
+        val scaledBitmap = scaleBitmapForEdgeVision(rawBitmap, 384)
         try {
             tempImg.outputStream().use { out ->
                 scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }
-        } catch (e: Exception) {
-            return call.reject("No se pudo guardar imagen temporal para visión local: ${e.message}", e)
+        } catch (e: Throwable) {
+            try { tempImg.delete() } catch (_: Exception) {}
+            return call.reject("No se pudo guardar imagen temporal para visión local: ${e.message}", e as? Exception)
         } finally {
             if (scaledBitmap !== rawBitmap) {
                 scaledBitmap.recycle()
@@ -819,14 +831,14 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 call.resolve(JSObject().apply {
                     put("success", true)
                     put("text", cleanAnswer)
-                    put("modelUsed", "qwen3-vl-2b-llamacpp")
+                    put("modelUsed", "smolvlm2-500m-llamacpp")
                 })
-            } catch (err: Exception) {
+            } catch (err: Throwable) {
                 val errMsg = err.message ?: "Error desconocido"
                 val userMsg = when {
                     errMsg.contains("DEVICE_32BIT_UNSUPPORTED") ->
                         "Este teléfono es de 32 bits y no soporta modelos locales sin internet. Conéctate a internet para usar la nube."
-                    errMsg.contains("LLAMA_INIT_FAILED") ->
+                    errMsg.contains("LLAMA_INIT_FAILED") || err is OutOfMemoryError ->
                         "La memoria disponible del teléfono no alcanzó para cargar el modelo local. Cierra otras aplicaciones o usa conexión a internet."
                     else ->
                         "No se pudo procesar la imagen en modo local. Intenta de nuevo."
@@ -834,8 +846,10 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 call.resolve(JSObject().apply {
                     put("success", false)
                     put("text", userMsg)
-                    put("modelUsed", "qwen3-vl-error")
+                    put("modelUsed", "smolvlm2-error")
                 })
+            } finally {
+                try { tempImg.delete() } catch (_: Exception) {}
             }
         }
     }

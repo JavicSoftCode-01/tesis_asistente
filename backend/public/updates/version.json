@@ -1,18 +1,18 @@
 {
-  "version": "1.0.40",
-  "apkUrl": "https://echo-couple-swimming-nearest.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.40",
-  "updatedAt": "2026-11-12T03:07:25.910Z",
+  "version": "1.0.43",
+  "apkUrl": "https://cookies-categories-distinct-revision.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.43",
+  "updatedAt": "2026-11-12T05:58:46.189Z",
   "mandatory": true,
   "localModel": {
-    "modelId": "gemma-3-4b-it-q4",
-    "version": "4.0.0",
-    "fileName": "gemma-3-4b-it-Q4_K_M.gguf",
-    "mmprojFileName": "gemma-3-4b-mmproj-BF16.gguf",
-    "downloadUrl": "https://echo-couple-swimming-nearest.trycloudflare.com/public/models/gemma-3-4b-it-Q4_K_M.gguf",
-    "mmprojUrl": "https://echo-couple-swimming-nearest.trycloudflare.com/public/models/gemma-3-4b-mmproj-BF16.gguf",
-    "directDownloadUrl": "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
-    "directMmprojUrl": "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/mmproj-BF16.gguf",
-    "sizeBytes": 2489894016
+    "modelId": "smolvlm2-500m-q8",
+    "version": "6.0.0",
+    "fileName": "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "mmprojFileName": "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "downloadUrl": "https://cookies-categories-distinct-revision.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "mmprojUrl": "https://cookies-categories-distinct-revision.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "directDownloadUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "directMmprojUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "sizeBytes": 436808704
   }
 }

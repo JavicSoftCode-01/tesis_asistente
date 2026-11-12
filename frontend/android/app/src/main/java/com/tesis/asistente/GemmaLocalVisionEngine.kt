@@ -62,9 +62,12 @@ class GemmaLocalVisionEngine(private val context: Context) {
 
         val modelPfd = context.contentResolver.openFileDescriptor(modelUri, "r")
             ?: throw IllegalStateException("MODEL_FD_OPEN_FAILED")
-        val mmprojPfd = context.contentResolver.openFileDescriptor(mmprojUri, "r")
-            ?: throw IllegalStateException("MMPROJ_FD_OPEN_FAILED")
+        val mmprojPfd = context.contentResolver.openFileDescriptor(mmprojUri, "r") ?: run {
+            try { modelPfd.close() } catch (_: Exception) {}
+            throw IllegalStateException("MMPROJ_FD_OPEN_FAILED")
+        }
 
+        // JNI initContextWithFd duplica y cierra model_fd y mmproj_fd internamente
         val modelFd = modelPfd.detachFd()
         val mmprojFd = mmprojPfd.detachFd()
 
@@ -75,7 +78,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
             "mmproj_fd" to mmprojFd,
             "use_mmap" to true,
             "use_mlock" to false,
-            "n_ctx" to 1024,
+            "n_ctx" to 2048,
             "n_batch" to 512,
             "n_threads" to cpuThreads,
             "n_gpu_layers" to 0,
@@ -93,7 +96,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
         activeContextId = ctxId
         loadedModelPath = modelPath
         loadedMmprojPath = mmprojPath
-        Log.i(TAG, "Contexto multimodal inicializado con mmap. ctxId=$ctxId threads=$cpuThreads")
+        Log.i(TAG, "Contexto SmolVLM2 inicializado con mmap. ctxId=$ctxId threads=$cpuThreads")
         return ctxId
     }
 
@@ -107,14 +110,8 @@ class GemmaLocalVisionEngine(private val context: Context) {
             val ctxId = ensureContextLoaded(modelFile, mmprojFile)
             val instruction = if (mode == "text") OCR_PROMPT else DESCRIBE_PROMPT
 
-            // Formato ChatML nativo de Qwen3-VL con marcador de imagen (<__media__>)
-            val prompt = buildString {
-                append("<|im_start|>user\n")
-                append("<__media__>\n")
-                append(instruction)
-                append("<|im_end|>\n")
-                append("<|im_start|>assistant\n")
-            }
+            // Formato nativo verificado de SmolVLM2 / Idefics3 con marcador <__media__>
+            val prompt = "<|im_start|>User:<__media__>$instruction<end_of_utterance>\nAssistant:"
 
             val imgUri = Uri.fromFile(imageFile)
             val imgPfd = context.contentResolver.openFileDescriptor(imgUri, "r")
@@ -136,7 +133,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
                         "temperature" to 0.2,
                         "top_k" to 40,
                         "top_p" to 0.9,
-                        "stop" to listOf("<|im_end|>", "<|endoftext|>", "<eos>"),
+                        "stop" to listOf("<end_of_utterance>", "<|im_end|>", "<|endoftext|>", "<eos>"),
                         "emit_partial_completion" to true
                     )
                 )
@@ -148,17 +145,16 @@ class GemmaLocalVisionEngine(private val context: Context) {
                 return@withContext sanitizeModelOutput(rawText)
             } finally {
                 activeTokenCollector = null
-                try {
-                    android.os.ParcelFileDescriptor.adoptFd(imgFd).close()
-                } catch (_: Exception) {}
-                // Liberar contexto tras cada captura de 1 sola ronda: evita saturar RAM o colapsar en 2da foto
-                release()
+                // JNI doCompletion cierra explícitamente imgFd en C++; cerrarlo aquí causaría fdsan SIGABRT
+                // Liberar contexto tras cada captura de 1 sola ronda para mantener RAM baja
+                releaseLocked()
             }
         }
     }
 
     private fun sanitizeModelOutput(raw: String): String {
         return raw
+            .replace("<end_of_utterance>", "")
             .replace("<|im_end|>", "")
             .replace("<|im_start|>", "")
             .replace("<|endoftext|>", "")
@@ -174,7 +170,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
             .trim()
     }
 
-    fun release() {
+    private fun releaseLocked() {
         activeContextId?.let { id ->
             try {
                 llama.releaseContext(id)
@@ -183,6 +179,12 @@ class GemmaLocalVisionEngine(private val context: Context) {
         activeContextId = null
         loadedModelPath = null
         loadedMmprojPath = null
+    }
+
+    suspend fun release() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            releaseLocked()
+        }
     }
 }
 
