@@ -64,13 +64,13 @@ class ResilientModelDownloaderService : Service() {
 
         val modelUrls = intent.getStringArrayListExtra("modelUrls") ?: arrayListOf()
         val mmprojUrls = intent.getStringArrayListExtra("mmprojUrls") ?: arrayListOf()
-        val modelFileName = intent.getStringExtra("modelFileName") ?: "gemma-3-12b-it-Q4_K_M.gguf"
-        val mmprojFileName = intent.getStringExtra("mmprojFileName") ?: "mmproj-BF16.gguf"
-        val modelId = intent.getStringExtra("modelId") ?: "gemma-3-12b-it-q4"
-        val version = intent.getStringExtra("version") ?: "3.0.0"
+        val modelFileName = intent.getStringExtra("modelFileName") ?: "gemma-3-4b-it-Q4_K_M.gguf"
+        val mmprojFileName = intent.getStringExtra("mmprojFileName") ?: "gemma-3-4b-mmproj-BF16.gguf"
+        val modelId = intent.getStringExtra("modelId") ?: "gemma-3-4b-it-q4"
+        val version = intent.getStringExtra("version") ?: "4.0.0"
 
         val initNotif = buildProgressNotification(
-            "Modelo IA Gemma 3 12B Multimodal",
+            "Gemma 3 4B Multimodal",
             "Preparando descarga con reanudación automática...",
             currentProgressPercent,
             indeterminate = true
@@ -270,11 +270,11 @@ class ResilientModelDownloaderService : Service() {
         val mmprojFile = File(modelsDir, mmprojFileName)
         val modelFile = File(modelsDir, modelFileName)
 
-        // 1. Descargar proyector visual mmproj (~814 MB) primero
+        // 1. Descargar proyector visual mmproj (~812 MB) primero
         val mmOk = downloadSingleFileWithResume(
             candidates = mmprojUrls,
             destFile = mmprojFile,
-            label = "Gemma 3 12B (Módulo Visual 1/2)",
+            label = "Gemma 3 4B (Módulo Visual 1/2)",
             minExpectedBytes = 800_000_000L
         )
         if (!mmOk) {
@@ -282,12 +282,12 @@ class ResilientModelDownloaderService : Service() {
             return
         }
 
-        // 2. Descargar modelo principal Gemma 3 12B (~6.80 GB)
+        // 2. Descargar modelo principal Gemma 3 4B (~2.32 GB)
         val modelOk = downloadSingleFileWithResume(
             candidates = modelUrls,
             destFile = modelFile,
-            label = "Gemma 3 12B Multimodal (2/2)",
-            minExpectedBytes = 7_000_000_000L
+            label = "Gemma 3 4B Multimodal (2/2)",
+            minExpectedBytes = 2_400_000_000L
         )
 
         if (modelOk) {
@@ -306,7 +306,7 @@ class ResilientModelDownloaderService : Service() {
 
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val doneNotif = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Modelo IA Gemma 3 12B Listo")
+                .setContentTitle("Modelo IA Gemma 3 4B Listo")
                 .setContentText("Descarga completada al 100%. Ya funciona sin internet.")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setOngoing(false)

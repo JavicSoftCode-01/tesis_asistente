@@ -1,18 +1,18 @@
 {
-  "version": "1.0.39",
-  "apkUrl": "https://situation-avenue-bent-hopefully.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.39",
-  "updatedAt": "2026-11-11T22:10:37.664Z",
+  "version": "1.0.40",
+  "apkUrl": "https://echo-couple-swimming-nearest.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.40",
+  "updatedAt": "2026-11-12T03:07:25.910Z",
   "mandatory": true,
   "localModel": {
-    "modelId": "gemma-3-12b-it-q4",
-    "version": "3.0.0",
-    "fileName": "gemma-3-12b-it-Q4_K_M.gguf",
-    "mmprojFileName": "mmproj-BF16.gguf",
-    "downloadUrl": "https://situation-avenue-bent-hopefully.trycloudflare.com/public/models/gemma-3-12b-it-Q4_K_M.gguf",
-    "mmprojUrl": "https://situation-avenue-bent-hopefully.trycloudflare.com/public/models/mmproj-BF16.gguf",
-    "directDownloadUrl": "https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/gemma-3-12b-it-Q4_K_M.gguf",
-    "directMmprojUrl": "https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/mmproj-BF16.gguf",
-    "sizeBytes": 7300778336
+    "modelId": "gemma-3-4b-it-q4",
+    "version": "4.0.0",
+    "fileName": "gemma-3-4b-it-Q4_K_M.gguf",
+    "mmprojFileName": "gemma-3-4b-mmproj-BF16.gguf",
+    "downloadUrl": "https://echo-couple-swimming-nearest.trycloudflare.com/public/models/gemma-3-4b-it-Q4_K_M.gguf",
+    "mmprojUrl": "https://echo-couple-swimming-nearest.trycloudflare.com/public/models/gemma-3-4b-mmproj-BF16.gguf",
+    "directDownloadUrl": "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
+    "directMmprojUrl": "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/mmproj-BF16.gguf",
+    "sizeBytes": 2489894016
   }
 }

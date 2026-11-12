@@ -68,7 +68,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
         val modelFd = modelPfd.detachFd()
         val mmprojFd = mmprojPfd.detachFd()
 
-        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(4, 6)
+        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val config = mutableMapOf<String, Any>(
             "model" to modelUri.toString(),
             "model_fd" to modelFd,
@@ -76,7 +76,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
             "use_mmap" to true,
             "use_mlock" to false,
             "n_ctx" to 1024,
-            "n_batch" to 256,
+            "n_batch" to 192,
             "n_threads" to cpuThreads,
             "n_gpu_layers" to 0,
             "embedding" to false,

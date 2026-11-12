@@ -525,16 +525,16 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Sincroniza Gemma 3 12B Multimodal usando el descargador resiliente HTTP Range:
-     * - Purga Gemma 4 y descargas antiguas de DownloadManager automáticamente.
+     * Sincroniza Gemma 3 4B Multimodal usando el descargador resiliente HTTP Range:
+     * - Purga Gemma 4 y Gemma 3 12B anteriores automáticamente en S24 Ultra, A15 y cualquier Android.
      * - Reanuda SIEMPRE desde el byte exacto guardado en .part aunque se corte internet 20 minutos.
      */
     @PluginMethod
     fun checkOrSyncLocalModel(call: PluginCall) {
-        val targetModelId = call.getString("modelId") ?: "gemma-3-12b-it-q4"
-        val targetVersion = call.getString("version") ?: "3.0.0"
-        val targetFileName = call.getString("fileName") ?: "gemma-3-12b-it-Q4_K_M.gguf"
-        val targetMmprojName = call.getString("mmprojFileName") ?: "mmproj-BF16.gguf"
+        val targetModelId = call.getString("modelId") ?: "gemma-3-4b-it-q4"
+        val targetVersion = call.getString("version") ?: "4.0.0"
+        val targetFileName = call.getString("fileName") ?: "gemma-3-4b-it-Q4_K_M.gguf"
+        val targetMmprojName = call.getString("mmprojFileName") ?: "gemma-3-4b-mmproj-BF16.gguf"
 
         val downloadUrls = ArrayList<String>()
         call.getArray("downloadUrls")?.let { arr ->
@@ -557,7 +557,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             modelsDir.mkdirs()
         }
 
-        // Cancelar cualquier descarga vieja pendiente en DownloadManager del sistema (ej. Gemma 4)
+        // Cancelar cualquier descarga vieja pendiente en DownloadManager del sistema
         try {
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val cursor = dm.query(android.app.DownloadManager.Query())
@@ -573,15 +573,15 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {}
 
-        // Limpiar automáticamente los 2 archivos pesados de Gemma 4 en todos los dispositivos
+        // Limpiar automáticamente los modelos anteriores (Gemma 4 / Gemma 3 12B) en todos los dispositivos
         cleanupObsoleteModels(modelsDir, targetFileName, targetMmprojName)
 
         val versionMetaFile = File(modelsDir, "current_model.json")
         val modelFile = File(modelsDir, targetFileName)
         val mmprojFile = File(modelsDir, targetMmprojName)
 
-        // Validar archivos completos de Gemma 3 12B (>7.0 GB modelo + >800 MB proyector)
-        val hasFullFiles = modelFile.exists() && modelFile.length() > 7000L * 1000L * 1000L &&
+        // Validar archivos completos de Gemma 3 4B (>2.4 GB modelo + >800 MB proyector)
+        val hasFullFiles = modelFile.exists() && modelFile.length() > 2400L * 1000L * 1000L &&
             mmprojFile.exists() && mmprojFile.length() > 800L * 1000L * 1000L
 
         if (hasFullFiles) {
@@ -619,7 +619,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         if (downloadUrls.isEmpty()) {
             return call.resolve(JSObject().apply {
                 put("status", "missing")
-                put("message", "No hay URLs configuradas para descargar Gemma 3 12B")
+                put("message", "No hay URLs configuradas para descargar Gemma 3 4B")
             })
         }
 
@@ -655,18 +655,18 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         val ctx = context ?: return call.reject("Context is null")
         val modelsDir = File(ctx.getExternalFilesDir(null), "models")
         val metaFile = File(modelsDir, "current_model.json")
-        val modelFile = File(modelsDir, "gemma-3-12b-it-Q4_K_M.gguf")
-        val mmprojFile = File(modelsDir, "mmproj-BF16.gguf")
+        val modelFile = File(modelsDir, "gemma-3-4b-it-Q4_K_M.gguf")
+        val mmprojFile = File(modelsDir, "gemma-3-4b-mmproj-BF16.gguf")
 
-        val hasFullFiles = modelFile.exists() && modelFile.length() > 7000L * 1000L * 1000L &&
+        val hasFullFiles = modelFile.exists() && modelFile.length() > 2400L * 1000L * 1000L &&
             mmprojFile.exists() && mmprojFile.length() > 800L * 1000L * 1000L
 
         if (hasFullFiles) {
             if (!metaFile.exists()) {
                 try {
                     metaFile.writeText(org.json.JSONObject().apply {
-                        put("modelId", "gemma-3-12b-it-q4")
-                        put("version", "3.0.0")
+                        put("modelId", "gemma-3-4b-it-q4")
+                        put("version", "4.0.0")
                         put("fileName", modelFile.name)
                         put("mmprojFileName", mmprojFile.name)
                         put("installedAt", System.currentTimeMillis())
@@ -699,7 +699,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Pipeline de Visión Multimodal Real On-Device con Gemma 3 12B (llama.cpp + mmproj-BF16).
+     * Pipeline de Visión Multimodal Real On-Device con Gemma 3 4B (llama.cpp + mmproj-BF16).
      * Lee el fotograma recortado del canvas y devuelve la descripción natural directa en español.
      */
     @PluginMethod
@@ -721,8 +721,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
 
         val modelsDir = File(ctx.getExternalFilesDir(null), "models")
         val metaFile = File(modelsDir, "current_model.json")
-        var modelFile = File(modelsDir, "gemma-3-12b-it-Q4_K_M.gguf")
-        var mmprojFile = File(modelsDir, "mmproj-BF16.gguf")
+        var modelFile = File(modelsDir, "gemma-3-4b-it-Q4_K_M.gguf")
+        var mmprojFile = File(modelsDir, "gemma-3-4b-mmproj-BF16.gguf")
 
         if (metaFile.exists()) {
             try {
@@ -736,13 +736,13 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {}
         }
 
-        if (!modelFile.exists() || modelFile.length() < 7000L * 1000L * 1000L ||
+        if (!modelFile.exists() || modelFile.length() < 2400L * 1000L * 1000L ||
             !mmprojFile.exists() || mmprojFile.length() < 800L * 1000L * 1000L
         ) {
             val msg = if (ResilientModelDownloaderService.isDownloading) {
-                "El modelo local Gemma 3 12B aún se está descargando (${ResilientModelDownloaderService.currentProgressPercent}%). Espera a que termine o conéctate a internet."
+                "El modelo local Gemma 3 aún se está descargando (${ResilientModelDownloaderService.currentProgressPercent}%). Espera a que termine o conéctate a internet."
             } else {
-                "Los archivos de Gemma 3 12B aún no terminan de descargarse en este dispositivo. Conéctate a Wi-Fi para completar la descarga."
+                "Los archivos de Gemma 3 aún no terminan de descargarse en este dispositivo. Conéctate a Wi-Fi para completar la descarga."
             }
             return call.resolve(JSObject().apply {
                 put("success", false)
@@ -784,13 +784,13 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 call.resolve(JSObject().apply {
                     put("success", true)
                     put("text", cleanAnswer)
-                    put("modelUsed", "gemma-3-12b-llamacpp")
+                    put("modelUsed", "gemma-3-4b-llamacpp")
                 })
             } catch (err: Exception) {
                 val errMsg = err.message ?: "Error desconocido"
                 val userMsg = when {
                     errMsg.contains("DEVICE_32BIT_UNSUPPORTED") ->
-                        "Este teléfono es de 32 bits y no soporta modelos de 12B sin internet. Conéctate a internet para usar la nube."
+                        "Este teléfono es de 32 bits y no soporta modelos locales sin internet. Conéctate a internet para usar la nube."
                     errMsg.contains("LLAMA_INIT_FAILED") ->
                         "La memoria disponible del teléfono no alcanzó para cargar el modelo local. Cierra otras aplicaciones o usa conexión a internet."
                     else ->

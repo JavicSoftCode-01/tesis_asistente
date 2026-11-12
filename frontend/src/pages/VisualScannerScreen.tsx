@@ -17,12 +17,54 @@ import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { fetchWithApiFallback } from '../config/api';
 
+type ScannerTab = 'text' | 'object';
+type SpeechPlaybackStatus = 'idle' | 'playing' | 'paused' | 'completed';
+
+interface TabSpeechState {
+  text: string;
+  chunks: string[];
+  index: number;
+  status: SpeechPlaybackStatus;
+}
+
+const MAX_WORDS_PER_CHUNK = 5;
+
+function splitSpeechChunks(rawText: string): string[] {
+  const normalized = rawText.replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+
+  const sentences = normalized
+    .split(/(?<=[.!?;:])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  for (const sentence of sentences) {
+    const words = sentence.split(' ').filter(Boolean);
+    if (words.length <= MAX_WORDS_PER_CHUNK + 1) {
+      chunks.push(sentence);
+      continue;
+    }
+    for (let i = 0; i < words.length; i += MAX_WORDS_PER_CHUNK) {
+      chunks.push(words.slice(i, i + MAX_WORDS_PER_CHUNK).join(' '));
+    }
+  }
+  return chunks;
+}
+
+const createInitialSpeechState = (text: string): TabSpeechState => ({
+  text,
+  chunks: splitSpeechChunks(text),
+  index: 0,
+  status: 'idle',
+});
+
 export const VisualScannerScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'text' | 'object'>('text');
+  const [activeTab, setActiveTab] = useState<ScannerTab>('text');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLocalAiMode, setIsLocalAiMode] = useState(false);
@@ -40,11 +82,19 @@ export const VisualScannerScreen: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const announcedCameraRef = useRef(false);
-  const activeTabRef = useRef<'text' | 'object'>(activeTab);
+  const activeTabRef = useRef<ScannerTab>(activeTab);
   const isProcessingRef = useRef(false);
   const isLocalAiModeRef = useRef(false);
   const isAnnouncingToastRef = useRef(false);
   const isGreetingRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const isStartingCameraRef = useRef(false);
+  const speechRunIdRef = useRef(0);
+  const playingTabRef = useRef<ScannerTab | null>(null);
+  const speechStateRef = useRef<Record<ScannerTab, TabSpeechState>>({
+    text: createInitialSpeechState('Presiona el botón de subir volumen para leer el texto frente a ti.'),
+    object: createInitialSpeechState('Presiona el botón de subir volumen para describir el objeto frente a ti.'),
+  });
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -91,8 +141,206 @@ export const VisualScannerScreen: React.FC = () => {
     }
   }, [showToast]);
 
-  // Monitoreo silencioso de red en primer plano (nunca interrumpe otras apps en segundo plano)
+  const pauseActiveSpeech = useCallback(async () => {
+    speechRunIdRef.current += 1;
+    const playingTab = playingTabRef.current;
+    if (playingTab) {
+      const prev = speechStateRef.current[playingTab];
+      if (prev.status === 'playing') {
+        speechStateRef.current[playingTab] = {
+          ...prev,
+          status: prev.index >= prev.chunks.length ? 'completed' : 'paused',
+        };
+      }
+      playingTabRef.current = null;
+    }
+    setIsPlaying(false);
+    await HardwareControls.stopSpeaking().catch(() => {});
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  const speakFromIndex = useCallback(
+    async (tab: ScannerTab, fullText: string, startIndex: number) => {
+      const normalized = fullText.trim();
+      if (!normalized) return;
+
+      const existing = speechStateRef.current[tab];
+      const chunks =
+        existing.text === normalized && existing.chunks.length > 0
+          ? existing.chunks
+          : splitSpeechChunks(normalized);
+      if (chunks.length === 0) return;
+
+      const safeStart = Math.max(0, Math.min(startIndex, chunks.length - 1));
+      const myRunId = ++speechRunIdRef.current;
+      playingTabRef.current = tab;
+      speechStateRef.current[tab] = {
+        text: normalized,
+        chunks,
+        index: safeStart,
+        status: 'playing',
+      };
+      setIsPlaying(true);
+
+      for (let i = safeStart; i < chunks.length; i++) {
+        if (
+          speechRunIdRef.current !== myRunId ||
+          !isMountedRef.current ||
+          (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+        ) {
+          if (speechRunIdRef.current === myRunId) {
+            speechStateRef.current[tab] = {
+              ...speechStateRef.current[tab],
+              index: i,
+              status: 'paused',
+            };
+            playingTabRef.current = null;
+            setIsPlaying(false);
+          }
+          return;
+        }
+
+        speechStateRef.current[tab].index = i;
+        await globalVoiceEngine.speak(chunks[i]);
+
+        // Crucial: abort immediately without advancing cursor if stopSpeaking() fired via Pausar/minimize
+        if (speechRunIdRef.current !== myRunId || !isMountedRef.current) {
+          return;
+        }
+        speechStateRef.current[tab].index = i + 1;
+      }
+
+      if (speechRunIdRef.current === myRunId && isMountedRef.current) {
+        speechStateRef.current[tab] = {
+          ...speechStateRef.current[tab],
+          index: chunks.length,
+          status: 'completed',
+        };
+        playingTabRef.current = null;
+        setIsPlaying(false);
+      }
+    },
+    []
+  );
+
+  const stopCameraStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+  }, []);
+
+  const startCameraStream = useCallback(async () => {
+    if (!isMountedRef.current || isStartingCameraRef.current) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+
+    // Si el stream actual sigue vivo, solo re-enlazar reproducción al volver al primer plano
+    const hasLiveTrack = streamRef.current
+      ?.getVideoTracks()
+      .some((t) => t.readyState === 'live');
+    if (hasLiveTrack && videoRef.current) {
+      if (videoRef.current.srcObject !== streamRef.current) {
+        videoRef.current.srcObject = streamRef.current;
+      }
+      await videoRef.current.play().catch(() => {});
+      setCameraReady(true);
+      return;
+    }
+
+    isStartingCameraRef.current = true;
+    try {
+      stopCameraStream();
+      setCameraError(null);
+      if (Capacitor.isNativePlatform()) {
+        try {
+          await Camera.requestPermissions({ permissions: ['camera'] });
+        } catch (permErr) {
+          console.warn('Permiso de cámara Capacitor:', permErr);
+        }
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Cámara en vivo no soportada en este navegador.');
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+
+      if (
+        !isMountedRef.current ||
+        (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+      ) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      // Recuperación automática si Android revoca el track de cámara tras suspensión o bloqueo
+      stream.getVideoTracks().forEach((track) => {
+        track.onended = () => {
+          if (
+            isMountedRef.current &&
+            streamRef.current === stream &&
+            (typeof document === 'undefined' || document.visibilityState === 'visible')
+          ) {
+            stopCameraStream();
+            void startCameraStream();
+          }
+        };
+      });
+
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+
+      setCameraReady(true);
+
+      if (!announcedCameraRef.current) {
+        announcedCameraRef.current = true;
+        if (
+          isMountedRef.current &&
+          (typeof document === 'undefined' || document.visibilityState === 'visible')
+        ) {
+          try {
+            const net = await HardwareControls.checkInternetStatus();
+            if (!net.online || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+              setIsLocalAiMode(true);
+              isLocalAiModeRef.current = true;
+            }
+          } catch {}
+        }
+      }
+    } catch (err: any) {
+      isGreetingRef.current = false;
+      console.error('Error al iniciar cámara en vivo:', err);
+      if (isMountedRef.current) {
+        setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
+      }
+    } finally {
+      isStartingCameraRef.current = false;
+    }
+  }, [stopCameraStream]);
+
+  // Monitoreo de red y recuperación automática de cámara/voz al salir y volver a la app
   useEffect(() => {
+    isMountedRef.current = true;
+
     const handleOnline = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
@@ -106,109 +354,37 @@ export const VisualScannerScreen: React.FC = () => {
 
     const handleOffline = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      // Cambiar solo la píldora a amarillo silenciosamente sin hablar por encima de nada
       setIsLocalAiMode(true);
       isLocalAiModeRef.current = true;
     };
 
     const handleVisibilityChange = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-        // Silenciar inmediatamente cualquier audio nativo/web si el usuario minimizó la app
-        HardwareControls.stopSpeaking().catch(() => {});
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-        }
+        await pauseActiveSpeech();
+        stopCameraStream();
       } else {
         await handleOnline();
+        await startCameraStream();
       }
     };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    void startCameraStream();
 
     return () => {
+      isMountedRef.current = false;
+      isGreetingRef.current = false;
+      speechRunIdRef.current += 1;
+      playingTabRef.current = null;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
-  // Iniciar cámara en tiempo real al entrar a la vista y validar disponibilidad de red/modelos
-  useEffect(() => {
-    let isMounted = true;
-
-    const startCamera = async () => {
-      try {
-        setCameraError(null);
-        if (Capacitor.isNativePlatform()) {
-          try {
-            await Camera.requestPermissions({ permissions: ['camera'] });
-          } catch (permErr) {
-            console.warn('Permiso de cámara Capacitor:', permErr);
-          }
-        }
-
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Cámara en vivo no soportada en este navegador.');
-        }
-
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
-
-        if (!isMounted) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => {});
-        }
-
-        setCameraReady(true);
-
-        if (!announcedCameraRef.current) {
-          announcedCameraRef.current = true;
-          // Silencio absoluto al entrar a la pantalla; solo ajustamos la píldora de estado si no hay red
-          if (isMounted && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-            try {
-              const net = await HardwareControls.checkInternetStatus();
-              if (!net.online || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-                setIsLocalAiMode(true);
-                isLocalAiModeRef.current = true;
-              }
-            } catch {}
-          }
-        }
-      } catch (err: any) {
-        isGreetingRef.current = false;
-        console.error('Error al iniciar cámara en vivo:', err);
-        if (isMounted) {
-          setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
-        }
-      }
-    };
-
-    startCamera();
-
-    return () => {
-      isMounted = false;
-      isGreetingRef.current = false;
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      stopCameraStream();
       HardwareControls.stopSpeaking().catch(() => {});
     };
-  }, []);
+  }, [pauseActiveSpeech, startCameraStream, stopCameraStream]);
 
   // Extraer EXACTAMENTE el área visible del contenedor grande de la cámara (compensando object-cover)
   const captureVideoFrameBase64 = (): string | null => {
@@ -266,8 +442,28 @@ export const VisualScannerScreen: React.FC = () => {
     return canvas.toDataURL('image/jpeg', 0.85);
   };
 
+  const presentCaptureResult = useCallback(
+    async (currentMode: ScannerTab, resultText: string) => {
+      if (currentMode === 'text') {
+        setRecognizedText(resultText);
+      } else {
+        setDescribedObject(resultText);
+      }
+      speechStateRef.current[currentMode] = createInitialSpeechState(resultText);
+
+      // Apagar indicador amarillo de "Analizando con IA..." antes de iniciar la lectura en voz alta
+      setIsProcessing(false);
+      isProcessingRef.current = false;
+
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        await speakFromIndex(currentMode, resultText, 0);
+      }
+    },
+    [speakFromIndex]
+  );
+
   const executeLocalPhoneAiCapture = useCallback(
-    async (frameBase64: string, currentMode: 'text' | 'object') => {
+    async (frameBase64: string, currentMode: ScannerTab) => {
       try {
         await globalVoiceEngine.speak('Analizando con modelo local...');
         const offlineRes = await HardwareControls.analyzeImageOffline({
@@ -281,22 +477,7 @@ export const VisualScannerScreen: React.FC = () => {
             ? 'No se detectó ningún texto frente a la cámara.'
             : 'No se pudo identificar el objeto con claridad. Acerca un poco más la cámara.');
 
-        if (currentMode === 'text') {
-          setRecognizedText(resultText);
-        } else {
-          setDescribedObject(resultText);
-        }
-
-        // Apagar indicador amarillo de "Analizando con IA..." inmediatamente al obtener el texto,
-        // ANTES de que el teléfono empiece a hablar por voz alta.
-        setIsProcessing(false);
-        isProcessingRef.current = false;
-
-        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-          setIsPlaying(true);
-          await globalVoiceEngine.speak(resultText);
-          setIsPlaying(false);
-        }
+        await presentCaptureResult(currentMode, resultText);
       } catch (localErr) {
         setIsProcessing(false);
         isProcessingRef.current = false;
@@ -304,7 +485,7 @@ export const VisualScannerScreen: React.FC = () => {
         showToast('No se pudo procesar la foto con el modelo local. Intenta de nuevo.', 'error');
       }
     },
-    [showToast]
+    [presentCaptureResult, showToast]
   );
 
   // Procesar captura hacia Gemini API (o Modelo de IA Local en el teléfono cuando no hay internet)
@@ -318,6 +499,7 @@ export const VisualScannerScreen: React.FC = () => {
       return;
     }
 
+    await pauseActiveSpeech();
     const currentMode = activeTabRef.current;
 
     // Si ya está activo el Modo de IA Local, procesar directamente con el modelo dentro del teléfono
@@ -380,11 +562,6 @@ export const VisualScannerScreen: React.FC = () => {
 
       if (res.ok && data?.texto_o_descripcion && !data?.fallback_local_required) {
         const resultText = String(data.texto_o_descripcion).trim();
-        if (currentMode === 'text') {
-          setRecognizedText(resultText);
-        } else {
-          setDescribedObject(resultText);
-        }
 
         if (data?.uso_modelo_respaldo) {
           showToast('Procesado con modelo de respaldo por alta demanda.', 'info', {
@@ -392,16 +569,7 @@ export const VisualScannerScreen: React.FC = () => {
           });
         }
 
-        // Apagar el cuadro amarillo "Analizando con IA..." inmediatamente al recibir la respuesta,
-        // ANTES de comenzar la lectura en voz alta.
-        setIsProcessing(false);
-        isProcessingRef.current = false;
-
-        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-          setIsPlaying(true);
-          await globalVoiceEngine.speak(resultText);
-          setIsPlaying(false);
-        }
+        await presentCaptureResult(currentMode, resultText);
       } else {
         setIsProcessing(false);
         isProcessingRef.current = false;
@@ -419,7 +587,7 @@ export const VisualScannerScreen: React.FC = () => {
       setIsProcessing(false);
       isProcessingRef.current = false;
     }
-  }, [activateLocalAiModeWithToast, executeLocalPhoneAiCapture, showToast]);
+  }, [activateLocalAiModeWithToast, executeLocalPhoneAiCapture, pauseActiveSpeech, presentCaptureResult, showToast]);
 
   // Suscripción al botón físico de Subir Volumen (KEYCODE_VOLUME_UP)
   useEffect(() => {
@@ -433,25 +601,49 @@ export const VisualScannerScreen: React.FC = () => {
 
   const currentResult = activeTab === 'text' ? recognizedText : describedObject;
 
+  const handleTabSwitch = (nextTab: ScannerTab) => {
+    if (nextTab !== activeTabRef.current) {
+      void pauseActiveSpeech();
+      activeTabRef.current = nextTab;
+      setActiveTab(nextTab);
+    }
+    triggerFieldFeedback(nextTab === 'text' ? 'Leer texto' : 'Describir objeto');
+  };
+
   const handleRead = async () => {
-    setIsPlaying(true);
-    await globalVoiceEngine.speak(currentResult);
-    setIsPlaying(false);
+    const tab = activeTabRef.current;
+    let state = speechStateRef.current[tab];
+    if (state.text !== currentResult.trim()) {
+      state = createInitialSpeechState(currentResult);
+      speechStateRef.current[tab] = state;
+    }
+
+    if (state.status === 'playing') return;
+
+    if (state.status === 'completed') {
+      speechRunIdRef.current += 1;
+      playingTabRef.current = null;
+      setIsPlaying(false);
+      showToast(
+        'Esta lectura ya fue terminada. Si quieres volver a escucharla, presiona el botón Repetir.',
+        'info'
+      );
+      return;
+    }
+
+    const startIdx = state.status === 'paused' ? state.index : 0;
+    await speakFromIndex(tab, currentResult, startIdx);
   };
 
   const handlePause = async () => {
-    setIsPlaying(false);
-    await HardwareControls.stopSpeaking();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    await pauseActiveSpeech();
   };
 
   const handleRepeat = async () => {
-    await handlePause();
-    setIsPlaying(true);
-    await globalVoiceEngine.speak(currentResult);
-    setIsPlaying(false);
+    const tab = activeTabRef.current;
+    await pauseActiveSpeech();
+    speechStateRef.current[tab] = createInitialSpeechState(currentResult);
+    await speakFromIndex(tab, currentResult, 0);
   };
 
   return (
@@ -480,10 +672,7 @@ export const VisualScannerScreen: React.FC = () => {
       <div className="grid grid-cols-2 p-1.5 bg-[#ECE8DD] rounded-2xl border border-[#D8D2C2]">
         <button
           type="button"
-          onClick={() => {
-            setActiveTab('text');
-            triggerFieldFeedback('Leer texto');
-          }}
+          onClick={() => handleTabSwitch('text')}
           className={`py-3 px-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2.5 touch-target transition-all cursor-pointer ${
             activeTab === 'text'
               ? 'bg-[#2B5784] text-white shadow-xs'
@@ -496,10 +685,7 @@ export const VisualScannerScreen: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => {
-            setActiveTab('object');
-            triggerFieldFeedback('Describir objeto');
-          }}
+          onClick={() => handleTabSwitch('object')}
           className={`py-3 px-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2.5 touch-target transition-all cursor-pointer ${
             activeTab === 'object'
               ? 'bg-[#2B5784] text-white shadow-xs'
