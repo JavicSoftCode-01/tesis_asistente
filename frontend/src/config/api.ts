@@ -4,8 +4,8 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://charges-aurora-drive-tag.trycloudflare.com';
-export const FALLBACK_LAN_URL = 'http://192.168.100.7:3000';
+const FALLBACK_GLOBAL_URL = 'https://situation-avenue-bent-hopefully.trycloudflare.com';
+export const FALLBACK_LAN_URL = 'http://192.168.1.3:3000';
 
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL || FALLBACK_GLOBAL_URL;
@@ -57,21 +57,21 @@ export const ENDPOINTS = {
   },
 };
 
-export const LOCAL_GEMMA4_MODEL_CONFIG = {
-  modelId: 'gemma-4-26b-a4b-it-iq2',
-  version: '2.0.0',
-  fileName: 'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-  mmprojFileName: 'gemma-4-26B-mmproj-BF16.gguf',
+export const LOCAL_GEMMA3_MODEL_CONFIG = {
+  modelId: 'gemma-3-12b-it-q4',
+  version: '3.0.0',
+  fileName: 'gemma-3-12b-it-Q4_K_M.gguf',
+  mmprojFileName: 'mmproj-BF16.gguf',
   // Prioridad de espejos globales (funciona en Guayaquil, datos móviles o Wi-Fi) + respaldo LAN
   downloadUrls: [
-    `${API_BASE_URL}/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf`,
-    'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-    `${FALLBACK_LAN_URL}/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf`,
+    `${API_BASE_URL}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
+    'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/gemma-3-12b-it-Q4_K_M.gguf',
+    `${FALLBACK_LAN_URL}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
   ],
   mmprojUrls: [
-    `${API_BASE_URL}/public/models/gemma-4-26B-mmproj-BF16.gguf`,
-    'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf',
-    `${FALLBACK_LAN_URL}/public/models/gemma-4-26B-mmproj-BF16.gguf`,
+    `${API_BASE_URL}/public/models/mmproj-BF16.gguf`,
+    'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/mmproj-BF16.gguf',
+    `${FALLBACK_LAN_URL}/public/models/mmproj-BF16.gguf`,
   ],
 };
 

@@ -23,10 +23,7 @@ export const ObjectDetectionScreen: React.FC = () => {
     return () => clearInterval(interval);
   }, [isPaused]);
 
-  // Initial speech announcement
-  useEffect(() => {
-    speakAnnouncement(indicationText);
-  }, []);
+  // Sin locución automática al abrir pantalla (solo habla por acción explícita del usuario)
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);

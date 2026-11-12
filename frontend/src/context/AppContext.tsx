@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { globalFallDetector } from '../core/sensors/InertialFallDetector';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
-import { LOCAL_GEMMA4_MODEL_CONFIG } from '../config/api';
+import { LOCAL_GEMMA3_MODEL_CONFIG } from '../config/api';
 
 export interface EmergencyContact {
   id: string;
@@ -190,12 +190,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
 
         const syncRes = await HardwareControls.checkOrSyncLocalModel({
-          modelId: LOCAL_GEMMA4_MODEL_CONFIG.modelId,
-          version: LOCAL_GEMMA4_MODEL_CONFIG.version,
-          fileName: LOCAL_GEMMA4_MODEL_CONFIG.fileName,
-          mmprojFileName: LOCAL_GEMMA4_MODEL_CONFIG.mmprojFileName,
-          downloadUrls: LOCAL_GEMMA4_MODEL_CONFIG.downloadUrls,
-          mmprojUrls: LOCAL_GEMMA4_MODEL_CONFIG.mmprojUrls,
+          modelId: LOCAL_GEMMA3_MODEL_CONFIG.modelId,
+          version: LOCAL_GEMMA3_MODEL_CONFIG.version,
+          fileName: LOCAL_GEMMA3_MODEL_CONFIG.fileName,
+          mmprojFileName: LOCAL_GEMMA3_MODEL_CONFIG.mmprojFileName,
+          downloadUrls: LOCAL_GEMMA3_MODEL_CONFIG.downloadUrls,
+          mmprojUrls: LOCAL_GEMMA3_MODEL_CONFIG.mmprojUrls,
         });
 
         setLocalModelStatus(syncRes.status);

@@ -177,16 +177,7 @@ export const VisualScannerScreen: React.FC = () => {
 
         if (!announcedCameraRef.current) {
           announcedCameraRef.current = true;
-          isGreetingRef.current = true;
-          try {
-            await globalVoiceEngine.speak(
-              'Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen.'
-            );
-          } finally {
-            isGreetingRef.current = false;
-          }
-          // Pausa breve y verificación SILENCIOSA (no habla al entrar ni al minimizar; solo ajusta indicador si ya estaba offline)
-          await new Promise((resolve) => setTimeout(resolve, 650));
+          // Silencio absoluto al entrar a la pantalla; solo ajustamos la píldora de estado si no hay red
           if (isMounted && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
             try {
               const net = await HardwareControls.checkInternetStatus();

@@ -18,28 +18,28 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
   app.get('/local-model-info', async (_request, reply) => {
     return reply.send({
       statusCode: 200,
-      modelId: 'gemma-4-26b-a4b-it-iq2',
-      version: '2.0.0',
+      modelId: 'gemma-3-12b-it-q4',
+      version: '3.0.0',
       files: [
         {
-          fileName: 'gemma-4-26B-mmproj-BF16.gguf',
-          downloadUrl: '/public/models/gemma-4-26B-mmproj-BF16.gguf',
+          fileName: 'mmproj-BF16.gguf',
+          downloadUrl: '/public/models/mmproj-BF16.gguf',
           directUrl:
-            'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf',
-          sizeBytes: 1194828256,
+            'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/mmproj-BF16.gguf',
+          sizeBytes: 854200448,
         },
         {
-          fileName: 'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-          downloadUrl: '/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
+          fileName: 'gemma-3-12b-it-Q4_K_M.gguf',
+          downloadUrl: '/public/models/gemma-3-12b-it-Q4_K_M.gguf',
           directUrl:
-            'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-          sizeBytes: 9922480608,
+            'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/gemma-3-12b-it-Q4_K_M.gguf',
+          sizeBytes: 7300778336,
         },
       ],
-      fileName: 'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-      downloadUrl: '/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-      sizeBytes: 9922480608,
-      sha256: 'gemma4-26b-a4b-moe-iq2-xxs-2026',
+      fileName: 'gemma-3-12b-it-Q4_K_M.gguf',
+      downloadUrl: '/public/models/gemma-3-12b-it-Q4_K_M.gguf',
+      sizeBytes: 7300778336,
+      sha256: 'gemma3-12b-it-q4km-2026',
     });
   });
 

@@ -146,17 +146,17 @@ if (fs.existsSync(sourceApk)) {
       updatedAt: new Date().toISOString(),
       mandatory: true,
       localModel: {
-        modelId: 'gemma-4-26b-a4b-it-iq2',
-        version: '2.0.0',
-        fileName: 'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
-        mmprojFileName: 'gemma-4-26B-mmproj-BF16.gguf',
-        downloadUrl: `${activeBaseUrl}/public/models/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf`,
-        mmprojUrl: `${activeBaseUrl}/public/models/gemma-4-26B-mmproj-BF16.gguf`,
+        modelId: 'gemma-3-12b-it-q4',
+        version: '3.0.0',
+        fileName: 'gemma-3-12b-it-Q4_K_M.gguf',
+        mmprojFileName: 'mmproj-BF16.gguf',
+        downloadUrl: `${activeBaseUrl}/public/models/gemma-3-12b-it-Q4_K_M.gguf`,
+        mmprojUrl: `${activeBaseUrl}/public/models/mmproj-BF16.gguf`,
         directDownloadUrl:
-          'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
+          'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/gemma-3-12b-it-Q4_K_M.gguf',
         directMmprojUrl:
-          'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf',
-        sizeBytes: 9922480608,
+          'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/mmproj-BF16.gguf',
+        sizeBytes: 7300778336,
       },
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));

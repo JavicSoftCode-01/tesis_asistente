@@ -15,21 +15,21 @@ if (!fs.existsSync(modelsDir)) {
 // Token de autenticación de Hugging Face
 const HF_TOKEN = process.env.HF_TOKEN || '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';
 
-// Archivos oficiales de Gemma 4 26B-A4B MoE Multimodal Cuantizado
-const targetModelFile = path.resolve(modelsDir, 'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf');
-const targetMmprojFile = path.resolve(modelsDir, 'gemma-4-26B-mmproj-BF16.gguf');
+// Archivos oficiales de Gemma 3 12B Multimodal Cuantizado (Opción B)
+const targetModelFile = path.resolve(modelsDir, 'gemma-3-12b-it-Q4_K_M.gguf');
+const targetMmprojFile = path.resolve(modelsDir, 'mmproj-BF16.gguf');
 
 console.log('=====================================================');
-console.log('Gestor de Descarga de Modelo Gemma 4 26B-A4B Multimodal');
+console.log('Gestor de Descarga de Modelo Gemma 3 12B Multimodal');
 console.log('Modelo Destino:', targetModelFile);
 console.log('Proyector Visión:', targetMmprojFile);
 console.log('=====================================================\n');
 
-// Limpiar archivos antiguos de Gemma 3 si existen en el servidor
-for (const oldFile of ['gemma-3-12b-it-Q4_K_M.gguf', 'mmproj-BF16.gguf']) {
+// Limpiar archivos pesados/obsoletos de Gemma 4 si existen en el servidor
+for (const oldFile of ['gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf', 'gemma-4-26B-mmproj-BF16.gguf']) {
   const oldPath = path.resolve(modelsDir, oldFile);
   if (fs.existsSync(oldPath)) {
-    console.log(`[Limpieza] Eliminando modelo anterior obsoleto: ${oldFile}`);
+    console.log(`[Limpieza] Eliminando modelo Gemma 4 obsoleto: ${oldFile}`);
     try {
       fs.unlinkSync(oldPath);
     } catch (_) {}
@@ -38,16 +38,16 @@ for (const oldFile of ['gemma-3-12b-it-Q4_K_M.gguf', 'mmproj-BF16.gguf']) {
 
 const DOWNLOAD_ITEMS = [
   {
-    name: 'Proyector Multimodal Visión Gemma 4 26B (mmproj-BF16, ~1.11 GB)',
-    url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/mmproj-BF16.gguf',
+    name: 'Proyector Multimodal Visión Gemma 3 12B (mmproj-BF16, ~814 MB)',
+    url: 'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/mmproj-BF16.gguf',
     dest: targetMmprojFile,
-    minBytes: 1000000000,
+    minBytes: 850000000,
   },
   {
-    name: 'Pesos Gemma 4 26B-A4B MoE Cuantizado IQ2_XXS (~9.24 GB)',
-    url: 'https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
+    name: 'Pesos Gemma 3 12B Multimodal Cuantizado Q4_K_M (~6.80 GB)',
+    url: 'https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/resolve/main/gemma-3-12b-it-Q4_K_M.gguf',
     dest: targetModelFile,
-    minBytes: 9000000000,
+    minBytes: 7250000000,
   },
 ];
 
@@ -71,7 +71,7 @@ for (const item of DOWNLOAD_ITEMS) {
 }
 
 console.log('\n=====================================================');
-console.log('✓ Gemma 4 26B-A4B Multimodal listo en backend/public/models/');
+console.log('✓ Gemma 3 12B Multimodal listo en backend/public/models/');
 console.log('=====================================================');
 
 
