@@ -66,16 +66,16 @@ describe('HardwareControls Native Bridge', () => {
     expect(objRes.text).toContain('Frente a la cámara');
   });
 
-  it('validates checkOrSyncLocalModel behavior for Gemma 3 multimodal local model', async () => {
+  it('validates checkOrSyncLocalModel behavior for SmolVLM2 local model', async () => {
     const syncRes = await HardwareControls.checkOrSyncLocalModel({
-      modelId: 'gemma-3-multimodal-int4',
-      version: '1.0.0',
-      downloadUrl: 'http://localhost:3000/public/models/gemma-3-multimodal-int4.task',
+      modelId: 'smolvlm2-500m-q8',
+      version: '6.0.0',
+      downloadUrl: 'http://localhost:3000/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
     });
     expect(syncRes).toHaveProperty('status');
     expect(syncRes.status).toBe('ready');
-    expect(syncRes.modelId).toBe('gemma-3-multimodal-int4');
-    expect(syncRes.version).toBe('1.0.0');
-    expect(syncRes.filePath).toContain('.task');
+    expect(syncRes.modelId).toBe('smolvlm2-500m-q8');
+    expect(syncRes.version).toBe('6.0.0');
+    expect(syncRes.filePath).toContain('.gguf');
   });
 });
