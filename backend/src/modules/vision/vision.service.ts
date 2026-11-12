@@ -1,13 +1,39 @@
 import { AuditoriaRepository } from '../../repositories/auditoria.repository.js';
 import { GeminiService } from './gemini.service.js';
 import { LocalVisionService } from './local-vision.service.js';
-import { DescribeInput, OcrScanInput } from './vision.schema.js';
+import {
+  DescribeInput,
+  NavigateInput,
+  NavigationAnalysis,
+  navigationAnalysisSchema,
+  OcrScanInput,
+} from './vision.schema.js';
 
 export const OCR_SYSTEM_PROMPT =
   'Asistente visual para personas ciegas. Analiza la imagen en máximo 40 palabras: indica primero de dónde proviene el texto (ej. "El texto proviene de una hoja y dice:", "El texto proviene de una botella de agua y dice:") y enseguida lee textualmente lo que dice en voz natural sin símbolos raros ni markdown. Si no hay texto visible, responde exactamente: "No se detectó ningún texto frente a la cámara."';
 
 export const DESCRIBE_SYSTEM_PROMPT =
   'Asistente visual para personas ciegas. Describe en máximo 35 palabras el objeto principal frente a la cámara: qué es, marca si se ve, de qué material o envase está hecho (ej. vidrio retornable, plástico, lata, papel) y su color o detalle clave. Sé directo, en español natural sin markdown ni introducciones.';
+
+export const NAVIGATION_SYSTEM_PROMPT = `Eres un guía peatonal en tiempo real para una persona ciega que camina con la cámara trasera del teléfono apuntando al frente.
+Divide la escena frente a la cámara en 3 sectores horizontales: izquierdo, centro y derecho.
+Reglas estrictas de seguridad y precisión:
+1. Estima distancias aproximadas de forma conservadora usando perspectiva visual, tamaño aparente y suelo (en metros, ej. 1.0, 1.5, 2.5; usa null si un sector está totalmente libre y despejado). Si dudas de la distancia y el obstáculo está cerca, asume riesgo mayor para proteger al usuario.
+2. Evalúa situaciones reales estándar:
+   - Pared, muro, puerta cerrada, reja o bloqueo total en los 3 sectores -> riesgo "ALTO", accion_recomendada "DETENERSE", indicacion_hablada "Pared o bloqueo justo al frente. Detente." (o indica girar si un costado abre paso).
+   - Escalones hacia abajo, gradas, hueco, zanja, bordillo o desnivel peligroso -> riesgo "ALTO", accion_recomendada "DETENERSE", indicacion_hablada "¡Detente! Escalón o desnivel justo al frente."
+   - Obstáculo en un lado (silla, mesa, poste, vehículo, maceta, caja, persona) y otro lado despejado -> indica el obstáculo con distancia aproximada y el lado libre: ej. "Silla a la izquierda a 1,5 metros. Camina hacia la derecha."
+   - Camino libre en los 3 sectores o centro despejado -> riesgo "BAJO", accion_recomendada "RECTO", indicacion_hablada "Camino libre al frente. Sigue recto."
+   - Imagen muy oscura, tapada o borrosa -> riesgo "MEDIO", accion_recomendada "DETENERSE", indicacion_hablada "No se distingue el camino con claridad. Detente y enfoca mejor."
+3. Responde ÚNICAMENTE un JSON válido con esta estructura exacta (sin markdown ni texto extra):
+{
+  "sector_izquierdo": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "ej. Camino libre | Riesgo medio | Distancia segura | Peligro" },
+  "sector_centro": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
+  "sector_derecho": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
+  "riesgo": "BAJO"|"MEDIO"|"ALTO",
+  "accion_recomendada": "RECTO"|"IZQUIERDA"|"DERECHA"|"DETENERSE",
+  "indicacion_hablada": "Oración corta y precisa en español natural (máx 18 palabras, sin símbolos ni markdown)."
+}`;
 
 export class VisionService {
   constructor(
@@ -105,6 +131,106 @@ export class VisionService {
       tipo_superficie: undefined,
       result,
     });
+  }
+
+  private parseNavigationResponse(rawText: string): NavigationAnalysis | null {
+    try {
+      const cleaned = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      const validated = navigationAnalysisSchema.safeParse(parsed);
+      return validated.success ? validated.data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async analyzeNavigationScene(id_usuario: bigint | null, input: NavigateInput) {
+    const result = await this.geminiService.generateVisionContent(
+      {
+        systemPrompt: NAVIGATION_SYSTEM_PROMPT,
+        userPrompt:
+          'Analiza esta imagen frontal de trayectoria peatonal y devuelve el JSON estructurado de sectores, riesgo e indicación hablada.',
+        imageBase64: input.imagen_base64,
+        jsonMode: true,
+        maxOutputTokens: 280,
+      },
+      3
+    );
+
+    if (!result.success || !result.text) {
+      return {
+        cloud_available: false,
+        codigo_error_cloud: result.errorCode || 'API_ERROR',
+        mensaje_usuario:
+          result.userFriendlyError ||
+          'No se pudo obtener guía de trayectoria desde Gemini API en este momento.',
+        intentos_api_cloud: result.attempts,
+        navigate: null,
+      };
+    }
+
+    const parsed = this.parseNavigationResponse(result.text);
+    if (!parsed) {
+      return {
+        cloud_available: true,
+        modelo_usado: result.modelUsed,
+        uso_modelo_respaldo: Boolean(result.usedFallbackModel),
+        intentos_api_cloud: result.attempts,
+        navigate: {
+          sector_izquierdo: {
+            estado: 'ocupado',
+            etiqueta: 'Precaución',
+            distancia_m: null,
+            detalle: 'Revisa entorno',
+          },
+          sector_centro: {
+            estado: 'ocupado',
+            etiqueta: 'Frente',
+            distancia_m: null,
+            detalle: 'Avanza despacio',
+          },
+          sector_derecho: {
+            estado: 'ocupado',
+            etiqueta: 'Precaución',
+            distancia_m: null,
+            detalle: 'Revisa entorno',
+          },
+          riesgo: 'MEDIO',
+          accion_recomendada: 'DETENERSE',
+          indicacion_hablada: result.text.replace(/\s+/g, ' ').trim().slice(0, 160),
+        } satisfies NavigationAnalysis,
+      };
+    }
+
+    if (id_usuario) {
+      try {
+        await this.auditoriaRepo.createLog({
+          id_usuario,
+          categoria: 'NAVIGATION_CLOUD',
+          accion: 'GUIA_PEATONAL_GEMINI',
+          detalle_contexto: {
+            modelo: result.modelUsed,
+            riesgo: parsed.riesgo,
+            accion: parsed.accion_recomendada,
+            timestamp: new Date().toISOString(),
+          },
+        });
+      } catch {
+        // No bloquear respuesta en tiempo real si auditoría falla
+      }
+    }
+
+    return {
+      cloud_available: true,
+      modelo_usado: result.modelUsed,
+      uso_modelo_respaldo: Boolean(result.usedFallbackModel),
+      intentos_api_cloud: result.attempts,
+      navigate: parsed,
+    };
   }
 
   private async handleVisionResult(params: {

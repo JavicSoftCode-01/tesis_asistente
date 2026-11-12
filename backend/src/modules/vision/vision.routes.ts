@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
-import { describeSchema, ocrScanSchema } from './vision.schema.js';
+import { describeSchema, navigateSchema, ocrScanSchema } from './vision.schema.js';
 import { VisionService } from './vision.service.js';
 
 export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
@@ -94,6 +94,38 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         : null;
 
       const result = await visionService.describeScene(id_usuario, parseResult.data);
+      return reply.send({
+        statusCode: 200,
+        ...result,
+      });
+    } catch (err: any) {
+      const status = err.statusCode || 500;
+      return reply.status(status).send({
+        statusCode: status,
+        error: err.name || 'Error',
+        message: err.message,
+      });
+    }
+  });
+
+  // POST /api/vision/navigate - Guía peatonal en vivo (solo Gemini API + respaldos)
+  app.post('/navigate', async (request, reply) => {
+    const parseResult = navigateSchema.safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.status(400).send({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Validación de imagen para navegación fallida',
+        diagnostics: parseResult.error.errors.map((e) => e.message),
+      });
+    }
+
+    try {
+      const id_usuario = (request.user as any)?.id_usuario
+        ? BigInt((request.user as any).id_usuario)
+        : null;
+
+      const result = await visionService.analyzeNavigationScene(id_usuario, parseResult.data);
       return reply.send({
         statusCode: 200,
         ...result,

@@ -655,5 +655,32 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(body.fallback_local_required).toBe(true);
       expect(body.intentos_api_cloud).toBe(3);
     });
+
+    it('POST /api/vision/navigate debe rechazar payload inválido con 400', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/vision/navigate',
+        payload: {
+          imagen_base64: 'corta',
+        },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('POST /api/vision/navigate debe responder estado controlado sin fallback local en modo test', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/vision/navigate',
+        payload: {
+          imagen_base64: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...',
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.cloud_available).toBe(false);
+      expect(body.navigate).toBeNull();
+      expect(body.intentos_api_cloud).toBe(3);
+    });
   });
 });

@@ -1,16 +1,16 @@
 {
-  "version": "1.0.43",
-  "apkUrl": "https://cookies-categories-distinct-revision.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.43",
-  "updatedAt": "2026-11-12T05:58:46.189Z",
+  "version": "1.0.46",
+  "apkUrl": "https://comfortable-elections-advertising-sharon.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.46",
+  "updatedAt": "2026-11-12T13:59:46.371Z",
   "mandatory": true,
   "localModel": {
     "modelId": "smolvlm2-500m-q8",
     "version": "6.0.0",
     "fileName": "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "mmprojFileName": "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-    "downloadUrl": "https://cookies-categories-distinct-revision.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-    "mmprojUrl": "https://cookies-categories-distinct-revision.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "downloadUrl": "https://comfortable-elections-advertising-sharon.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "mmprojUrl": "https://comfortable-elections-advertising-sharon.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "directDownloadUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "directMmprojUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "sizeBytes": 436808704

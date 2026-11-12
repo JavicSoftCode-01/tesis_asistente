@@ -4,8 +4,8 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://cookies-categories-distinct-revision.trycloudflare.com';
-export const FALLBACK_LAN_URL = 'http://192.168.100.6:3000';
+const FALLBACK_GLOBAL_URL = 'https://comfortable-elections-advertising-sharon.trycloudflare.com';
+export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
 
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL || FALLBACK_GLOBAL_URL;
@@ -45,6 +45,7 @@ export const ENDPOINTS = {
   localModelInfo: `${API_BASE_URL}/api/vision/local-model-info`,
   ocrScan: `${API_BASE_URL}/api/vision/ocr-scan`,
   describe: `${API_BASE_URL}/api/vision/describe`,
+  navigate: `${API_BASE_URL}/api/vision/navigate`,
   auth: {
     login: `${API_BASE_URL}/api/auth/login`,
     register: `${API_BASE_URL}/api/auth/register`,

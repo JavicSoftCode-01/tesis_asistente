@@ -4,6 +4,8 @@ export interface GeminiVisionRequest {
   systemPrompt: string;
   userPrompt: string;
   imageBase64: string;
+  jsonMode?: boolean;
+  maxOutputTokens?: number;
 }
 
 export type VisionErrorCode =
@@ -208,8 +210,9 @@ export class GeminiService {
         },
       ],
       generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 250,
+        temperature: req.jsonMode ? 0.15 : 0.2,
+        maxOutputTokens: req.maxOutputTokens ?? 250,
+        ...(req.jsonMode ? { responseMimeType: 'application/json' } : {}),
       },
     };
 
