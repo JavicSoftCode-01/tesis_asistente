@@ -192,30 +192,6 @@ export class GeminiService {
     const modelChain = this.getModelChain();
     const totalAttempts = Math.max(maxAttempts, modelChain.length);
 
-    const payload = {
-      system_instruction: {
-        parts: [{ text: req.systemPrompt }],
-      },
-      contents: [
-        {
-          parts: [
-            { text: req.userPrompt },
-            {
-              inline_data: {
-                mime_type: mimeType,
-                data,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: req.jsonMode ? 0.15 : 0.2,
-        maxOutputTokens: req.maxOutputTokens ?? 250,
-        ...(req.jsonMode ? { responseMimeType: 'application/json' } : {}),
-      },
-    };
-
     let lastError = '';
     let lastErrorCode: VisionErrorCode = 'API_ERROR';
     let lastUserMessage =
@@ -224,10 +200,38 @@ export class GeminiService {
     for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       const targetModel = modelChain[(attempt - 1) % modelChain.length];
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
+      const disableThinking =
+        !targetModel.includes('lite') &&
+        /^gemini-(3(\.\d+)?-flash|3-flash-preview|2\.5-flash)/.test(targetModel);
+
+      const payload = {
+        system_instruction: {
+          parts: [{ text: req.systemPrompt }],
+        },
+        contents: [
+          {
+            parts: [
+              { text: req.userPrompt },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: req.jsonMode ? 0.15 : 0.2,
+          maxOutputTokens: req.maxOutputTokens ?? 250,
+          ...(req.jsonMode ? { responseMimeType: 'application/json' } : {}),
+          ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
+      };
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 9000);
+        const timeoutId = setTimeout(() => controller.abort(), 5500);
 
         const res = await fetch(url, {
           method: 'POST',

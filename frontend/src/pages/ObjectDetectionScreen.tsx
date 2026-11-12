@@ -311,7 +311,7 @@ export const ObjectDetectionScreen: React.FC = () => {
 
     const controller = new AbortController();
     inFlightAbortRef.current = controller;
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
     setIsAnalyzing(true);
 
     try {
@@ -354,11 +354,10 @@ export const ObjectDetectionScreen: React.FC = () => {
           lastSpokenAtRef.current = now;
           await globalVoiceEngine.speak(nav.indicacion_hablada);
         }
-      } else if (data?.codigo_error_cloud === 'QUOTA_EXCEEDED') {
-        nextDelayMs = QUOTA_BACKOFF_MS;
-      } else if (data?.codigo_error_cloud === 'NETWORK_ERROR') {
+      } else if (data?.codigo_error_cloud === 'QUOTA_EXCEEDED' || data?.cloud_available === false) {
         const stillOnline = await checkConnectivity(true);
         if (!stillOnline) return;
+        nextDelayMs = data?.codigo_error_cloud === 'QUOTA_EXCEEDED' ? QUOTA_BACKOFF_MS : 4000;
       }
     } catch (err: any) {
       clearTimeout(timeoutId);

@@ -4,7 +4,7 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://comfortable-elections-advertising-sharon.trycloudflare.com';
+const FALLBACK_GLOBAL_URL = 'https://tells-amenities-petroleum-yes.trycloudflare.com';
 export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
 
 export const API_BASE_URL: string =

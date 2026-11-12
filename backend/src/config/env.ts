@@ -17,10 +17,10 @@ const envSchema = z.object({
   SMTP_PASS: z.string().default(''),
   SMTP_FROM: z.string().default('alerta-sos@asistente-vision.local'),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  GEMINI_MODEL: z.string().default('gemini-3-flash-preview'),
   GEMINI_FALLBACK_MODELS: z
     .string()
-    .default('gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash-lite'),
+    .default('gemini-3.6-flash,gemini-3.8-flash,gemini-flash-latest,gemini-flash-lite-latest'),
   LOCAL_VISION_MODEL_DIR: z.string().default('src/modules/vision/models'),
 });
 

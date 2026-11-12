@@ -112,34 +112,39 @@ export const VisualScannerScreen: React.FC = () => {
    * Activa el Modo de IA Local mostrando el Toast y esperando a que termine
    * completamente de hablar más una pausa de 1.2 segundos antes de permitir capturas.
    */
-  const activateLocalAiModeWithToast = useCallback(async () => {
-    // Nunca interrumpir la locución inicial, otra notificación activa o si el usuario salió de la app a otra aplicación
-    if (
-      isLocalAiModeRef.current ||
-      isAnnouncingToastRef.current ||
-      isGreetingRef.current ||
-      (typeof document !== 'undefined' && document.visibilityState !== 'visible')
-    ) {
-      return;
-    }
+  const activateLocalAiModeWithToast = useCallback(
+    async (reason: 'offline' | 'cloud_unavailable' = 'offline') => {
+      // Nunca interrumpir la locución inicial, otra notificación activa o si el usuario salió de la app a otra aplicación
+      if (
+        isLocalAiModeRef.current ||
+        isAnnouncingToastRef.current ||
+        isGreetingRef.current ||
+        (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+      ) {
+        return;
+      }
 
-    setIsLocalAiMode(true);
-    isLocalAiModeRef.current = true;
-    isAnnouncingToastRef.current = true;
+      setIsLocalAiMode(true);
+      isLocalAiModeRef.current = true;
+      isAnnouncingToastRef.current = true;
 
-    const toastMessage =
-      'Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto.';
+      const toastMessage =
+        reason === 'cloud_unavailable'
+          ? 'Servicio de IA en la nube temporalmente saturado. Se usará el modelo local. Presiona el botón de subir volumen para tomar la foto.'
+          : 'Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto.';
 
-    showToast(toastMessage, 'warning', { speak: false, duration: 6500 });
+      showToast(toastMessage, 'warning', { speak: false, duration: 6500 });
 
-    try {
-      await globalVoiceEngine.speak(toastMessage);
-      // Breve espacio de silencio después de terminar de hablar la notificación
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-    } finally {
-      isAnnouncingToastRef.current = false;
-    }
-  }, [showToast]);
+      try {
+        await globalVoiceEngine.speak(toastMessage);
+        // Breve espacio de silencio después de terminar de hablar la notificación
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      } finally {
+        isAnnouncingToastRef.current = false;
+      }
+    },
+    [showToast]
+  );
 
   const pauseActiveSpeech = useCallback(async () => {
     speechRunIdRef.current += 1;
@@ -573,16 +578,18 @@ export const VisualScannerScreen: React.FC = () => {
       } else {
         setIsProcessing(false);
         isProcessingRef.current = false;
-        // Fallo de todos los modelos en la nube -> activar Modo de IA Local y esperar a que el Toast termine de hablar
-        await activateLocalAiModeWithToast();
+        // El servidor respondió pero todos los modelos en la nube fallaron -> aclarar que es saturación cloud
+        await activateLocalAiModeWithToast('cloud_unavailable');
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
       setIsProcessing(false);
       isProcessingRef.current = false;
       console.error('Error al consultar servicio de visión en la nube:', err);
-      // Sin internet o servidor inalcanzable -> activar Modo de IA Local y esperar a que el Toast termine de hablar
-      await activateLocalAiModeWithToast();
+      const stillOnline = await HardwareControls.checkInternetStatus()
+        .then((s) => s.online)
+        .catch(() => typeof navigator === 'undefined' || navigator.onLine !== false);
+      await activateLocalAiModeWithToast(stillOnline ? 'cloud_unavailable' : 'offline');
     } finally {
       setIsProcessing(false);
       isProcessingRef.current = false;
