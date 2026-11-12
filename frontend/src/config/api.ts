@@ -58,20 +58,20 @@ export const ENDPOINTS = {
 };
 
 export const LOCAL_GEMMA3_MODEL_CONFIG = {
-  modelId: 'gemma-3-4b-it-q4',
-  version: '4.0.0',
-  fileName: 'gemma-3-4b-it-Q4_K_M.gguf',
-  mmprojFileName: 'gemma-3-4b-mmproj-BF16.gguf',
+  modelId: 'qwen3-vl-2b-q4',
+  version: '5.0.0',
+  fileName: 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
+  mmprojFileName: 'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
   // Prioridad de espejos globales (funciona en Guayaquil, datos móviles o Wi-Fi) + respaldo LAN
   downloadUrls: [
-    `${API_BASE_URL}/public/models/gemma-3-4b-it-Q4_K_M.gguf`,
-    'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf',
-    `${FALLBACK_LAN_URL}/public/models/gemma-3-4b-it-Q4_K_M.gguf`,
+    `${API_BASE_URL}/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf`,
+    'https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
+    `${FALLBACK_LAN_URL}/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf`,
   ],
   mmprojUrls: [
-    `${API_BASE_URL}/public/models/gemma-3-4b-mmproj-BF16.gguf`,
-    'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/mmproj-BF16.gguf',
-    `${FALLBACK_LAN_URL}/public/models/gemma-3-4b-mmproj-BF16.gguf`,
+    `${API_BASE_URL}/public/models/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf`,
+    'https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
+    `${FALLBACK_LAN_URL}/public/models/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf`,
   ],
 };
 

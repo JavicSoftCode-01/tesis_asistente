@@ -1,1 +1,1 @@
-https://echo-couple-swimming-nearest.trycloudflare.com
+https://api.trycloudflare.com

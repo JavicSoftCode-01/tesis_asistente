@@ -146,17 +146,17 @@ if (fs.existsSync(sourceApk)) {
       updatedAt: new Date().toISOString(),
       mandatory: true,
       localModel: {
-        modelId: 'gemma-3-4b-it-q4',
-        version: '4.0.0',
-        fileName: 'gemma-3-4b-it-Q4_K_M.gguf',
-        mmprojFileName: 'gemma-3-4b-mmproj-BF16.gguf',
-        downloadUrl: `${activeBaseUrl}/public/models/gemma-3-4b-it-Q4_K_M.gguf`,
-        mmprojUrl: `${activeBaseUrl}/public/models/gemma-3-4b-mmproj-BF16.gguf`,
+        modelId: 'qwen3-vl-2b-q4',
+        version: '5.0.0',
+        fileName: 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
+        mmprojFileName: 'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
+        downloadUrl: `${activeBaseUrl}/public/models/Qwen3-VL-2B-Instruct-Q4_K_M.gguf`,
+        mmprojUrl: `${activeBaseUrl}/public/models/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf`,
         directDownloadUrl:
-          'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf',
+          'https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
         directMmprojUrl:
-          'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/mmproj-BF16.gguf',
-        sizeBytes: 2489894016,
+          'https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
+        sizeBytes: 1107410624,
       },
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));

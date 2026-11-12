@@ -64,13 +64,13 @@ class ResilientModelDownloaderService : Service() {
 
         val modelUrls = intent.getStringArrayListExtra("modelUrls") ?: arrayListOf()
         val mmprojUrls = intent.getStringArrayListExtra("mmprojUrls") ?: arrayListOf()
-        val modelFileName = intent.getStringExtra("modelFileName") ?: "gemma-3-4b-it-Q4_K_M.gguf"
-        val mmprojFileName = intent.getStringExtra("mmprojFileName") ?: "gemma-3-4b-mmproj-BF16.gguf"
-        val modelId = intent.getStringExtra("modelId") ?: "gemma-3-4b-it-q4"
-        val version = intent.getStringExtra("version") ?: "4.0.0"
+        val modelFileName = intent.getStringExtra("modelFileName") ?: "Qwen3-VL-2B-Instruct-Q4_K_M.gguf"
+        val mmprojFileName = intent.getStringExtra("mmprojFileName") ?: "mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf"
+        val modelId = intent.getStringExtra("modelId") ?: "qwen3-vl-2b-q4"
+        val version = intent.getStringExtra("version") ?: "5.0.0"
 
         val initNotif = buildProgressNotification(
-            "Gemma 3 4B Multimodal",
+            "Qwen3-VL 2B Multimodal",
             "Preparando descarga con reanudación automática...",
             currentProgressPercent,
             indeterminate = true
@@ -270,24 +270,24 @@ class ResilientModelDownloaderService : Service() {
         val mmprojFile = File(modelsDir, mmprojFileName)
         val modelFile = File(modelsDir, modelFileName)
 
-        // 1. Descargar proyector visual mmproj (~812 MB) primero
+        // 1. Descargar proyector visual mmproj cuantizado Q8_0 (~424 MB) primero
         val mmOk = downloadSingleFileWithResume(
             candidates = mmprojUrls,
             destFile = mmprojFile,
-            label = "Gemma 3 4B (Módulo Visual 1/2)",
-            minExpectedBytes = 800_000_000L
+            label = "Qwen3-VL 2B (Módulo Visual 1/2)",
+            minExpectedBytes = 420_000_000L
         )
         if (!mmOk) {
             stopSelfCleanly()
             return
         }
 
-        // 2. Descargar modelo principal Gemma 3 4B (~2.32 GB)
+        // 2. Descargar modelo principal Qwen3-VL 2B Q4_K_M (~1.05 GB)
         val modelOk = downloadSingleFileWithResume(
             candidates = modelUrls,
             destFile = modelFile,
-            label = "Gemma 3 4B Multimodal (2/2)",
-            minExpectedBytes = 2_400_000_000L
+            label = "Qwen3-VL 2B Multimodal (2/2)",
+            minExpectedBytes = 1_050_000_000L
         )
 
         if (modelOk) {
@@ -306,7 +306,7 @@ class ResilientModelDownloaderService : Service() {
 
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val doneNotif = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Modelo IA Gemma 3 4B Listo")
+                .setContentTitle("Modelo IA Qwen3-VL 2B Listo")
                 .setContentText("Descarga completada al 100%. Ya funciona sin internet.")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setOngoing(false)

@@ -68,7 +68,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
         val modelFd = modelPfd.detachFd()
         val mmprojFd = mmprojPfd.detachFd()
 
-        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(4, 6)
         val config = mutableMapOf<String, Any>(
             "model" to modelUri.toString(),
             "model_fd" to modelFd,
@@ -76,7 +76,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
             "use_mmap" to true,
             "use_mlock" to false,
             "n_ctx" to 1024,
-            "n_batch" to 192,
+            "n_batch" to 512,
             "n_threads" to cpuThreads,
             "n_gpu_layers" to 0,
             "embedding" to false,
@@ -93,7 +93,7 @@ class GemmaLocalVisionEngine(private val context: Context) {
         activeContextId = ctxId
         loadedModelPath = modelPath
         loadedMmprojPath = mmprojPath
-        Log.i(TAG, "Gemma 4 context inicializado con mmap. ctxId=$ctxId threads=$cpuThreads")
+        Log.i(TAG, "Contexto multimodal inicializado con mmap. ctxId=$ctxId threads=$cpuThreads")
         return ctxId
     }
 
@@ -107,13 +107,13 @@ class GemmaLocalVisionEngine(private val context: Context) {
             val ctxId = ensureContextLoaded(modelFile, mmprojFile)
             val instruction = if (mode == "text") OCR_PROMPT else DESCRIBE_PROMPT
 
-            // Formato nativo Gemma chat template con marcador de imagen multimodal (<__media__>)
+            // Formato ChatML nativo de Qwen3-VL con marcador de imagen (<__media__>)
             val prompt = buildString {
-                append("<start_of_turn>user\n")
+                append("<|im_start|>user\n")
                 append("<__media__>\n")
                 append(instruction)
-                append("<end_of_turn>\n")
-                append("<start_of_turn>model\n")
+                append("<|im_end|>\n")
+                append("<|im_start|>assistant\n")
             }
 
             val imgUri = Uri.fromFile(imageFile)
@@ -132,11 +132,11 @@ class GemmaLocalVisionEngine(private val context: Context) {
                     params = mapOf(
                         "prompt" to prompt,
                         "image_fds" to listOf(imgFd),
-                        "n_predict" to 96,
+                        "n_predict" to 72,
                         "temperature" to 0.2,
                         "top_k" to 40,
                         "top_p" to 0.9,
-                        "stop" to listOf("<end_of_turn>", "<eos>", "<end_of_text>"),
+                        "stop" to listOf("<|im_end|>", "<|endoftext|>", "<eos>"),
                         "emit_partial_completion" to true
                     )
                 )
@@ -151,17 +151,23 @@ class GemmaLocalVisionEngine(private val context: Context) {
                 try {
                     android.os.ParcelFileDescriptor.adoptFd(imgFd).close()
                 } catch (_: Exception) {}
+                // Liberar contexto tras cada captura de 1 sola ronda: evita saturar RAM o colapsar en 2da foto
+                release()
             }
         }
     }
 
     private fun sanitizeModelOutput(raw: String): String {
         return raw
+            .replace("<|im_end|>", "")
+            .replace("<|im_start|>", "")
+            .replace("<|endoftext|>", "")
             .replace("<end_of_turn>", "")
             .replace("<start_of_turn>", "")
             .replace("<eos>", "")
             .replace("**", "")
             .replace("*", "")
+            .replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("<\\|thought\\|>.*?<\\|/thought\\|>", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("<\\|channel>thought.*?<channel\\|>", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("\\s+"), " ")

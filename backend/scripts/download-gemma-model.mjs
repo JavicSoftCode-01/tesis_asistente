@@ -15,22 +15,24 @@ if (!fs.existsSync(modelsDir)) {
 // Token de autenticación de Hugging Face
 const HF_TOKEN = process.env.HF_TOKEN || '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';
 
-// Archivos oficiales de Gemma 3 4B Multimodal Cuantizado (estable en todos los Android)
-const targetModelFile = path.resolve(modelsDir, 'gemma-3-4b-it-Q4_K_M.gguf');
-const targetMmprojFile = path.resolve(modelsDir, 'gemma-3-4b-mmproj-BF16.gguf');
+// Archivos oficiales de Qwen3-VL-2B-Instruct Multimodal Cuantizado (1 ronda, visión Q8_0 ultrarrápida)
+const targetModelFile = path.resolve(modelsDir, 'Qwen3-VL-2B-Instruct-Q4_K_M.gguf');
+const targetMmprojFile = path.resolve(modelsDir, 'mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf');
 
 console.log('=====================================================');
-console.log('Gestor de Descarga de Modelo Gemma 3 4B Multimodal');
+console.log('Gestor de Descarga de Modelo Qwen3-VL-2B-Instruct');
 console.log('Modelo Destino:', targetModelFile);
 console.log('Proyector Visión:', targetMmprojFile);
 console.log('=====================================================\n');
 
-// Limpiar archivos pesados/obsoletos anteriores (Gemma 4 26B / Gemma 3 12B) si existen en el servidor
+// Limpiar modelos anteriores pesados/lentos (Gemma 4 26B, Gemma 3 12B, Gemma 3 4B) si existen en el servidor
 for (const oldFile of [
   'gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf',
   'gemma-4-26B-mmproj-BF16.gguf',
   'gemma-3-12b-it-Q4_K_M.gguf',
   'mmproj-BF16.gguf',
+  'gemma-3-4b-it-Q4_K_M.gguf',
+  'gemma-3-4b-mmproj-BF16.gguf',
 ]) {
   const oldPath = path.resolve(modelsDir, oldFile);
   if (fs.existsSync(oldPath)) {
@@ -43,16 +45,16 @@ for (const oldFile of [
 
 const DOWNLOAD_ITEMS = [
   {
-    name: 'Proyector Multimodal Visión Gemma 3 4B (mmproj-BF16, ~812 MB)',
-    url: 'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/mmproj-BF16.gguf',
+    name: 'Proyector Visión Qwen3-VL-2B (Q8_0, ~424 MB)',
+    url: 'https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3-VL-2B-Instruct-Q8_0.gguf',
     dest: targetMmprojFile,
-    minBytes: 840000000,
+    minBytes: 420000000,
   },
   {
-    name: 'Pesos Gemma 3 4B Multimodal Cuantizado Q4_K_M (~2.32 GB)',
-    url: 'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf',
+    name: 'Pesos Qwen3-VL-2B-Instruct Cuantizado Q4_K_M (~1.05 GB)',
+    url: 'https://huggingface.co/unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3-VL-2B-Instruct-Q4_K_M.gguf',
     dest: targetModelFile,
-    minBytes: 2450000000,
+    minBytes: 1050000000,
   },
 ];
 
@@ -76,7 +78,7 @@ for (const item of DOWNLOAD_ITEMS) {
 }
 
 console.log('\n=====================================================');
-console.log('✓ Gemma 3 4B Multimodal listo en backend/public/models/');
+console.log('✓ Qwen3-VL-2B-Instruct Multimodal listo en backend/public/models/');
 console.log('=====================================================');
 
 
