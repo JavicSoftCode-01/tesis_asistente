@@ -1,19 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { XCircle, MapPin, Clock, ShieldAlert } from 'lucide-react';
+import { XCircle, MapPin, Clock, ShieldAlert, AlertTriangle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 
 export const SendingAlertScreen: React.FC = () => {
   const navigate = useNavigate();
-  const { addAlertRecord, speakAnnouncement } = useApp();
+  const { contacts, addAlertRecord, speakAnnouncement } = useApp();
 
   const [countdown, setCountdown] = useState(10);
   const [isCancelled, setIsCancelled] = useState(false);
+  const [currentTime, setCurrentTime] = useState('');
+
+  const activeContacts = contacts.filter((c) => !c.isDeleted);
+  const hasContacts = activeContacts.length > 0;
+
+  useEffect(() => {
+    const now = new Date();
+    setCurrentTime(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  }, []);
 
   // Active voice listener for the word "cancelar"
   useEffect(() => {
-    speakAnnouncement('Alerta de emergencia. Tienes 10 segundos para cancelar. Di Cancelar.');
+    if (!hasContacts) {
+      speakAnnouncement(
+        'Alerta de emergencia iniciada, pero no tienes contactos de emergencia registrados. Agrega contactos en la sección Contactos.'
+      );
+    } else {
+      speakAnnouncement('Alerta de emergencia. Tienes 10 segundos para cancelar. Di Cancelar.');
+    }
 
     const handleIntent = (recognized: any) => {
       if (recognized.intent === 'CANCELAR') {
@@ -26,15 +41,19 @@ export const SendingAlertScreen: React.FC = () => {
     return () => {
       globalVoiceEngine.stopListening();
     };
-  }, []);
+  }, [hasContacts]);
 
   // 10s countdown timer
   useEffect(() => {
     if (isCancelled) return;
 
     if (countdown <= 0) {
-      // Time is up -> send alert
-      addAlertRecord('Milagro, Guayas (-2.1497, -79.6036)');
+      if (!hasContacts) {
+        speakAnnouncement('No se enviaron avisos porque no hay contactos de emergencia registrados.');
+        navigate('/contactos');
+        return;
+      }
+      addAlertRecord('Ubicación GPS actual');
       speakAnnouncement('Alerta enviada a tus contactos de emergencia.');
       navigate('/alerta-enviada');
       return;
@@ -45,7 +64,7 @@ export const SendingAlertScreen: React.FC = () => {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [countdown, isCancelled]);
+  }, [countdown, isCancelled, hasContacts]);
 
   const handleCancel = () => {
     setIsCancelled(true);
@@ -110,25 +129,39 @@ export const SendingAlertScreen: React.FC = () => {
         </button>
       </div>
 
-      {/* Concise summary without tables */}
+      {/* Dynamic Summary based on Real User Contacts */}
       <div className="bg-white border-2 border-[#D8D2C2] rounded-2xl p-4 space-y-3 shadow-xs">
         <div>
           <span className="text-[11px] font-black uppercase text-[#2B5784] tracking-wider">
             SE AVISARÁ A:
           </span>
-          <p className="text-xs font-bold text-[#1C2B38] mt-1">
-            Rosa Bermeo (Madre) ★ · Carlos Bermeo (Hermano)
-          </p>
+          {hasContacts ? (
+            <p className="text-xs font-bold text-[#1C2B38] mt-1">
+              {activeContacts
+                .map(
+                  (c) =>
+                    `${c.name}${c.relationship ? ` (${c.relationship})` : ''}${c.isPrimary ? ' ★' : ''}`
+                )
+                .join(' · ')}
+            </p>
+          ) : (
+            <div className="flex items-center gap-2 mt-1 p-2 bg-amber-50 border border-amber-200 rounded-xl">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <p className="text-xs font-bold text-amber-800">
+                Sin contactos registrados. Ve a Ajustes / Contactos para añadir a tus familiares.
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="border-t border-slate-100 pt-2 flex items-center justify-between text-xs text-[#586B7B]">
           <span className="flex items-center gap-1 font-bold text-[#1C2B38]">
             <MapPin className="w-3.5 h-3.5 text-[#2B5784]" />
-            Milagro, Guayas (± 8 m)
+            Ubicación GPS en tiempo real
           </span>
           <span className="flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" />
-            Hoy · 06:40
+            Hoy {currentTime ? `· ${currentTime}` : ''}
           </span>
         </div>
       </div>
