@@ -1307,6 +1307,28 @@ erDiagram
         boolean implementado_produccion
         string leyenda_estado
     }
+
+    SESIONES_ASISTENCIA {
+        bigint id_sesion PK
+        bigint id_usuario FK
+        int id_modulo FK
+        int id_tipo_conectividad FK
+        timestamptz fecha_inicio
+        timestamptz fecha_fin
+        int total_operaciones
+        string estado "EN_PROCESO | FINALIZADA"
+        text observacion
+    }
+
+    INTENTOS_NOTIFICACION {
+        bigint id_intento PK
+        bigint id_notificacion FK
+        int numero_intento
+        timestamptz fecha_intento
+        string estado "ENVIADO | FALLIDO | REINTENTO"
+        text respuesta_proveedor
+        text mensaje_error
+    }
 ```
 *Leyenda: Diagrama Entidad-Relación (ER) del esquema PostgreSQL normalizado en 3FN (21 tablas).*
 
@@ -2350,6 +2372,21 @@ El proyecto utiliza **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `tes
 
 <a id="s25-3"></a>
 ### 25.3 Changelog
+
+#### `[1.0.49]` — 2026-11-12
+- **Added:** Reorganización óptima de modelos de IA en la nube por cuota Free Tier de Google AI Studio (`gemini-3.1-flash-lite` y `gemini-3.5-flash-lite` con 15 RPM / 500 RPD) e incorporación de **Circuit Breaker en RAM** en `gemini.service.ts` para saltar en $0\text{ ms}$ modelos que agoten su cuota diaria (`HTTP 429`).
+- **Added:** Pipeline de inferencia no bloqueante con *prefetch* en Detección de Objetos (`ObjectDetectionScreen.tsx`): compresión de fotograma a $448\text{ px}$ JPEG 0.58 (~14 KB) reduciendo el tránsito por el túnel a ~210 ms, y solapamiento del envío del siguiente frame mientras el TTS pronuncia la instrucción anterior.
+- **Fixed:** Auditoría Prisma desvinculada del ciclo crítico (`fire-and-forget`) para garantizar que la latencia de base de datos no afecte la velocidad de la guía peatonal en tiempo real.
+
+#### `[1.0.45]` — 2026-11-12
+- **Added:** Implementación integral del módulo de Detección de Objetos y Navegación Peatonal asistiva en tiempo real (`POST /api/vision/navigate`) exclusivamente con Gemini Cloud, análisis por 3 sectores espaciales (izquierdo, centro, derecho), cálculo de distancia, nivel de riesgo y acción recomendada (`RECTO`, `IZQUIERDA`, `DERECHA`, `DETENERSE`).
+- **Added:** Control por hardware para navegación peatonal: inicio continuo con **Subir Volumen** (`KEYCODE_VOLUME_UP`), detención con **Bajar Volumen** (`KEYCODE_VOLUME_DOWN`) y cancelación de peticiones en vuelo al salir de la aplicación o perder visibilidad de pantalla.
+- **Added:** Respaldo automático de túnel global HTTPS en `start-tunnel.mjs` con conmutación por SSH TLS a `localhost.run` ante saturación o error 429 de Cloudflare Quick Tunnels.
+
+#### `[1.0.40]` — 2026-11-11
+- **Added:** Migración del motor de IA local offline a **SmolVLM2-500M-Video-Instruct Q8_0 GGUF (~520 MB)** ejecutado mediante la librería nativa de C++ **llama.cpp** (`librnllama`) en `GemmaLocalVisionEngine.kt`, superando las limitaciones de latencia y OOM de modelos masivos de 26B/31B.
+- **Added:** Servicio de descarga resiliente de modelos locales en segundo plano (`ResilientModelDownloaderService.kt`) con soporte de reanudación y espejos múltiples (túnel activo, HuggingFace Hub oficial y red LAN).
+- **Fixed:** Resolución del fallo crítico nativo `fdsan SIGABRT` en Android (cierre forzado de la aplicación al escanear localmente) mediante la eliminación del doble cierre de descriptores de archivo (`ParcelFileDescriptor`) y sincronización de ciclo de vida con `Mutex`.
 
 #### `[1.0.28]` — 2026-11-08
 - **Added:** Verificación proactiva de red y disponibilidad de modelos (`HardwareControls.checkInternetStatus()` y `GET /api/vision/status`) al entrar al Escáner Visual y ante eventos `online`/`offline` sin necesidad de enviar primero un fotograma de cámara.
