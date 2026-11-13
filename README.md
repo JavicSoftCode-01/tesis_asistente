@@ -2,7 +2,7 @@
 
 # ASISTENTE VISUAL Y DE SEGURIDAD PARA PERSONAS CON DISCAPACIDAD VISUAL (`tesis_asistente`)
 
-**Sistema móvil híbrido (Android Nativo + React/Capacitor + Fastify/PostgreSQL) de asistencia en navegación, lectura OCR/VQA multimodal con IA en la nube y local (On-Device), y despacho automático de alertas SOS ante caídas inerciales.**
+**Sistema móvil híbrido jesus (Android Nativo + React/Capacitor + Fastify/PostgreSQL) de asistencia en navegación, lectura OCR/VQA multimodal con IA en la nube y local (On-Device), y despacho automático de alertas SOS ante caídas inerciales.**
 
 ![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.49-2563eb)
 ![Licencia](https://img.shields.io/badge/licencia-ISC-16a34a)
