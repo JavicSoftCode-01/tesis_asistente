@@ -16,6 +16,7 @@ export class VoiceEngine {
   private audioCtx: AudioContext | null = null;
   private router: VoiceIntentRouter;
   private speechRate = 1.0;
+  private vibrationEnabled = true;
   private lang = 'es-EC';
   private recognition: SpeechRecognitionInstance | null = null;
   private isListening = false;
@@ -135,9 +136,13 @@ export class VoiceEngine {
   }
 
   /**
-   * Short haptic vibration (80ms)
+   * Short haptic vibration (80ms).
+   * Respeta el ajuste "Vibrar con cada aviso". Las vibraciones de emergencia
+   * (SOS, caída, obstáculo de riesgo ALTO) NO pasan por aquí: usan
+   * HardwareControls.triggerEmergencyHaptics y vibran siempre.
    */
   public triggerHapticVibration(duration = 80): void {
+    if (!this.vibrationEnabled) return;
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate(duration);
@@ -255,6 +260,15 @@ export class VoiceEngine {
 
   public getSpeechRate(): number {
     return this.speechRate;
+  }
+
+  /** Activa o desactiva las vibraciones cortas de aviso en toda la app. */
+  public setVibrationEnabled(enabled: boolean): void {
+    this.vibrationEnabled = enabled;
+  }
+
+  public isVibrationEnabled(): boolean {
+    return this.vibrationEnabled;
   }
 
   public getRouter(): VoiceIntentRouter {
