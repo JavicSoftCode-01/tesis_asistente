@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, MapPin, Volume2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
+import {
+  validateEmail,
+  normalizeEmail,
+  EMAIL_DOMAIN_TYPO_VISIBLE_TEXT,
+} from '../../utils/emailValidator';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -13,25 +18,51 @@ export const LoginScreen: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  // Validación del correo
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const [emailTouched, setEmailTouched] = useState(false); // el usuario ya escribió algo
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
+
+  // Valida, actualiza el mensaje bajo el campo y muestra UN solo toast.
+  // Nunca se lee en voz alta el correo: el toast solo lleva el texto del error.
+  const runEmailValidation = (): boolean => {
+    const result = validateEmail(email);
+    setEmailError(result.error);
+    setEmailSuggestion(result.suggestion);
+
+    if (result.error) {
+      showToast(result.error, 'warning');
+    }
+    return result.isValid;
+  };
+
+  const handleEmailBlur = () => {
+    // Campo vacío y nunca escrito: no mostrar error al salir
+    if (!emailTouched && !email) return;
+    runEmailValidation();
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
 
-    if (!isEmailValid) {
-      showToast('Por favor ingresa un correo electrónico válido.', 'warning');
+    const result = validateEmail(email);
+    if (!result.isValid) {
+      setEmailError(result.error);
+      setEmailSuggestion(result.suggestion);
+      showToast(result.error ?? 'Revisa tu correo electrónico', 'warning');
+      emailInputRef.current?.focus();
       return;
     }
+    setEmailError(null);
     if (password.length < 8) {
       showToast('La contraseña debe tener al menos 8 caracteres.', 'warning');
       return;
     }
 
-    login(email);
+    login(normalizeEmail(email));
     navigate('/inicio');
   };
 
@@ -88,18 +119,39 @@ export const LoginScreen: React.FC = () => {
         <form onSubmit={handleLogin} className="space-y-4" noValidate>
           <div>
             <input
+              ref={emailInputRef}
               id="email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (e.target.value) setEmailTouched(true);
+              }}
               onFocus={() => triggerFieldFeedback('Correo electrónico')}
+              onBlur={handleEmailBlur}
               placeholder="ejemplo@gmail.com"
-              className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-2xl px-4 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none"
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? 'email-message' : undefined}
+              className={`w-full bg-white border-2 ${
+                emailError
+                  ? 'border-[#D94834] focus:border-[#D94834]'
+                  : 'border-[#D8D2C2] focus:border-[#2B5784]'
+              } rounded-2xl px-4 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none`}
               autoComplete="email"
             />
-            {submitted && !isEmailValid && (
-              <p className="text-xs text-[#D94834] font-semibold mt-1">
-                Por favor ingresa un correo válido.
+            {emailError && (
+              <p id="email-message" role="alert" className="text-xs text-[#D94834] font-semibold mt-1">
+                {emailSuggestion ? (
+                  <>
+                    {/* Visible: mensaje corto + sugerencia. El lector oye solo el error, nunca el correo */}
+                    <span aria-hidden="true">
+                      {EMAIL_DOMAIN_TYPO_VISIBLE_TEXT} ¿Quisiste decir {emailSuggestion}?
+                    </span>
+                    <span className="sr-only">{emailError}</span>
+                  </>
+                ) : (
+                  emailError
+                )}
               </p>
             )}
           </div>
