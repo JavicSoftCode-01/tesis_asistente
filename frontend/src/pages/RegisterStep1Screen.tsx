@@ -5,6 +5,7 @@ import {
   validatePassword,
   getMissingRequirementsText,
 } from '../core/utils/passwordValidator';
+import { sanitizePhone, validatePhone, PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
@@ -70,6 +71,17 @@ export const RegisterStep1Screen: React.FC = () => {
     }
   };
 
+  // Validación hablada al salir del campo teléfono (reutiliza el toast con voz)
+  const handlePhoneBlur = () => {
+    if (!telefono) return;
+    const phoneVal = validatePhone(telefono);
+    if (phoneVal.isValid) {
+      showToast('Teléfono válido', 'success');
+    } else {
+      showToast(phoneVal.error ?? 'Teléfono inválido.', 'error');
+    }
+  };
+
   // Validación hablada al terminar de escribir la confirmación de contraseña
   const handleConfirmPasswordBlur = () => {
     if (!confirmPassword) return;
@@ -84,6 +96,11 @@ export const RegisterStep1Screen: React.FC = () => {
     e.preventDefault();
     if (!nombres || !apellidos || !fechaNacimiento || !telefono || !email) {
       showToast('Por favor completa todos tus datos personales.', 'warning');
+      return;
+    }
+    const phoneVal = validatePhone(telefono);
+    if (!phoneVal.isValid) {
+      showToast(phoneVal.error ?? 'Teléfono inválido.', 'error');
       return;
     }
     if (!passwordVal.isValid) {
@@ -225,7 +242,7 @@ export const RegisterStep1Screen: React.FC = () => {
             <div className="relative flex items-center">
               <input
                 id="fechaNacimiento"
-                type="text"
+                type="date"
                 value={fechaNacimiento}
                 onChange={(e) => setFechaNacimiento(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Fecha de nacimiento')}
@@ -253,11 +270,15 @@ export const RegisterStep1Screen: React.FC = () => {
                 id="telefono"
                 type="tel"
                 value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
+                onChange={(e) => setTelefono(sanitizePhone(e.target.value))}
                 onFocus={() => triggerFieldFeedback('Teléfono')}
+                onBlur={handlePhoneBlur}
                 placeholder="0991234567"
                 className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-2xl pl-4 pr-13 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none shadow-2xs touch-target"
                 autoComplete="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={PHONE_MAX_DIGITS}
               />
               <button
                 type="button"
