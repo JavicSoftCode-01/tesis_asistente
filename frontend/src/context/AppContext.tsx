@@ -135,6 +135,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [localModelProgress, setLocalModelProgress] = useState<number>(0);
 
   // Guardar en almacenamiento del teléfono automáticamente
+  // Aplicar la velocidad de voz y la vibración guardadas al motor global al iniciar la app
+  useEffect(() => {
+    globalVoiceEngine.setSpeechRate(speechRate);
+    globalVoiceEngine.setVibrationEnabled(vibrateEnabled);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     localStorage.setItem('asistente_contacts_v1', JSON.stringify(contacts));
   }, [contacts]);
@@ -150,6 +157,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setVibrateEnabled = (v: boolean) => {
     setVibrateEnabledState(v);
     localStorage.setItem('asistente_vibrate_enabled', String(v));
+    globalVoiceEngine.setVibrationEnabled(v);
   };
 
   // Sync settings with voice engine
