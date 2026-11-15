@@ -17,6 +17,7 @@ import { ContactsCrudScreen } from './pages/ContactsCrudScreen';
 import { SettingsScreen } from './pages/SettingsScreen';
 import { VoicePracticeScreen } from './pages/VoicePracticeScreen';
 import { HistoryScreen } from './pages/HistoryScreen';
+import { rutasAdmin, SoloUsuarioRoute } from './pages/admin/AdminRoutes';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isLoggedIn } = useApp();
@@ -80,7 +81,9 @@ const AppRoutes: React.FC = () => {
         <Route
           element={
             <ProtectedRoute>
-              <AppLayout />
+              <SoloUsuarioRoute>
+                <AppLayout />
+              </SoloUsuarioRoute>
             </ProtectedRoute>
           }
         >
@@ -92,6 +95,9 @@ const AppRoutes: React.FC = () => {
           <Route path="/practica-voz" element={<VoicePracticeScreen />} />
           <Route path="/historial" element={<HistoryScreen />} />
         </Route>
+
+        {/* Panel administrativo (solo rol ADMIN) */}
+        {rutasAdmin}
 
         {/* Fallback */}
         <Route path="*" element={<RootRedirect />} />

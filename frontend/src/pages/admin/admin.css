@@ -1,0 +1,119 @@
+/* =============================================================
+   Panel Administrativo (rol ADMIN)
+   -------------------------------------------------------------
+   Los tokens se declaran SOLO dentro de .admin-scope para no
+   alterar la vista del usuario normal, que sigue usando los
+   valores de styles/root.css. Se reutilizan los mismos nombres
+   (--color-primary, --color-sos, ...) con los hex del diseño
+   administrativo.
+============================================================= */
+
+.admin-scope {
+  /* Colores base (hex exactos de la especificación) */
+  --color-bg: #F8F3ED;
+  --color-card: #FFFFFF;
+  --color-card-border: #E9DFD2;
+  --color-primary: #3A5680;
+  --color-primary-hover: #2E4568;
+  --color-text: #212A37;
+  --color-text-secondary: #62789A;
+  --color-icon-bg: #ECEEF5;
+  --color-sos: #CB634D;
+  --color-success: #3E9A4E;
+  --color-warning: #D49858;
+  --color-chip: #EEEAE5;
+
+  /* Fondos suaves de estado */
+  --color-sos-light: #F9E3DD;
+  --color-sos-border: #EDB7A9;
+  --color-success-light: #E3F5E5;
+  --color-success-border: #A9D8B1;
+  --color-warning-light: #FCEEDD;
+  --color-warning-border: #EDCDA6;
+
+  /* Variantes de texto oscurecidas para cumplir contraste AA
+     sobre los fondos claros (el color base se mantiene en
+     bordes, puntos, barras y franjas). */
+  --color-sos-text: #A6432F;
+  --color-success-text: #2B7339;
+  --color-warning-text: #8A5A1F;
+
+  /* Neutros auxiliares */
+  --color-muted: #9AA3AE;
+  --color-slate: #62789A;
+
+  /* Escala del mapa de calor (4 tonos) */
+  --heat-0: #FFFFFF;
+  --heat-1: #D6DDEA;
+  --heat-2: #8FA2C2;
+  --heat-3: #3A5680;
+
+  --font-mono: ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* Foco visible para navegación con teclado dentro del panel */
+.admin-scope *:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Área táctil mínima de 44 px */
+.admin-scope .adm-touch {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Etiqueta de sección (eyebrow) */
+.admin-scope .adm-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+/* Esqueletos de carga */
+@keyframes adm-pulso {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.admin-scope .adm-skeleton {
+  background-color: #E7E1D8;
+  border-radius: 10px;
+  animation: adm-pulso 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-scope .adm-skeleton { animation: none; }
+}
+
+/* Texto solo para lectores de pantalla */
+.adm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Entrada de la hoja inferior de filtros */
+@keyframes adm-subir {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.admin-scope .adm-sheet {
+  animation: adm-subir 0.18s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-scope .adm-sheet { animation: none; }
+}
