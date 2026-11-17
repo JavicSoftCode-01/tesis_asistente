@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -11,38 +11,17 @@ import {
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
-import { validateName, normalizeName } from '../../utils/nameValidator';
-import { sanitizePhone, validatePhone, PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
-import {
-  validateEmail,
-  normalizeEmail,
-  EMAIL_DOMAIN_TYPO_VISIBLE_TEXT,
-} from '../../utils/emailValidator';
-import { validateRelationship } from '../../utils/relationshipValidator';
-import { SuggestionChips } from '../components/SuggestionChips';
-
-type FieldKey = 'contactName' | 'relationship' | 'phone' | 'email';
-
-const FIELD_ORDER: FieldKey[] = ['contactName', 'relationship', 'phone', 'email'];
-
-const PHONE_EMPTY_ERROR = 'Ingresa el número de tu contacto';
-const PHONE_SAME_AS_USER_ERROR = 'El número de tu contacto debe ser diferente al tuyo';
-const EMAIL_EMPTY_ERROR = 'Ingresa el correo de tu contacto';
-const EMAIL_SAME_AS_USER_ERROR = 'El correo de tu contacto debe ser diferente al tuyo';
-
-const SUCCESS_MESSAGES: Record<FieldKey, string> = {
-  contactName: 'Nombre válido',
-  relationship: 'Parentesco válido',
-  phone: 'Teléfono válido',
-  email: 'Correo válido',
-};
+import { sanitizePhone, PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
+import { normalizeEmail } from '../../utils/emailValidator';
+import type { ContactFieldKey } from '../../utils/contactValidator';
+import { useContactForm } from '../components/contactForm/useContactForm';
+import { ContactFieldFeedback } from '../components/contactForm/ContactFieldFeedback';
 
 // Estilos compartidos (mismos colores y forma que antes)
 const inputBase =
   'w-full bg-white border-2 rounded-xl px-4 py-3.5 pr-14 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none touch-target';
 const borderOk = 'border-[#D8D2C2] focus:border-[#2B5784]';
 const borderError = 'border-[#D94834] focus:border-[#D94834]';
-const errorText = 'text-xs text-[#D94834] font-semibold mt-1';
 
 /** Teléfono y correo del usuario, tomados del borrador del Paso 1. */
 function readUserFromStep1(): { telefono: string; email: string } {
@@ -76,29 +55,25 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
     }
   })();
 
-  const [contactName, setContactName] = useState(savedStep2?.contactName || '');
-  const [relationship, setRelationship] = useState(savedStep2?.relationship || '');
-  const [phone, setPhone] = useState(sanitizePhone(savedStep2?.phone || ''));
-  const [email, setEmail] = useState(savedStep2?.email || '');
-  const [isPrimary, setIsPrimary] = useState(savedStep2?.isPrimary ?? true);
+  // Contactos agregados en ESTE registro (para no repetir teléfono ni correo).
+  // El primero que se agregue es el principal; los demás, alternativos.
+  const [addedThisSession, setAddedThisSession] = useState<{ phone: string; email: string }[]>([]);
 
-  // Errores bajo cada campo y campos en los que ya se escribió algo
-  const [errors, setErrors] = useState<Partial<Record<FieldKey, string | null>>>({});
-  const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
-  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
-  const [relationshipSuggestions, setRelationshipSuggestions] = useState<string[]>([]);
-
-  const refs: Record<FieldKey, React.RefObject<HTMLInputElement | null>> = {
-    contactName: useRef<HTMLInputElement>(null),
-    relationship: useRef<HTMLInputElement>(null),
-    phone: useRef<HTMLInputElement>(null),
-    email: useRef<HTMLInputElement>(null),
-  };
-
-  const setFieldError = (field: FieldKey, error: string | null) =>
-    setErrors((prev) => ({ ...prev, [field]: error }));
-  const markTouched = (field: FieldKey) =>
-    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  // Formulario compartido con la pantalla Contactos (mismas validaciones y avisos)
+  const form = useContactForm({
+    initialValues: {
+      contactName: savedStep2?.contactName || '',
+      relationship: savedStep2?.relationship || '',
+      phone: sanitizePhone(savedStep2?.phone || ''),
+      email: savedStep2?.email || '',
+    },
+    getContext: () => {
+      const user = readUserFromStep1();
+      return { userPhone: user.telefono, userEmail: user.email, otherContacts: addedThisSession };
+    },
+    showToast,
+  });
+  const { contactName, relationship, phone, email } = form.values;
 
   // Sincronizar borrador automáticamente
   useEffect(() => {
@@ -109,127 +84,16 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
         relationship,
         phone,
         email,
-        isPrimary,
       })
     );
-  }, [contactName, relationship, phone, email, isPrimary]);
+  }, [contactName, relationship, phone, email]);
 
-  // ---------------------------------------------------------------
-  // Reglas de cada campo (devuelven el mensaje de error o null)
-  // ---------------------------------------------------------------
-  /** Valor actual de cada campo. */
-  const currentValue = (field: FieldKey): string =>
-    ({ contactName, relationship, phone, email })[field];
-
-  /**
-   * Error de un campo para un valor dado. Por defecto usa el valor actual; mientras se
-   * escribe se pasa el valor NUEVO (el estado todavía no se actualizó en ese momento).
-   */
-  const getFieldError = (field: FieldKey, value: string = currentValue(field)): string | null => {
-    const user = readUserFromStep1();
-    switch (field) {
-      case 'contactName':
-        return validateName(value, 'contacto').error;
-      case 'relationship':
-        return validateRelationship(value).error;
-      case 'phone': {
-        if (!value) return PHONE_EMPTY_ERROR;
-        const error = validatePhone(value).error;
-        if (error) return error;
-        if (user.telefono && value === user.telefono) return PHONE_SAME_AS_USER_ERROR;
-        return null;
-      }
-      case 'email':
-        return getEmailError(value, user.email);
-    }
+  /** Guarda el contacto del formulario: el primero del registro queda como principal. */
+  const saveCurrentContact = () => {
+    const data = form.getCleanData();
+    addContact({ ...data, notifyBy: 'email', isPrimary: addedThisSession.length === 0 });
+    setAddedThisSession((prev) => [...prev, { phone: data.phone, email: data.email }]);
   };
-
-  /** Regla del correo del contacto, para cualquier valor (lo escrito o el sugerido). */
-  function getEmailError(value: string, userEmail: string): string | null {
-    if (!normalizeEmail(value)) return EMAIL_EMPTY_ERROR;
-    const error = validateEmail(value).error;
-    if (error) return error;
-    if (userEmail && normalizeEmail(value) === userEmail) return EMAIL_SAME_AS_USER_ERROR;
-    return null;
-  }
-
-  /** Sugerencias "¿Quisiste decir…?" del correo y del parentesco según lo escrito. */
-  const updateSuggestion = (field: FieldKey, value: string = currentValue(field)) => {
-    if (field === 'email') setEmailSuggestion(validateEmail(value).suggestion);
-    if (field === 'relationship') setRelationshipSuggestions(validateRelationship(value).suggestions);
-  };
-
-  /** Chip de parentesco: corrige el campo con un toque. */
-  const applyRelationshipSuggestion = (value: string) => {
-    setRelationship(value);
-    setRelationshipSuggestions([]);
-    setFieldError('relationship', null);
-    showToast(SUCCESS_MESSAGES.relationship, 'success');
-    refs.relationship.current?.focus();
-  };
-
-  /**
-   * Al escribir: marca el campo y, SOLO si ya muestra un error, lo vuelve a validar con el
-   * valor nuevo para que el error desaparezca apenas sea válido. Sin toast mientras escribe.
-   */
-  const handleFieldChange = (field: FieldKey, value: string) => {
-    if (value) markTouched(field);
-    if (!errors[field]) return;
-    setFieldError(field, getFieldError(field, value));
-    updateSuggestion(field, value);
-  };
-
-  /** Chip del correo sugerido: corrige el campo y lo vuelve a validar (p. ej. que no sea el tuyo). */
-  const applyEmailSuggestion = (value: string) => {
-    setEmail(value);
-    setEmailSuggestion(null);
-    const error = getEmailError(value, readUserFromStep1().email);
-    setFieldError('email', error);
-    showToast(error ?? SUCCESS_MESSAGES.email, error ? 'error' : 'success');
-    refs.email.current?.focus();
-  };
-
-  /**
-   * Validación al perder el foco: sin error si el campo está vacío y nunca se escribió.
-   * Toast 'success' si está bien y 'error' si está mal. Nunca se lee el correo escrito.
-   */
-  const validateOnBlur = (field: FieldKey, isEmpty: boolean) => {
-    if (isEmpty && !touched[field]) return;
-    const error = getFieldError(field);
-    setFieldError(field, error);
-    updateSuggestion(field);
-    showToast(error ?? SUCCESS_MESSAGES[field], error ? 'error' : 'success');
-  };
-
-  /**
-   * Valida campo por campo en el orden de la pantalla. Si alguno falla, muestra su error,
-   * pone el foco en él y devuelve false.
-   */
-  const validateAllFields = (): boolean => {
-    for (const field of FIELD_ORDER) {
-      const error = getFieldError(field);
-      if (error) {
-        setFieldError(field, error);
-        updateSuggestion(field);
-        showToast(error, 'error');
-        refs[field].current?.focus();
-        return false;
-      }
-      setFieldError(field, null);
-    }
-    return true;
-  };
-
-  /** Datos del contacto ya limpios para guardar. */
-  const buildContact = () => ({
-    name: normalizeName(contactName),
-    // Siempre la forma oficial de la lista ("mi mamá" → "Madre")
-    relationship: validateRelationship(relationship).value ?? normalizeName(relationship),
-    phone,
-    email: normalizeEmail(email),
-    notifyBy: 'email' as const,
-    isPrimary,
-  });
 
   // Manejador táctil para micrófonos inactivos con vibración háptica
   const handleMicClick = (fieldName: string) => {
@@ -239,9 +103,9 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
 
   const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateAllFields()) return;
+    if (!form.validateAll()) return;
 
-    addContact(buildContact());
+    saveCurrentContact();
 
     // Finalizar registro e iniciar sesión con datos del paso 1
     const pending = localStorage.getItem('asistente_pending_reg');
@@ -249,11 +113,13 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
       try {
         const parsed = JSON.parse(pending);
         login(parsed.email, parsed.nombres);
+        // Se guarda el teléfono del usuario para que Contactos no permita usarlo en un contacto
+        if (parsed.telefono) localStorage.setItem('asistente_user_phone', String(parsed.telefono));
       } catch (_e) {
-        login(normalizeEmail(email), normalizeName(contactName));
+        login(normalizeEmail(email), form.getCleanData().name);
       }
     } else {
-      login(normalizeEmail(email), normalizeName(contactName));
+      login(normalizeEmail(email), form.getCleanData().name);
     }
 
     // Limpiar borradores al completar el registro con éxito
@@ -266,37 +132,15 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
   };
 
   const handleAddAnother = () => {
-    if (!validateAllFields()) return;
+    if (!form.validateAll()) return;
 
-    addContact(buildContact());
-
-    setContactName('');
-    setRelationship('');
-    setPhone('');
-    setEmail('');
-    setIsPrimary(false);
-    setErrors({});
-    setTouched({});
-    setEmailSuggestion(null);
-    setRelationshipSuggestions([]);
+    saveCurrentContact();
+    form.reset();
     localStorage.removeItem('asistente_step2_data');
     showToast('Contacto guardado. Ingresa los datos del nuevo contacto.', 'info');
   };
 
-  // Atributos de accesibilidad comunes para un campo con posible error
-  const a11y = (field: FieldKey) => ({
-    'aria-invalid': errors[field] ? true : undefined,
-    'aria-describedby': errors[field] ? `${field}-error` : undefined,
-  });
-
-  const fieldError = (field: FieldKey) =>
-    errors[field] ? (
-      <p id={`${field}-error`} role="alert" className={errorText}>
-        {errors[field]}
-      </p>
-    ) : null;
-
-  const border = (field: FieldKey) => (errors[field] ? borderError : borderOk);
+  const border = (field: ContactFieldKey) => (form.errors[field] ? borderError : borderOk);
 
   return (
     <div className="min-h-screen bg-[#F6F4EC] px-6 py-6 max-w-md mx-auto flex flex-col justify-between">
@@ -313,7 +157,6 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                   relationship,
                   phone,
                   email,
-                  isPrimary,
                 })
               );
               navigate('/registro');
@@ -362,21 +205,11 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
-                ref={refs.contactName}
+                {...form.inputProps('contactName')}
                 id="contactName"
                 type="text"
-                value={contactName}
-                onChange={(e) => {
-                  setContactName(e.target.value);
-                  handleFieldChange('contactName', e.target.value);
-                }}
                 onFocus={() => triggerFieldFeedback('Nombre del contacto')}
-                onBlur={() => {
-                  setContactName(normalizeName(contactName));
-                  validateOnBlur('contactName', !contactName);
-                }}
                 placeholder="Ej. Rosa Bermeo"
-                {...a11y('contactName')}
                 className={`${inputBase} ${border('contactName')}`}
                 autoComplete="off"
               />
@@ -389,7 +222,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
-            {fieldError('contactName')}
+            <ContactFieldFeedback form={form} field="contactName" />
           </div>
 
           {/* Parentesco */}
@@ -402,23 +235,11 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
-                ref={refs.relationship}
+                {...form.inputProps('relationship')}
                 id="relationship"
                 type="text"
-                value={relationship}
-                onChange={(e) => {
-                  setRelationship(e.target.value);
-                  handleFieldChange('relationship', e.target.value);
-                }}
                 onFocus={() => triggerFieldFeedback('Parentesco')}
-                onBlur={() => {
-                  // Si es válido, se muestra la forma oficial ("mi mamá" → "Madre")
-                  const official = validateRelationship(relationship).value;
-                  if (official) setRelationship(official);
-                  validateOnBlur('relationship', !relationship);
-                }}
                 placeholder="Ej. Madre, hijo, tía, amigo"
-                {...a11y('relationship')}
                 className={`${inputBase} ${border('relationship')}`}
                 autoComplete="off"
               />
@@ -431,23 +252,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
-            {errors.relationship && relationshipSuggestions.length > 0 ? (
-              <>
-                <p id="relationship-error" role="alert" className={errorText}>
-                  {/* En pantalla: "Revisa el parentesco". El lector oye "¿Quisiste decir …?" */}
-                  <span aria-hidden="true">Revisa el parentesco</span>
-                  <span className="sr-only">{errors.relationship}</span>
-                </p>
-                <SuggestionChips
-                  id="relationship-suggestions"
-                  options={relationshipSuggestions}
-                  onSelect={applyRelationshipSuggestion}
-                  getAriaLabel={(option) => `Usar ${option} como parentesco`}
-                />
-              </>
-            ) : (
-              fieldError('relationship')
-            )}
+            <ContactFieldFeedback form={form} field="relationship" />
           </div>
 
           {/* WhatsApp / Teléfono */}
@@ -460,19 +265,11 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
-                ref={refs.phone}
+                {...form.inputProps('phone')}
                 id="phone"
                 type="tel"
-                value={phone}
-                onChange={(e) => {
-                  const clean = sanitizePhone(e.target.value);
-                  setPhone(clean);
-                  handleFieldChange('phone', clean);
-                }}
                 onFocus={() => triggerFieldFeedback('Teléfono')}
-                onBlur={() => validateOnBlur('phone', !phone)}
                 placeholder="0991234567"
-                {...a11y('phone')}
                 className={`${inputBase} ${border('phone')}`}
                 inputMode="numeric"
                 pattern="[0-9]*"
@@ -488,7 +285,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
-            {fieldError('phone')}
+            <ContactFieldFeedback form={form} field="phone" />
           </div>
 
           {/* Correo del contacto */}
@@ -501,18 +298,11 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
-                ref={refs.email}
+                {...form.inputProps('email')}
                 id="email"
                 type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  handleFieldChange('email', e.target.value);
-                }}
                 onFocus={() => triggerFieldFeedback('Correo')}
-                onBlur={() => validateOnBlur('email', !email)}
                 placeholder="contacto@gmail.com"
-                {...a11y('email')}
                 className={`${inputBase} ${border('email')}`}
                 autoComplete="off"
               />
@@ -525,29 +315,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
-            {errors.email && (
-              <p id="email-error" role="alert" className={errorText}>
-                {emailSuggestion ? (
-                  <>
-                    {/* Visible: solo el mensaje corto (el correo sugerido ya está en la tarjeta).
-                        El lector oye el error completo, nunca el correo */}
-                    <span aria-hidden="true">{EMAIL_DOMAIN_TYPO_VISIBLE_TEXT}</span>
-                    <span className="sr-only">{errors.email}</span>
-                  </>
-                ) : (
-                  errors.email
-                )}
-              </p>
-            )}
-            {errors.email && emailSuggestion && (
-              <SuggestionChips
-                id="email-suggestions"
-                options={[emailSuggestion]}
-                onSelect={applyEmailSuggestion}
-                // El correo se ve en el chip, pero nunca se lee en voz alta
-                getAriaLabel={() => 'Usar el correo sugerido'}
-              />
-            )}
+            <ContactFieldFeedback form={form} field="email" />
           </div>
 
           {/* Cuadro informativo de estado en producción de vías de alertas */}
@@ -595,30 +363,12 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Contacto principal Switch */}
-          <div className="flex items-center justify-between py-1">
-            <span className="text-base font-bold text-[#1C2B38]">
-              Contacto principal
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isPrimary}
-              onClick={() => {
-                globalVoiceEngine.triggerHapticVibration(50);
-                setIsPrimary(!isPrimary);
-              }}
-              className={`w-14 h-8 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out cursor-pointer ${
-                isPrimary ? 'bg-[#2B5784]' : 'bg-[#D8D2C2]'
-              }`}
-            >
-              <div
-                className={`bg-white w-6 h-6 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                  isPrimary ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          {/* Contacto principal: el primero del registro es el principal; los demás, alternativos */}
+          <p className="text-sm font-semibold text-[#586B7B] py-1">
+            {addedThisSession.length === 0
+              ? 'Este será tu contacto principal. Los que agregues después serán alternativos.'
+              : 'Este contacto será alternativo. Tu contacto principal es el primero que agregaste.'}
+          </p>
 
           {/* Agregar otro contacto */}
           <button

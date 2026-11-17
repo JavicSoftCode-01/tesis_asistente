@@ -41,9 +41,19 @@ export function normalizeName(value: string): string {
 }
 
 /**
- * Valida nombres, apellidos, nombre del contacto o parentesco: obligatorio, solo letras
- * (con tildes, ñ, ü) y espacios (+ apóstrofo y guion en nombres), mínimo 2 letras y
- * máximo 50 caracteres (30 en parentesco).
+ * Mayúscula inicial en cada palabra (también después de guion o apóstrofo) y el resto en
+ * minúsculas: "rosa bermeo" → "Rosa Bermeo", "sánchez-castillo" → "Sánchez-Castillo".
+ * Limpia también los espacios sobrantes.
+ */
+export function toTitleCaseName(value: string): string {
+  return normalizeName(value)
+    .toLocaleLowerCase('es')
+    .replace(/(^|[\s'’-])(\p{L})/gu, (_, sep: string, letter: string) => sep + letter.toLocaleUpperCase('es'));
+}
+
+/**
+ * Valida nombres, apellidos o nombre del contacto: obligatorio, solo letras (con tildes,
+ * ñ, ü), espacios, apóstrofo y guion; mínimo 2 letras y máximo 50 caracteres.
  */
 export function validateName(value: string, field: NameField): NameValidationResult {
   const rules = RULES[field];

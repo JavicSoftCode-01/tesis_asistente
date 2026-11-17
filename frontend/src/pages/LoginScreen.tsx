@@ -4,11 +4,7 @@ import { Eye, EyeOff, Loader2, MapPin, Volume2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
-import {
-  validateEmail,
-  normalizeEmail,
-  EMAIL_DOMAIN_TYPO_VISIBLE_TEXT,
-} from '../../utils/emailValidator';
+import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
 import { getPasswordError } from '../core/utils/passwordValidator';
 
 export const LoginScreen: React.FC = () => {
@@ -25,14 +21,12 @@ export const LoginScreen: React.FC = () => {
   const emailInputRef = useRef<HTMLInputElement>(null);
   const [emailTouched, setEmailTouched] = useState(false); // el usuario ya escribió algo
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
 
   // Valida, actualiza el mensaje bajo el campo y muestra UN solo toast.
   // Nunca se lee en voz alta el correo: el toast solo lleva el texto del error.
   const runEmailValidation = (): boolean => {
     const result = validateEmail(email);
     setEmailError(result.error);
-    setEmailSuggestion(result.suggestion);
 
     if (result.error) {
       showToast(result.error, 'warning');
@@ -72,7 +66,6 @@ export const LoginScreen: React.FC = () => {
     const result = validateEmail(email);
     if (!result.isValid) {
       setEmailError(result.error);
-      setEmailSuggestion(result.suggestion);
       showToast(result.error ?? 'Revisa tu correo electrónico', 'warning');
       emailInputRef.current?.focus();
       return;
@@ -167,17 +160,7 @@ export const LoginScreen: React.FC = () => {
             />
             {emailError && (
               <p id="email-message" role="alert" className="text-xs text-[#D94834] font-semibold mt-1">
-                {emailSuggestion ? (
-                  <>
-                    {/* Visible: mensaje corto + sugerencia. El lector oye solo el error, nunca el correo */}
-                    <span aria-hidden="true">
-                      {EMAIL_DOMAIN_TYPO_VISIBLE_TEXT} ¿Quisiste decir {emailSuggestion}?
-                    </span>
-                    <span className="sr-only">{emailError}</span>
-                  </>
-                ) : (
-                  emailError
-                )}
+                {emailError}
               </p>
             )}
           </div>

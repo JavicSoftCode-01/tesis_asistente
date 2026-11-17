@@ -20,32 +20,14 @@ export const ALLOWED_INSTITUTIONAL_EMAIL_SUFFIXES: readonly string[] = [
   '.mil.ec',
 ];
 
-/**
- * Mensaje cuando el dominio se parece a uno permitido.
- * Es lo único que se lee en voz alta (nunca se lee el correo del usuario);
- * en pantalla se completa con "¿Quisiste decir …?".
- */
-export const EMAIL_DOMAIN_TYPO_ERROR =
-  'El correo está incorrecto. Revisa lo que escribiste después de la arroba';
-
-/**
- * Inicio del texto VISIBLE bajo el campo cuando hay sugerencia; se completa con
- * "¿Quisiste decir …?". Se oculta al lector de pantalla para no leer el correo.
- */
-export const EMAIL_DOMAIN_TYPO_VISIBLE_TEXT = 'El correo está incorrecto.';
-
-/** Mensaje cuando el dominio no está permitido ni se parece a uno permitido. */
-export const EMAIL_DOMAIN_NOT_ALLOWED_ERROR =
-  'El correo está incorrecto. Usa un correo de Gmail, Hotmail, Outlook, Yahoo, iCloud o uno institucional';
-
-/** Distancia máxima (Levenshtein) para sugerir un dominio personal permitido. */
-const MAX_SUGGESTION_DISTANCE = 2;
+export const EMAIL_EMPTY_ERROR = 'Ingresa tu correo electrónico';
+export const EMAIL_FORMAT_ERROR = 'El correo no tiene un formato válido. Ejemplo: nombre@gmail.com';
+/** Dominio no permitido o mal escrito (gmial.com, hom.com, empresa.com…). */
+export const EMAIL_DOMAIN_NOT_ALLOWED_ERROR = 'Revisa tu correo de nuevo, por favor';
 
 export interface EmailValidationResult {
   isValid: boolean;
   error: string | null;
-  /** Correo sugerido si el dominio se parece a uno permitido (p. ej. "roxa23@yahoo.com"). */
-  suggestion: string | null;
 }
 
 // Parte local: letras, números, punto, guion o guion bajo; sin punto al inicio/final ni puntos seguidos
@@ -63,20 +45,6 @@ export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
-/** Distancia de Levenshtein: cuántas letras hay que agregar, quitar o cambiar para pasar de `a` a `b`. */
-export function levenshtein(a: string, b: string): number {
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const curr = [i];
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
-    }
-    prev = curr;
-  }
-  return prev[b.length]!;
-}
-
 /** True si el dominio es institucional permitido: nombre de institución + terminación permitida. */
 export function isAllowedInstitutionalDomain(domain: string): boolean {
   const suffix = ALLOWED_INSTITUTIONAL_EMAIL_SUFFIXES.find((s) => domain.endsWith(s));
@@ -88,27 +56,15 @@ export function isAllowedInstitutionalDomain(domain: string): boolean {
   return domain.split('.').every((label) => DOMAIN_LABEL.test(label));
 }
 
-/** Dominio personal permitido más parecido (distancia 1 o 2), o null si ninguno se parece. */
-export function findSimilarPersonalDomain(domain: string): string | null {
-  let best: { domain: string; distance: number } | null = null;
-  for (const allowed of ALLOWED_PERSONAL_EMAIL_DOMAINS) {
-    const distance = levenshtein(domain, allowed);
-    if (distance >= 1 && distance <= MAX_SUGGESTION_DISTANCE && (!best || distance < best.distance)) {
-      best = { domain: allowed, distance };
-    }
-  }
-  return best ? best.domain : null;
-}
-
 /**
  * Valida el correo: formato y luego dominio permitido (personal o institucional).
- * Si el dominio se parece a uno personal permitido, sugiere la corrección.
+ * Sin sugerencias: un dominio no permitido o mal escrito es simplemente un error.
  */
 export function validateEmail(value: string): EmailValidationResult {
   const email = normalizeEmail(value);
 
   if (!email) {
-    return { isValid: false, error: 'Ingresa tu correo electrónico', suggestion: null };
+    return { isValid: false, error: EMAIL_EMPTY_ERROR };
   }
 
   const parts = email.split('@');
@@ -120,21 +76,12 @@ export function validateEmail(value: string): EmailValidationResult {
     !LOCAL_PART.test(local) ||
     !DOMAIN_FORMAT.test(domain)
   ) {
-    return {
-      isValid: false,
-      error: 'El correo no tiene un formato válido. Ejemplo: nombre@gmail.com',
-      suggestion: null,
-    };
+    return { isValid: false, error: EMAIL_FORMAT_ERROR };
   }
 
   if (ALLOWED_PERSONAL_EMAIL_DOMAINS.includes(domain) || isAllowedInstitutionalDomain(domain)) {
-    return { isValid: true, error: null, suggestion: null };
+    return { isValid: true, error: null };
   }
 
-  const similar = findSimilarPersonalDomain(domain);
-  if (similar) {
-    return { isValid: false, error: EMAIL_DOMAIN_TYPO_ERROR, suggestion: `${local}@${similar}` };
-  }
-
-  return { isValid: false, error: EMAIL_DOMAIN_NOT_ALLOWED_ERROR, suggestion: null };
+  return { isValid: false, error: EMAIL_DOMAIN_NOT_ALLOWED_ERROR };
 }

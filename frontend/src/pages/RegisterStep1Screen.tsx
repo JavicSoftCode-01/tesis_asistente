@@ -4,11 +4,7 @@ import { ChevronLeft, Volume2, Mic } from 'lucide-react';
 import { validatePassword, getPasswordError } from '../core/utils/passwordValidator';
 import { sanitizePhone, validatePhone, PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
 import { validateName, normalizeName } from '../../utils/nameValidator';
-import {
-  validateEmail,
-  normalizeEmail,
-  EMAIL_DOMAIN_TYPO_VISIBLE_TEXT,
-} from '../../utils/emailValidator';
+import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
 import {
   MONTH_NAMES,
   daysInMonth,
@@ -82,7 +78,6 @@ export const RegisterStep1Screen: React.FC = () => {
   // Errores bajo cada campo y campos en los que ya se escribió/eligió algo
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string | null>>>({});
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
-  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
   const [capsLockField, setCapsLockField] = useState<'password' | 'confirmPassword' | null>(null);
 
   const setFieldError = (field: FieldKey, error: string | null) =>
@@ -163,7 +158,6 @@ export const RegisterStep1Screen: React.FC = () => {
     if (isEmpty && !touched[field]) return;
     const error = getFieldError(field);
     setFieldError(field, error);
-    if (field === 'email') setEmailSuggestion(validateEmail(email).suggestion);
     showToast(error ?? SUCCESS_MESSAGES[field], error ? 'error' : 'success');
   };
 
@@ -216,7 +210,6 @@ export const RegisterStep1Screen: React.FC = () => {
       const error = getFieldError(field);
       if (error) {
         setFieldError(field, error);
-        if (field === 'email') setEmailSuggestion(validateEmail(email).suggestion);
         showToast(error, 'error');
         focusField(field);
         return;
@@ -534,21 +527,7 @@ export const RegisterStep1Screen: React.FC = () => {
               className={`${inputBase} ${border('email')} px-4 py-3.5 text-base touch-target`}
               autoComplete="email"
             />
-            {errors.email && (
-              <p id="email-error" role="alert" className={errorText}>
-                {emailSuggestion ? (
-                  <>
-                    {/* Visible: mensaje corto + sugerencia. El lector oye solo el error, nunca el correo */}
-                    <span aria-hidden="true">
-                      {EMAIL_DOMAIN_TYPO_VISIBLE_TEXT} ¿Quisiste decir {emailSuggestion}?
-                    </span>
-                    <span className="sr-only">{errors.email}</span>
-                  </>
-                ) : (
-                  errors.email
-                )}
-              </p>
-            )}
+            {fieldError('email')}
           </div>
 
           {/* Row 5: Contraseña y Confirmar (Sin micrófono) */}
