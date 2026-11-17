@@ -3,7 +3,8 @@ import { env } from '../../config/env.js';
 export interface GeminiVisionRequest {
   systemPrompt: string;
   userPrompt: string;
-  imageBase64: string;
+  imageBase64?: string;
+  imagesBase64?: string[];
   jsonMode?: boolean;
   maxOutputTokens?: number;
 }
@@ -22,6 +23,7 @@ export interface GeminiVisionResult {
   modelUsed?: string;
   usedFallbackModel?: boolean;
   attempts: number;
+  latencyMs?: number;
   error?: string;
   errorCode?: VisionErrorCode;
   userFriendlyError?: string;
@@ -208,9 +210,25 @@ export class GeminiService {
       };
     }
 
-    const { mimeType, data } = this.cleanBase64(req.imageBase64);
+    const rawImages =
+      req.imagesBase64 && req.imagesBase64.length > 0
+        ? req.imagesBase64
+        : req.imageBase64
+        ? [req.imageBase64]
+        : [];
+    const imageParts = rawImages.map((img) => {
+      const { mimeType, data } = this.cleanBase64(img);
+      return {
+        inline_data: {
+          mime_type: mimeType,
+          data,
+        },
+      };
+    });
+
     const modelChain = this.getModelChain();
     const totalAttempts = Math.max(maxAttempts, modelChain.length);
+    const requestStartedAt = Date.now();
 
     let lastError = '';
     let lastErrorCode: VisionErrorCode = 'API_ERROR';
@@ -220,9 +238,17 @@ export class GeminiService {
     for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       const targetModel = modelChain[(attempt - 1) % modelChain.length];
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
+      const isGemma4 = targetModel.startsWith('gemma-4');
       const disableThinking =
+        !isGemma4 &&
         !targetModel.includes('lite') &&
         /^gemini-(3(\.\d+)?-flash|3-flash-preview|2\.5-flash)/.test(targetModel);
+
+      const thinkingConfig = isGemma4
+        ? { thinkingLevel: 'MINIMAL' }
+        : disableThinking
+        ? { thinkingBudget: 0 }
+        : undefined;
 
       const payload = {
         system_instruction: {
@@ -230,28 +256,22 @@ export class GeminiService {
         },
         contents: [
           {
-            parts: [
-              { text: req.userPrompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data,
-                },
-              },
-            ],
+            parts: [{ text: req.userPrompt }, ...imageParts],
           },
         ],
         generationConfig: {
           temperature: req.jsonMode ? 0.15 : 0.2,
-          maxOutputTokens: req.maxOutputTokens ?? 250,
+          maxOutputTokens: isGemma4
+            ? Math.max(req.maxOutputTokens ?? 250, 380)
+            : (req.maxOutputTokens ?? 250),
           ...(req.jsonMode ? { responseMimeType: 'application/json' } : {}),
-          ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          ...(thinkingConfig ? { thinkingConfig } : {}),
         },
       };
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5500);
+        const timeoutId = setTimeout(() => controller.abort(), 7500);
 
         const res = await fetch(url, {
           method: 'POST',
@@ -290,6 +310,7 @@ export class GeminiService {
           modelUsed: targetModel,
           usedFallbackModel: attempt > 1,
           attempts: attempt,
+          latencyMs: Date.now() - requestStartedAt,
         };
       } catch (err: any) {
         lastError = err.message || 'Error de conexión con Gemini API';

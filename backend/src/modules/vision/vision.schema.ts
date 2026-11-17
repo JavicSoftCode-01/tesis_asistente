@@ -15,6 +15,7 @@ export const describeSchema = z.object({
 
 export const navigateSchema = z.object({
   imagen_base64: z.string().min(10, 'La imagen base64 es requerida'),
+  imagenes_base64: z.array(z.string().min(10)).min(1).max(2).optional(),
   id_sesion: z.union([z.string().regex(/^\d+$/), z.number(), z.bigint()]).optional(),
 });
 
@@ -32,6 +33,7 @@ export const navigationAnalysisSchema = z.object({
   riesgo: z.enum(['BAJO', 'MEDIO', 'ALTO']),
   accion_recomendada: z.enum(['RECTO', 'IZQUIERDA', 'DERECHA', 'DETENERSE']),
   indicacion_hablada: z.string().min(3).max(200),
+  indicaciones_secuenciales: z.array(z.string().min(3).max(160)).min(1).max(2).optional(),
 });
 
 export type OcrScanInput = z.infer<typeof ocrScanSchema>;

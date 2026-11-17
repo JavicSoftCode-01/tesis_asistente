@@ -631,7 +631,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.fallback_local_required).toBe(true);
-      expect(body.intentos_api_cloud).toBe(3);
+      expect(body.intentos_api_cloud).toBe(4);
       expect(body.mensaje).toContain('Fallback local requerido');
 
       // Verificar que se registró el evento en LogAuditoria
@@ -653,7 +653,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.fallback_local_required).toBe(true);
-      expect(body.intentos_api_cloud).toBe(3);
+      expect(body.intentos_api_cloud).toBe(4);
     });
 
     it('POST /api/vision/navigate debe rechazar payload inválido con 400', async () => {
@@ -680,7 +680,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       const body = res.json();
       expect(body.cloud_available).toBe(false);
       expect(body.navigate).toBeNull();
-      expect(body.intentos_api_cloud).toBe(3);
+      expect(body.intentos_api_cloud).toBe(4);
     });
   });
 });
