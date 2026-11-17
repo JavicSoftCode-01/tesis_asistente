@@ -347,7 +347,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <span className="text-sm font-semibold text-gray-700">WhatsApp</span>
               </div>
               <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
-                No disponible
+                Futura actualización
               </span>
             </div>
 
@@ -358,7 +358,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <span className="text-sm font-semibold text-gray-700">SMS</span>
               </div>
               <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
-                No disponible
+                Futura actualización
               </span>
             </div>
           </div>

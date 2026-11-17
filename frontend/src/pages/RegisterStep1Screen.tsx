@@ -16,6 +16,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
+import { syncBackendRegister } from '../core/api/sosApi';
 
 type FieldKey =
   | 'nombres'
@@ -245,6 +246,13 @@ export const RegisterStep1Screen: React.FC = () => {
         email: cleanEmail,
       })
     );
+    void syncBackendRegister({
+      nombres: cleanNombres,
+      apellidos: cleanApellidos,
+      correo: cleanEmail,
+      password,
+      telefono,
+    });
     navigate('/registro-contacto');
   };
 

@@ -60,14 +60,33 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             }
         }
 
-        fun notifyFallDetected(accelG: Float) {
+        fun notifyFallDetected(accelG: Float, gyroRad: Float = 0f) {
             instance?.let { plugin ->
                 val data = JSObject().apply {
                     put("accelG", accelG)
+                    put("gyroRad", gyroRad)
                     put("timestamp", System.currentTimeMillis())
                     put("source", "native-inertial-service")
                 }
                 plugin.notifyListeners("fallDetected", data)
+            }
+        }
+
+        fun notifyFallDispatched(jsonResponse: String) {
+            instance?.let { plugin ->
+                val data = JSObject().apply {
+                    put("payload", jsonResponse)
+                }
+                plugin.notifyListeners("fallDispatched", data)
+            }
+        }
+
+        fun notifyFallAlarmStopped(alreadyDispatched: Boolean) {
+            instance?.let { plugin ->
+                val data = JSObject().apply {
+                    put("alreadyDispatched", alreadyDispatched)
+                }
+                plugin.notifyListeners("fallAlarmStopped", data)
             }
         }
     }
@@ -485,9 +504,33 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         }
     }
 
+    @PluginMethod
+    fun syncSosNativeConfig(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        val prefs = ctx.applicationContext.getSharedPreferences(
+            InertialFallForegroundService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        prefs.edit().apply {
+            call.getString("apiBaseUrl")?.let { putString("apiBaseUrl", it) }
+            call.getString("jwtToken")?.let { putString("jwtToken", it) }
+            call.getString("contactsJson")?.let { putString("contactsJson", it) }
+            apply()
+        }
+        call.resolve(JSObject().put("synced", true))
+    }
+
+    @PluginMethod
+    fun stopFallAlarm(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        InertialFallForegroundService.stopAlarmFromExternal(ctx)
+        call.resolve(JSObject().put("stopped", true))
+    }
+
     /**
-     * Solicita al arrancar la aplicación (Login / Registro / Inicio) los permisos necesarios
-     * para notificaciones visibles de descarga del modelo de IA y cámara.
+     * Solicita al arrancar la aplicación (al instalar / abrir) todos los permisos críticos:
+     * Notificaciones, Cámara, Micrófono (Voz "Cancelar") y Ubicación GPS exacta para SOS,
+     * además de exención de ahorro de batería para mantener sensores 24/7 en segundo plano.
      */
     @PluginMethod
     fun requestStartupPermissions(call: PluginCall) {
@@ -501,14 +544,40 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 permsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (ContextCompat.checkSelfPermission(currentActivity, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permsToRequest.add(Manifest.permission.CAMERA)
+        val requiredPerms = listOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        for (perm in requiredPerms) {
+            if (ContextCompat.checkSelfPermission(currentActivity, perm) != PackageManager.PERMISSION_GRANTED) {
+                permsToRequest.add(perm)
+            }
         }
 
         if (permsToRequest.isNotEmpty()) {
             ActivityCompat.requestPermissions(currentActivity, permsToRequest.toTypedArray(), 901)
+        } else {
+            // Una vez otorgados los permisos runtime, solicitar una sola vez exención de batería para servicio 24/7
+            try {
+                val prefs = currentActivity.getSharedPreferences(
+                    InertialFallForegroundService.PREFS_NAME,
+                    Context.MODE_PRIVATE
+                )
+                val pm = currentActivity.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    !pm.isIgnoringBatteryOptimizations(currentActivity.packageName) &&
+                    !prefs.getBoolean("askedBatteryOpt", false)
+                ) {
+                    prefs.edit().putBoolean("askedBatteryOpt", true).apply()
+                    val batteryIntent = Intent(
+                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:${currentActivity.packageName}")
+                    )
+                    currentActivity.startActivity(batteryIntent)
+                }
+            } catch (_: Exception) {}
         }
         call.resolve(JSObject().put("granted", permsToRequest.isEmpty()))
     }

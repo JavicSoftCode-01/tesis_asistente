@@ -5,6 +5,13 @@ import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { globalFallDetector } from '../core/sensors/InertialFallDetector';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { LOCAL_GEMMA3_MODEL_CONFIG } from '../config/api';
+import {
+  buildContactsFallbackPayload,
+  getSosApiBaseUrl,
+  getStoredJwtToken,
+  setStoredJwtToken,
+  syncContactsToBackend,
+} from '../core/api/sosApi';
 
 export interface EmergencyContact {
   id: string;
@@ -247,19 +254,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Start fall detector and native background service ONLY when logged in with contacts
+  // Start fall detector and native background service whenever user is logged in (con o sin contactos)
   useEffect(() => {
-    const activeContactsCount = contacts.filter((c) => !c.isDeleted).length;
-    const isSessionProtected = isLoggedIn && activeContactsCount > 0;
-
-    if (!isSessionProtected) {
+    if (!isLoggedIn) {
       globalFallDetector.stop();
       if (Capacitor.isNativePlatform()) {
         HardwareControls.stopBackgroundFallService().catch(() => {});
+        HardwareControls.syncSosNativeConfig({
+          apiBaseUrl: getSosApiBaseUrl(),
+          jwtToken: '',
+          contactsJson: '[]',
+        }).catch(() => {});
       }
       return;
     }
 
+    const token = getStoredJwtToken();
+    const contactsPayload = buildContactsFallbackPayload(contacts);
+    if (Capacitor.isNativePlatform()) {
+      HardwareControls.syncSosNativeConfig({
+        apiBaseUrl: getSosApiBaseUrl(),
+        jwtToken: token,
+        contactsJson: JSON.stringify(contactsPayload),
+      }).catch(() => {});
+    }
+    if (token && contactsPayload.length > 0) {
+      void syncContactsToBackend(contacts, token);
+    }
+
+    globalFallDetector.setCallback((evt) => {
+      addAlertRecord(`Caída real detectada (${evt.accelerationG.toFixed(1)}G)`);
+      window.dispatchEvent(
+        new CustomEvent('webFallDetected', {
+          detail: { accelG: evt.accelerationG, gyroRad: evt.angularVelocityRad },
+        })
+      );
+    });
     globalFallDetector.start();
 
     if (Capacitor.isNativePlatform()) {
@@ -280,8 +310,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const handleNativeFall = (e: Event) => {
       const customEvt = e as CustomEvent<{ accelG: number }>;
       console.warn('[Native Hardware] Fall detected by background service:', customEvt.detail);
-      addAlertRecord(`Caída real detectada (${customEvt.detail?.accelG?.toFixed(1) ?? '4.8'}G)`);
-      speakAnnouncement('¡Alerta! Caída detectada.');
+      addAlertRecord(`Caída real detectada (${customEvt.detail?.accelG?.toFixed(1) ?? '3.5'}G)`);
     };
 
     window.addEventListener('nativeFallDetected', handleNativeFall);
@@ -306,6 +335,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = () => {
     setIsLoggedIn(false);
     localStorage.setItem('asistente_is_logged_in', 'false');
+    setStoredJwtToken('');
+    if (Capacitor.isNativePlatform()) {
+      HardwareControls.stopFallAlarm().catch(() => {});
+      HardwareControls.syncSosNativeConfig({
+        apiBaseUrl: getSosApiBaseUrl(),
+        jwtToken: '',
+        contactsJson: '[]',
+      }).catch(() => {});
+    }
   };
 
   // Regla en todas las operaciones: siempre exactamente un contacto principal (ensureSinglePrimary).

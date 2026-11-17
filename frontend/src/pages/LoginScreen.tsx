@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
 import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
 import { getPasswordError } from '../core/utils/passwordValidator';
+import { syncBackendAuthLogin } from '../core/api/sosApi';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -81,7 +82,9 @@ export const LoginScreen: React.FC = () => {
     }
     setPasswordError(null);
 
-    login(normalizeEmail(email));
+    const normalizedEmail = normalizeEmail(email);
+    void syncBackendAuthLogin({ correo: normalizedEmail, password });
+    login(normalizedEmail);
     navigate('/inicio');
   };
 
@@ -247,6 +250,11 @@ export const LoginScreen: React.FC = () => {
 
                 if (res?.email) {
                   const displayName = res.name || res.email.split('@')[0];
+                  await syncBackendAuthLogin({
+                    google_sub: res.id || res.email,
+                    correo: res.email,
+                    nombres: displayName,
+                  });
                   login(res.email, displayName);
                   navigate('/inicio');
                 }

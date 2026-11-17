@@ -19,8 +19,9 @@ export class MailerService {
   constructor() {
     this.isSimulated =
       !env.SMTP_USER ||
+      !env.SMTP_PASS ||
       env.NODE_ENV === 'test' ||
-      env.SMTP_HOST.includes('ethereal') && !env.SMTP_USER;
+      env.SMTP_HOST.includes('ethereal');
 
     if (this.isSimulated) {
       // Transporter simulado seguro para entornos de prueba y desarrollo local
@@ -37,6 +38,16 @@ export class MailerService {
           pass: env.SMTP_PASS,
         },
       });
+    }
+  }
+
+  async verifyConnection(): Promise<{ ok: boolean; simulated: boolean; error?: string }> {
+    if (this.isSimulated) return { ok: true, simulated: true };
+    try {
+      await this.transporter.verify();
+      return { ok: true, simulated: false };
+    } catch (err: any) {
+      return { ok: false, simulated: false, error: err?.message || 'Error SMTP' };
     }
   }
 

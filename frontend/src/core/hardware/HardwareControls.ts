@@ -17,6 +17,7 @@ export interface VolumeKeyEvent {
 
 export interface NativeFallEvent {
   accelG: number;
+  gyroRad?: number;
   timestamp: number;
   source?: string;
 }
@@ -51,6 +52,12 @@ export interface HardwareControlsPluginInterface {
   requestStartupPermissions(): Promise<{ granted: boolean }>;
   startBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
   stopBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
+  syncSosNativeConfig(options: {
+    apiBaseUrl?: string;
+    jwtToken?: string;
+    contactsJson?: string;
+  }): Promise<{ synced: boolean }>;
+  stopFallAlarm(): Promise<{ stopped: boolean }>;
   getServiceStatus(): Promise<ServiceStatusResult>;
   triggerEmergencyHaptics(): Promise<{ vibrating: boolean }>;
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
@@ -92,6 +99,14 @@ export interface HardwareControlsPluginInterface {
     eventName: 'localModelSyncComplete',
     listenerFunc: (event: { success: boolean; modelId: string; version: string }) => void
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'fallDispatched',
+    listenerFunc: (event: { payload: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'fallAlarmStopped',
+    listenerFunc: (event: { alreadyDispatched: boolean }) => void
+  ): Promise<PluginListenerHandle>;
 }
 
 // Register native plugin with web fallback
@@ -111,6 +126,8 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
       success: false,
       running: false,
     }),
+    syncSosNativeConfig: async () => ({ synced: true }),
+    stopFallAlarm: async () => ({ stopped: true }),
     getServiceStatus: async () => ({
       running: false,
     }),
@@ -180,7 +197,8 @@ export function subscribeToVolumeKeys(onKeyPress: (key: 'UP' | 'DOWN') => void):
 
   const emitOnce = (key: 'UP' | 'DOWN') => {
     const now = Date.now();
-    if (lastKey === key && now - lastDispatchedAt < 350) {
+    // 90ms deduplica el eco simultáneo window+plugin de una misma pulsación sin bloquear doble toque rápido
+    if (lastKey === key && now - lastDispatchedAt < 90) {
       return;
     }
     lastKey = key;

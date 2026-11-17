@@ -56,8 +56,21 @@ export class SosService {
 
     const alerta = await this.alertaRepo.create(alertaData);
 
-    // 4. Contactos y Canales
-    const contactos = await this.contactoRepo.findByUsuario(id_usuario);
+    // 4. Contactos y Canales (si aún no existieran en BD pero el cliente envía respaldo local, sincronizarlos)
+    let contactos = await this.contactoRepo.findByUsuario(id_usuario);
+    if (contactos.length === 0 && input.contactos_respaldo && input.contactos_respaldo.length > 0) {
+      for (const c of input.contactos_respaldo) {
+        const created = await this.contactoRepo.create({
+          usuario: { connect: { id_usuario } },
+          nombre: c.nombre.trim(),
+          correo: c.correo.trim().toLowerCase(),
+          telefono: c.telefono?.trim() || '0000000000',
+          relacion: c.relacion || 'Familiar',
+          es_principal: Boolean(c.es_principal),
+        });
+        contactos.push(created);
+      }
+    }
     const user = await this.usuarioRepo.findById(id_usuario);
     const nombreUsuario = user ? `${user.nombres} ${user.apellidos}`.trim() : 'Usuario Asistido';
 
@@ -184,6 +197,10 @@ export class SosService {
       success: true,
       id_alerta: alerta.id_alerta.toString(),
       estado: alerta.estado,
+      latitud: input.latitud,
+      longitud: input.longitud,
+      precision_gps_m: input.precision_gps_m,
+      fecha_creacion: alerta.fecha_creacion.toISOString(),
       ventana_cancelacion_segundos: 10,
       total_contactos_notificados: contactos.length,
       notificaciones: notificacionesCreadas,
