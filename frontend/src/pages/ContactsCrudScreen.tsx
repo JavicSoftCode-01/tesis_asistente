@@ -15,6 +15,7 @@ import { ContactFieldFeedback } from '../components/contactForm/ContactFieldFeed
 import { PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
 import { sortPrimaryFirst } from '../../utils/primaryContact';
 import type { ContactFieldKey } from '../../utils/contactValidator';
+import { recordActivity } from '../core/history/activityHistory';
 
 // Inputs del cuadro con el mismo estilo que los del registro (fondo blanco, borde de 2 px)
 const modalInputBase =
@@ -77,11 +78,29 @@ export const ContactsCrudScreen: React.FC = () => {
 
     const data = form.getCleanData();
     if (editingContactId) {
+      const before = activeContacts.find((c) => c.id === editingContactId);
       updateContact(editingContactId, data);
+      // Historial: solo si de verdad cambió algo (y solo el parentesco, nunca datos personales)
+      const changed =
+        !before ||
+        before.name !== data.name ||
+        before.relationship !== data.relationship ||
+        before.phone !== data.phone ||
+        before.email !== data.email;
+      if (changed) {
+        recordActivity(userEmail, 'CONTACTOS', 'CONTACTO_EDITADO', {
+          descripcion: 'Editó un contacto',
+          parentesco: data.relationship,
+        });
+      }
       speakAnnouncement(`Contacto ${data.name} actualizado.`);
     } else {
       // Principal solo si no hay ninguno; si ya hay uno, queda como alternativo
       addContact({ ...data, notifyBy: 'email', isPrimary: false });
+      recordActivity(userEmail, 'CONTACTOS', 'CONTACTO_AGREGADO', {
+        descripcion: 'Agregó un contacto',
+        parentesco: data.relationship,
+      });
       speakAnnouncement(`Contacto ${data.name} agregado exitosamente.`);
     }
     setIsModalOpen(false);
@@ -89,6 +108,10 @@ export const ContactsCrudScreen: React.FC = () => {
 
   const handleMakePrimary = (c: EmergencyContact) => {
     setPrimaryContact(c.id);
+    recordActivity(userEmail, 'CONTACTOS', 'CONTACTO_PRINCIPAL', {
+      descripcion: 'Cambió su contacto principal',
+      parentesco: c.relationship,
+    });
     showToast(`Ahora ${c.name} es tu contacto principal`, 'success');
   };
 
@@ -98,6 +121,10 @@ export const ContactsCrudScreen: React.FC = () => {
     // Si se elimina el principal, el primer alternativo pasa a principal
     const nextPrimary = c.isPrimary ? activeContacts.find((x) => x.id !== c.id) : undefined;
     deleteContact(c.id);
+    recordActivity(userEmail, 'CONTACTOS', 'CONTACTO_ELIMINADO', {
+      descripcion: 'Eliminó un contacto',
+      parentesco: c.relationship,
+    });
     setContactToDelete(null);
     if (nextPrimary) {
       showToast(`Ahora ${nextPrimary.name} es tu contacto principal`, 'success');
