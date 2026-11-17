@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { ensureSinglePrimary } from '../../utils/primaryContact';
 import { Capacitor } from '@capacitor/core';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { globalFallDetector } from '../core/sensors/InertialFallDetector';
@@ -101,10 +102,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   // 3. Contactos reales (inicialmente vacíos o los que el usuario guarde)
+  // Al cargar se corrige la regla de un solo principal (el efecto de abajo guarda la corrección)
   const [contacts, setContacts] = useState<EmergencyContact[]>(() => {
     try {
       const saved = localStorage.getItem('asistente_contacts_v1');
-      return saved ? JSON.parse(saved) : [];
+      return saved ? ensureSinglePrimary(JSON.parse(saved) as EmergencyContact[]) : [];
     } catch {
       return [];
     }
@@ -306,31 +308,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('asistente_is_logged_in', 'false');
   };
 
+  // Regla en todas las operaciones: siempre exactamente un contacto principal (ensureSinglePrimary).
+  // - Agregar con isPrimary: true → pasa a ser EL principal; con false → principal solo si no hay otro.
   const addContact = (c: Omit<EmergencyContact, 'id'>) => {
-    const newId = 'c_' + Date.now();
-    setContacts((prev) => [...prev, { ...c, id: newId, isDeleted: false }]);
+    const newId = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setContacts((prev) =>
+      ensureSinglePrimary(
+        [...prev, { ...c, id: newId, isPrimary: false, isDeleted: false }],
+        c.isPrimary ? newId : undefined
+      )
+    );
   };
 
   const updateContact = (id: string, updated: Partial<EmergencyContact>) => {
     setContacts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updated } : item))
+      ensureSinglePrimary(
+        prev.map((item) => (item.id === id ? { ...item, ...updated } : item)),
+        updated.isPrimary ? id : undefined
+      )
     );
   };
 
+  // Soft delete; si era el principal, el primer alternativo pasa a principal
   const deleteContact = (id: string) => {
-    // Soft delete
     setContacts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isDeleted: true } : item))
+      ensureSinglePrimary(
+        prev.map((item) => (item.id === id ? { ...item, isDeleted: true, isPrimary: false } : item))
+      )
     );
   };
 
   const setPrimaryContact = (id: string) => {
-    setContacts((prev) =>
-      prev.map((item) => ({
-        ...item,
-        isPrimary: item.id === id,
-      }))
-    );
+    setContacts((prev) => ensureSinglePrimary(prev, id));
   };
 
   const addAlertRecord = (location: string) => {
