@@ -11,6 +11,35 @@ import {
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
+import { sanitizePhone, PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
+import { normalizeEmail } from '../../utils/emailValidator';
+import type { ContactFieldKey } from '../../utils/contactValidator';
+import { useContactForm } from '../components/contactForm/useContactForm';
+import { ContactFieldFeedback } from '../components/contactForm/ContactFieldFeedback';
+
+// Estilos compartidos (mismos colores y forma que antes)
+const inputBase =
+  'w-full bg-white border-2 rounded-xl px-4 py-3.5 pr-14 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none touch-target';
+const borderOk = 'border-[#D8D2C2] focus:border-[#2B5784]';
+const borderError = 'border-[#D94834] focus:border-[#D94834]';
+
+/** Teléfono y correo del usuario, tomados del borrador del Paso 1. */
+function readUserFromStep1(): { telefono: string; email: string } {
+  for (const key of ['asistente_pending_reg', 'asistente_step1_data']) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const data = JSON.parse(raw);
+      return {
+        telefono: String(data?.telefono ?? ''),
+        email: normalizeEmail(String(data?.email ?? '')),
+      };
+    } catch {
+      // borrador dañado: probar el siguiente
+    }
+  }
+  return { telefono: '', email: '' };
+}
 
 export const RegisterStep2EmergencyScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -26,11 +55,25 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
     }
   })();
 
-  const [contactName, setContactName] = useState(savedStep2?.contactName || '');
-  const [relationship, setRelationship] = useState(savedStep2?.relationship || '');
-  const [phone, setPhone] = useState(savedStep2?.phone || '');
-  const [email, setEmail] = useState(savedStep2?.email || '');
-  const [isPrimary, setIsPrimary] = useState(savedStep2?.isPrimary ?? true);
+  // Contactos agregados en ESTE registro (para no repetir teléfono ni correo).
+  // El primero que se agregue es el principal; los demás, alternativos.
+  const [addedThisSession, setAddedThisSession] = useState<{ phone: string; email: string }[]>([]);
+
+  // Formulario compartido con la pantalla Contactos (mismas validaciones y avisos)
+  const form = useContactForm({
+    initialValues: {
+      contactName: savedStep2?.contactName || '',
+      relationship: savedStep2?.relationship || '',
+      phone: sanitizePhone(savedStep2?.phone || ''),
+      email: savedStep2?.email || '',
+    },
+    getContext: () => {
+      const user = readUserFromStep1();
+      return { userPhone: user.telefono, userEmail: user.email, otherContacts: addedThisSession };
+    },
+    showToast,
+  });
+  const { contactName, relationship, phone, email } = form.values;
 
   // Sincronizar borrador automáticamente
   useEffect(() => {
@@ -41,10 +84,16 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
         relationship,
         phone,
         email,
-        isPrimary,
       })
     );
-  }, [contactName, relationship, phone, email, isPrimary]);
+  }, [contactName, relationship, phone, email]);
+
+  /** Guarda el contacto del formulario: el primero del registro queda como principal. */
+  const saveCurrentContact = () => {
+    const data = form.getCleanData();
+    addContact({ ...data, notifyBy: 'email', isPrimary: addedThisSession.length === 0 });
+    setAddedThisSession((prev) => [...prev, { phone: data.phone, email: data.email }]);
+  };
 
   // Manejador táctil para micrófonos inactivos con vibración háptica
   const handleMicClick = (fieldName: string) => {
@@ -54,19 +103,9 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
 
   const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contactName.trim() || !relationship.trim() || !email.trim()) {
-      showToast('Por favor ingresa nombre, parentesco y correo del contacto.', 'warning');
-      return;
-    }
+    if (!form.validateAll()) return;
 
-    addContact({
-      name: contactName.trim(),
-      relationship: relationship.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      notifyBy: 'email',
-      isPrimary,
-    });
+    saveCurrentContact();
 
     // Finalizar registro e iniciar sesión con datos del paso 1
     const pending = localStorage.getItem('asistente_pending_reg');
@@ -74,11 +113,13 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
       try {
         const parsed = JSON.parse(pending);
         login(parsed.email, parsed.nombres);
+        // Se guarda el teléfono del usuario para que Contactos no permita usarlo en un contacto
+        if (parsed.telefono) localStorage.setItem('asistente_user_phone', String(parsed.telefono));
       } catch (_e) {
-        login(email.trim(), contactName.trim());
+        login(normalizeEmail(email), form.getCleanData().name);
       }
     } else {
-      login(email.trim(), contactName.trim());
+      login(normalizeEmail(email), form.getCleanData().name);
     }
 
     // Limpiar borradores al completar el registro con éxito
@@ -91,28 +132,15 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
   };
 
   const handleAddAnother = () => {
-    if (!contactName.trim() || !relationship.trim() || !email.trim()) {
-      showToast('Por favor completa el contacto actual antes de agregar otro.', 'warning');
-      return;
-    }
+    if (!form.validateAll()) return;
 
-    addContact({
-      name: contactName.trim(),
-      relationship: relationship.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      notifyBy: 'email',
-      isPrimary,
-    });
-
-    setContactName('');
-    setRelationship('');
-    setPhone('');
-    setEmail('');
-    setIsPrimary(false);
+    saveCurrentContact();
+    form.reset();
     localStorage.removeItem('asistente_step2_data');
     showToast('Contacto guardado. Ingresa los datos del nuevo contacto.', 'info');
   };
+
+  const border = (field: ContactFieldKey) => (form.errors[field] ? borderError : borderOk);
 
   return (
     <div className="min-h-screen bg-[#F6F4EC] px-6 py-6 max-w-md mx-auto flex flex-col justify-between">
@@ -129,7 +157,6 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                   relationship,
                   phone,
                   email,
-                  isPrimary,
                 })
               );
               navigate('/registro');
@@ -178,13 +205,13 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
+                {...form.inputProps('contactName')}
                 id="contactName"
                 type="text"
-                value={contactName}
-                onChange={(e) => setContactName(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Nombre del contacto')}
                 placeholder="Ej. Rosa Bermeo"
-                className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-xl px-4 py-3.5 pr-14 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none touch-target"
+                className={`${inputBase} ${border('contactName')}`}
+                autoComplete="off"
               />
               <button
                 type="button"
@@ -195,6 +222,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
+            <ContactFieldFeedback form={form} field="contactName" />
           </div>
 
           {/* Parentesco */}
@@ -207,13 +235,13 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
+                {...form.inputProps('relationship')}
                 id="relationship"
                 type="text"
-                value={relationship}
-                onChange={(e) => setRelationship(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Parentesco')}
-                placeholder="Ej. Madre, hermano, amigo"
-                className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-xl px-4 py-3.5 pr-14 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none touch-target"
+                placeholder="Ej. Madre, hijo, tía, amigo"
+                className={`${inputBase} ${border('relationship')}`}
+                autoComplete="off"
               />
               <button
                 type="button"
@@ -224,6 +252,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
+            <ContactFieldFeedback form={form} field="relationship" />
           </div>
 
           {/* WhatsApp / Teléfono */}
@@ -236,13 +265,16 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
+                {...form.inputProps('phone')}
                 id="phone"
                 type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Teléfono')}
                 placeholder="0991234567"
-                className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-xl px-4 py-3.5 pr-14 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none touch-target"
+                className={`${inputBase} ${border('phone')}`}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={PHONE_MAX_DIGITS}
+                autoComplete="off"
               />
               <button
                 type="button"
@@ -253,6 +285,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
+            <ContactFieldFeedback form={form} field="phone" />
           </div>
 
           {/* Correo del contacto */}
@@ -265,13 +298,13 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
+                {...form.inputProps('email')}
                 id="email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 onFocus={() => triggerFieldFeedback('Correo')}
                 placeholder="contacto@gmail.com"
-                className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-xl px-4 py-3.5 pr-14 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none touch-target"
+                className={`${inputBase} ${border('email')}`}
+                autoComplete="off"
               />
               <button
                 type="button"
@@ -282,12 +315,13 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <Mic className="w-5 h-5" />
               </button>
             </div>
+            <ContactFieldFeedback form={form} field="email" />
           </div>
 
           {/* Cuadro informativo de estado en producción de vías de alertas */}
           <div className="bg-white border-2 border-[#D8D2C2] rounded-2xl p-4 shadow-2xs space-y-3">
             <p className="text-xs font-bold text-[#1C2B38]">Estado de las vías de alerta:</p>
-            
+
             {/* Correo (Disponible) */}
             <div className="flex items-center justify-between p-3.5 bg-[#DCFCE7] border border-[#16A34A] rounded-xl">
               <div className="flex items-center gap-3">
@@ -329,30 +363,12 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Contacto principal Switch */}
-          <div className="flex items-center justify-between py-1">
-            <span className="text-base font-bold text-[#1C2B38]">
-              Contacto principal
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isPrimary}
-              onClick={() => {
-                globalVoiceEngine.triggerHapticVibration(50);
-                setIsPrimary(!isPrimary);
-              }}
-              className={`w-14 h-8 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out cursor-pointer ${
-                isPrimary ? 'bg-[#2B5784]' : 'bg-[#D8D2C2]'
-              }`}
-            >
-              <div
-                className={`bg-white w-6 h-6 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                  isPrimary ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          {/* Contacto principal: el primero del registro es el principal; los demás, alternativos */}
+          <p className="text-sm font-semibold text-[#586B7B] py-1">
+            {addedThisSession.length === 0
+              ? 'Este será tu contacto principal. Los que agregues después serán alternativos.'
+              : 'Este contacto será alternativo. Tu contacto principal es el primero que agregaste.'}
+          </p>
 
           {/* Agregar otro contacto */}
           <button

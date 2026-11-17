@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, MapPin, Volume2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
+import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
+import { getPasswordError } from '../core/utils/passwordValidator';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -13,25 +15,73 @@ export const LoginScreen: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  // Validación del correo
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const [emailTouched, setEmailTouched] = useState(false); // el usuario ya escribió algo
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  // Valida, actualiza el mensaje bajo el campo y muestra UN solo toast.
+  // Nunca se lee en voz alta el correo: el toast solo lleva el texto del error.
+  const runEmailValidation = (): boolean => {
+    const result = validateEmail(email);
+    setEmailError(result.error);
+
+    if (result.error) {
+      showToast(result.error, 'warning');
+    }
+    return result.isValid;
+  };
+
+  const handleEmailBlur = () => {
+    // Campo vacío y nunca escrito: no mostrar error al salir
+    if (!emailTouched && !email) return;
+    runEmailValidation();
+  };
+
+  // Validación de la contraseña (nunca se muestra, lee ni imprime la contraseña)
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+
+  const handlePasswordBlur = () => {
+    setCapsLockOn(false);
+    // Campo vacío y nunca escrito: no mostrar error al salir
+    if (!passwordTouched && !password) return;
+    const error = getPasswordError(password);
+    setPasswordError(error);
+    if (error) showToast(error, 'warning');
+  };
+
+  // Detecta Bloq Mayús mientras escribe en el campo de contraseña
+  const handlePasswordKeyEvent = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(e.getModifierState('CapsLock'));
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
 
-    if (!isEmailValid) {
-      showToast('Por favor ingresa un correo electrónico válido.', 'warning');
+    const result = validateEmail(email);
+    if (!result.isValid) {
+      setEmailError(result.error);
+      showToast(result.error ?? 'Revisa tu correo electrónico', 'warning');
+      emailInputRef.current?.focus();
       return;
     }
-    if (password.length < 8) {
-      showToast('La contraseña debe tener al menos 8 caracteres.', 'warning');
+    setEmailError(null);
+
+    const pwdError = getPasswordError(password);
+    if (pwdError) {
+      setPasswordError(pwdError);
+      showToast(pwdError, 'warning');
+      passwordInputRef.current?.focus();
       return;
     }
+    setPasswordError(null);
 
-    login(email);
+    login(normalizeEmail(email));
     navigate('/inicio');
   };
 
@@ -88,18 +138,29 @@ export const LoginScreen: React.FC = () => {
         <form onSubmit={handleLogin} className="space-y-4" noValidate>
           <div>
             <input
+              ref={emailInputRef}
               id="email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (e.target.value) setEmailTouched(true);
+              }}
               onFocus={() => triggerFieldFeedback('Correo electrónico')}
+              onBlur={handleEmailBlur}
               placeholder="ejemplo@gmail.com"
-              className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-2xl px-4 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none"
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? 'email-message' : undefined}
+              className={`w-full bg-white border-2 ${
+                emailError
+                  ? 'border-[#D94834] focus:border-[#D94834]'
+                  : 'border-[#D8D2C2] focus:border-[#2B5784]'
+              } rounded-2xl px-4 py-3.5 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none`}
               autoComplete="email"
             />
-            {submitted && !isEmailValid && (
-              <p className="text-xs text-[#D94834] font-semibold mt-1">
-                Por favor ingresa un correo válido.
+            {emailError && (
+              <p id="email-message" role="alert" className="text-xs text-[#D94834] font-semibold mt-1">
+                {emailError}
               </p>
             )}
           </div>
@@ -113,25 +174,53 @@ export const LoginScreen: React.FC = () => {
             </label>
             <div className="relative">
               <input
+                ref={passwordInputRef}
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (e.target.value) setPasswordTouched(true);
+                }}
                 onFocus={() => triggerFieldFeedback('Contraseña')}
+                onBlur={handlePasswordBlur}
+                onKeyDown={handlePasswordKeyEvent}
+                onKeyUp={handlePasswordKeyEvent}
                 placeholder="Introduce tu contraseña"
-                className="w-full bg-white border-2 border-[#D8D2C2] focus:border-[#2B5784] rounded-2xl px-4 py-3.5 pr-12 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none"
+                aria-invalid={passwordError ? true : undefined}
+                aria-describedby={
+                  [passwordError && 'password-message', capsLockOn && 'password-capslock']
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                className={`w-full bg-white border-2 ${
+                  passwordError
+                    ? 'border-[#D94834] focus:border-[#D94834]'
+                    : 'border-[#D8D2C2] focus:border-[#2B5784]'
+                } rounded-2xl px-4 py-3.5 pr-12 text-base text-[#1C2B38] placeholder-[#7E8E9E] outline-none`}
                 autoComplete="current-password"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
+                aria-pressed={showPassword}
                 aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-[#586B7B] hover:text-[#2B5784]"
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             </div>
-
+            {passwordError && (
+              <p id="password-message" role="alert" className="text-xs text-[#D94834] font-semibold mt-1">
+                {passwordError}
+              </p>
+            )}
+            {capsLockOn && (
+              // Aviso (no error) en ámbar; role="status" lo anuncia una vez al aparecer
+              <p id="password-capslock" role="status" className="text-xs text-[#92400E] font-semibold mt-1">
+                Las mayúsculas están activadas
+              </p>
+            )}
           </div>
 
           <button
