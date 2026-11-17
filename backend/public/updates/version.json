@@ -1,8 +1,8 @@
 {
-  "version": "1.0.50",
+  "version": "1.0.51",
   "apkUrl": "https://retreat-visited-physiology-tampa.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.50",
-  "updatedAt": "2026-11-15T01:29:07.168Z",
+  "changelog": "Actualización requerida v1.0.51",
+  "updatedAt": "2026-11-17T03:06:19.873Z",
   "mandatory": true,
   "localModel": {
     "modelId": "smolvlm2-500m-q8",

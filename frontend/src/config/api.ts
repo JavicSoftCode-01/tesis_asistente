@@ -5,7 +5,7 @@
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
 const FALLBACK_GLOBAL_URL = 'https://retreat-visited-physiology-tampa.trycloudflare.com';
-export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
+export const FALLBACK_LAN_URL = 'http://192.168.1.3:3000';
 
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL || FALLBACK_GLOBAL_URL;
