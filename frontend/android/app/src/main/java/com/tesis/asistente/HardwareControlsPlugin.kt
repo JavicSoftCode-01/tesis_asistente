@@ -559,6 +559,28 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         if (permsToRequest.isNotEmpty()) {
             ActivityCompat.requestPermissions(currentActivity, permsToRequest.toTypedArray(), 901)
         } else {
+            // Verificar que el GPS/Ubicación del teléfono esté encendido al instalar o actualizar
+            try {
+                val lm = currentActivity.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                val isGpsOn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    lm.isLocationEnabled
+                } else {
+                    lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
+                        lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+                }
+                if (!isGpsOn) {
+                    currentActivity.runOnUiThread {
+                        android.widget.Toast.makeText(
+                            currentActivity,
+                            "Activa la ubicación GPS para alertas de emergencia SOS",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    val locIntent = Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    currentActivity.startActivity(locIntent)
+                }
+            } catch (_: Exception) {}
+
             // Una vez otorgados los permisos runtime, solicitar una sola vez exención de batería para servicio 24/7
             try {
                 val prefs = currentActivity.getSharedPreferences(

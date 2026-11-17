@@ -1,15 +1,103 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { env } from '../../config/env.js';
 
+export interface GeocodedAddress {
+  calle: string;
+  cantonCiudad: string;
+  provincia: string;
+  pais: string;
+  referenciaCompleta?: string;
+}
+
 export interface SendAlertEmailParams {
   to: string;
   recipientName: string;
   userName: string;
+  userEmail?: string;
   motivo: string;
   latitud: number;
   longitud: number;
   precision_gps_m: number;
   fecha: Date;
+  direccion?: GeocodedAddress;
+}
+
+const MOTIVO_LABELS: Record<string, string> = {
+  CAIDA_GIROSCOPIO: 'Caída o impacto fuerte detectado automáticamente por sensores',
+  SOS_UI: 'Activación manual del botón de emergencia SOS',
+  SOS_VOZ: 'Activación por comando de voz «Emergencia»',
+  SOS_BOTON_VOLUMEN: 'Activación con botón físico de emergencia',
+};
+
+export async function reverseGeocodeCoordinates(
+  latitud: number,
+  longitud: number
+): Promise<GeocodedAddress> {
+  const fallback: GeocodedAddress = {
+    calle: 'No identificada (ver mapa)',
+    cantonCiudad: 'No identificado',
+    provincia: 'No identificada',
+    pais: 'No identificado',
+  };
+
+  if (
+    env.NODE_ENV === 'test' ||
+    (latitud === 0 && longitud === 0) ||
+    Number.isNaN(latitud) ||
+    Number.isNaN(longitud)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2500);
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      latitud
+    )}&lon=${encodeURIComponent(longitud)}&accept-language=es&addressdetails=1`;
+
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'AsistenteVisualSOS/1.0 (tesis_asistente)',
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return fallback;
+    const data: any = await res.json().catch(() => null);
+    const addr = data?.address;
+    if (!addr) return fallback;
+
+    const calle =
+      addr.road ||
+      addr.pedestrian ||
+      addr.footway ||
+      addr.residential ||
+      addr.neighbourhood ||
+      addr.suburb ||
+      'No identificada';
+    const cantonCiudad =
+      addr.city ||
+      addr.town ||
+      addr.village ||
+      addr.municipality ||
+      addr.county ||
+      'No identificado';
+    const provincia = addr.state || addr.region || 'No identificada';
+    const pais = addr.country || 'No identificado';
+
+    return {
+      calle,
+      cantonCiudad,
+      provincia,
+      pais,
+      referenciaCompleta: typeof data?.display_name === 'string' ? data.display_name : undefined,
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 export class MailerService {
@@ -24,7 +112,6 @@ export class MailerService {
       env.SMTP_HOST.includes('ethereal');
 
     if (this.isSimulated) {
-      // Transporter simulado seguro para entornos de prueba y desarrollo local
       this.transporter = nodemailer.createTransport({
         jsonTransport: true,
       });
@@ -55,46 +142,100 @@ export class MailerService {
     success: boolean;
     simulated: boolean;
     messageId?: string;
+    subject?: string;
+    textContent?: string;
     info?: any;
     error?: string;
   }> {
     const mapsUrl = `https://www.google.com/maps?q=${params.latitud},${params.longitud}`;
-    const subject = `[ALERTA SOS] Emergencia de ${params.userName} - ${params.motivo}`;
+    const motivoTexto = MOTIVO_LABELS[params.motivo] || params.motivo;
+    const fechaFormateada = params.fecha.toLocaleString('es-EC', {
+      timeZone: 'America/Guayaquil',
+      dateStyle: 'full',
+      timeStyle: 'medium',
+    });
 
-    const textContent = `
-ALERTA DE EMERGENCIA SOS
-========================
+    const dir = params.direccion || {
+      calle: 'No identificada (ver mapa)',
+      cantonCiudad: 'No identificado',
+      provincia: 'No identificada',
+      pais: 'No identificado',
+    };
+
+    const ubicacionResumen = `${dir.cantonCiudad}, ${dir.provincia}`;
+    const subject = `🚨 [ALERTA SOS] Emergencia de ${params.userName} (${ubicacionResumen})`;
+
+    const textContent = `ALERTA DE EMERGENCIA SOS — ASISTENTE VISUAL
+==========================================
 Estimado/a ${params.recipientName}:
 
-Se ha generado una alerta de emergencia desde el dispositivo de ${params.userName}.
+Se ha activado una alerta de emergencia desde el teléfono de ${params.userName}${
+      params.userEmail ? ` (${params.userEmail})` : ''
+    }.
 
-- Motivo de activación: ${params.motivo}
-- Fecha y hora: ${params.fecha.toISOString()}
-- Ubicación GPS: ${params.latitud}, ${params.longitud} (Precisión: ±${params.precision_gps_m}m)
-- Enlace en Google Maps: ${mapsUrl}
+INFORMACIÓN DE LA EMERGENCIA:
+- Motivo: ${motivoTexto}
+- Fecha y hora: ${fechaFormateada} (Hora Ecuador)
 
-Por favor comuníquese de inmediato con la persona o los servicios de emergencia de su localidad.
+UBICACIÓN EN TIEMPO REAL:
+- Calle / Sector: ${dir.calle}
+- Cantón / Ciudad: ${dir.cantonCiudad}
+- Provincia: ${dir.provincia}
+- País: ${dir.pais}
+- Coordenadas GPS: ${params.latitud}, ${params.longitud} (Precisión: ±${Math.round(
+      params.precision_gps_m
+    )} m)
+- Ver en Google Maps: ${mapsUrl}
+
+ACCIÓN RECOMENDADA:
+Comunícate de inmediato con ${params.userName} o acude a la ubicación indicada. Si no responde, contacta al ECU 911 / servicios de emergencia locales.
 `;
 
     const htmlContent = `
-<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 2px solid #e53e3e; border-radius: 8px; padding: 20px;">
-  <h2 style="color: #e53e3e; margin-top: 0;">🚨 ALERTA DE EMERGENCIA SOS</h2>
-  <p>Estimado/a <strong>${params.recipientName}</strong>,</p>
-  <p>Se ha generado una alerta inmediata desde el asistente de navegación asistida de <strong>${params.userName}</strong>.</p>
-  
-  <div style="background-color: #fff5f5; border-left: 4px solid #e53e3e; padding: 12px; margin: 15px 0;">
-    <p style="margin: 4px 0;"><strong>Motivo:</strong> ${params.motivo}</p>
-    <p style="margin: 4px 0;"><strong>Fecha y Hora:</strong> ${params.fecha.toLocaleString('es-EC')}</p>
-    <p style="margin: 4px 0;"><strong>Coordenadas:</strong> ${params.latitud}, ${params.longitud} (±${params.precision_gps_m} metros)</p>
+<div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 2px solid #D94834; border-radius: 12px; padding: 24px; background-color: #ffffff; color: #1C2B38;">
+  <h2 style="color: #D94834; margin-top: 0; border-bottom: 2px solid #FDE8E1; padding-bottom: 10px;">
+    🚨 ALERTA DE EMERGENCIA SOS
+  </h2>
+  <p style="font-size: 15px;">Estimado/a <strong>${params.recipientName}</strong>,</p>
+  <p style="font-size: 15px; line-height: 1.5;">
+    Se ha activado una alerta de emergencia inmediata desde el dispositivo de
+    <strong>${params.userName}</strong>${params.userEmail ? ` (${params.userEmail})` : ''}.
+  </p>
+
+  <div style="background-color: #FFF5F5; border-left: 4px solid #D94834; padding: 14px 16px; margin: 16px 0; border-radius: 6px;">
+    <p style="margin: 4px 0;"><strong>Motivo de activación:</strong> ${motivoTexto}</p>
+    <p style="margin: 4px 0;"><strong>Fecha y hora:</strong> ${fechaFormateada}</p>
   </div>
 
-  <p style="text-align: center; margin: 25px 0;">
-    <a href="${mapsUrl}" target="_blank" style="background-color: #e53e3e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
-      Ver Ubicación en Google Maps
+  <div style="background-color: #F0F7FF; border-left: 4px solid #2B5784; padding: 14px 16px; margin: 16px 0; border-radius: 6px;">
+    <p style="margin: 0 0 8px 0; font-weight: bold; color: #2B5784;">📍 UBICACIÓN REPORTADA</p>
+    <p style="margin: 4px 0;"><strong>Calle / Sector:</strong> ${dir.calle}</p>
+    <p style="margin: 4px 0;"><strong>Cantón / Ciudad:</strong> ${dir.cantonCiudad}</p>
+    <p style="margin: 4px 0;"><strong>Provincia:</strong> ${dir.provincia}</p>
+    <p style="margin: 4px 0;"><strong>País:</strong> ${dir.pais}</p>
+    <p style="margin: 4px 0;"><strong>Coordenadas GPS:</strong> ${params.latitud}, ${params.longitud} (±${Math.round(
+      params.precision_gps_m
+    )} m)</p>
+    ${
+      dir.referenciaCompleta
+        ? `<p style="margin: 6px 0 0 0; font-size: 12px; color: #586B7B;"><strong>Referencia:</strong> ${dir.referenciaCompleta}</p>`
+        : ''
+    }
+  </div>
+
+  <p style="text-align: center; margin: 24px 0;">
+    <a href="${mapsUrl}" target="_blank" style="background-color: #D94834; color: #ffffff; padding: 14px 26px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 15px; display: inline-block;">
+      📍 Abrir Ubicación en Google Maps
     </a>
   </p>
 
-  <p style="color: #718096; font-size: 13px;">Este mensaje fue despachado automáticamente por el Sistema Asistente de Navegación de Personas con Discapacidad Visual.</p>
+  <div style="background-color: #FEF3C7; border: 1px solid #F59E0B; border-radius: 6px; padding: 12px; font-size: 13px; color: #92400E;">
+    <strong>Acción recomendada:</strong> Llama de inmediato a ${params.userName} o acude al punto indicado. Si no contesta, solicita apoyo al servicio de emergencias local (ECU 911).
+  </div>
+
+  <p style="color: #718096; font-size: 12px; margin-top: 18px;">
+    Mensaje automático generado por el Sistema Asistente Visual y de Seguridad.
+  </p>
 </div>
 `;
 
@@ -111,6 +252,8 @@ Por favor comuníquese de inmediato con la persona o los servicios de emergencia
         success: true,
         simulated: this.isSimulated,
         messageId: info.messageId,
+        subject,
+        textContent,
         info: this.isSimulated ? info.message : undefined,
       };
     } catch (err: any) {

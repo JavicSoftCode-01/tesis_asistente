@@ -3,7 +3,7 @@ import prisma from '../../config/database.js';
 import { AlertaRepository } from '../../repositories/alerta.repository.js';
 import { ContactoEmergenciaRepository } from '../../repositories/contacto.repository.js';
 import { UsuarioRepository } from '../../repositories/usuario.repository.js';
-import { MailerService } from './mailer.service.js';
+import { MailerService, reverseGeocodeCoordinates } from './mailer.service.js';
 import { CancelSosInput, DispatchSosInput } from './sos.schema.js';
 
 export class SosService {
@@ -73,6 +73,7 @@ export class SosService {
     }
     const user = await this.usuarioRepo.findById(id_usuario);
     const nombreUsuario = user ? `${user.nombres} ${user.apellidos}`.trim() : 'Usuario Asistido';
+    const direccion = await reverseGeocodeCoordinates(input.latitud, input.longitud);
 
     let canalCorreo = await this.alertaRepo.findCanalByCodigo('CORREO');
     let canalWhatsapp = await this.alertaRepo.findCanalByCodigo('WHATSAPP');
@@ -102,11 +103,13 @@ export class SosService {
           to: contacto.correo,
           recipientName: contacto.nombre,
           userName: nombreUsuario,
+          userEmail: user?.correo,
           motivo: input.motivo,
           latitud: input.latitud,
           longitud: input.longitud,
           precision_gps_m: input.precision_gps_m,
           fecha: alerta.fecha_creacion,
+          direccion,
         });
 
         const estadoEnvio = emailResult.success ? 'ENVIADO' : 'FALLIDO';
@@ -200,6 +203,7 @@ export class SosService {
       latitud: input.latitud,
       longitud: input.longitud,
       precision_gps_m: input.precision_gps_m,
+      direccion,
       fecha_creacion: alerta.fecha_creacion.toISOString(),
       ventana_cancelacion_segundos: 10,
       total_contactos_notificados: contactos.length,
