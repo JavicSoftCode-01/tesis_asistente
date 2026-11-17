@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Vibrate, LogOut, Check, Volume2 } from 'lucide-react';
+import { Vibrate, LogOut, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ScreenHeader } from '../components/ScreenHeader';
 
 // Rango del slider de velocidad (el motor de voz acepta 0.5x – 2.0x)
 const SPEED_MIN = 0.5;
@@ -75,17 +76,11 @@ export const SettingsScreen: React.FC = () => {
   return (
     <div>
       {/* Encabezado */}
-      <header className="bg-white border-b border-[#D8D2C2] px-5 py-4 flex items-center justify-between">
-        <h1 className="text-3xl font-black text-[#1C2B38]">Ajustes</h1>
-        <button
-          type="button"
-          onClick={handleReadSettings}
-          aria-label="Leer en voz alta la configuración actual"
-          className="w-14 h-14 rounded-full bg-[#E3EFFB] flex items-center justify-center text-[#2B5784] hover:bg-[#D4E6F8] active:scale-95 transition-all cursor-pointer touch-target"
-        >
-          <Volume2 className="w-7 h-7" />
-        </button>
-      </header>
+      <ScreenHeader
+        title="Ajustes"
+        onSpeak={handleReadSettings}
+        speakLabel="Leer en voz alta la configuración actual"
+      />
 
       <div className="px-5 py-5 space-y-4">
         {/* Sección VOZ */}
