@@ -1,7 +1,7 @@
 /** Pestaña Cuenta — reemplaza a Ajustes para el administrador (sección 2.4). */
 import React from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Eye, LogOut, ShieldCheck } from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import {
   Avatar,
   Boton,
@@ -62,19 +62,6 @@ export const CuentaScreen: React.FC = () => {
             ))}
           </dl>
         )}
-      </Tarjeta>
-
-      <Tarjeta tono="crema" className="mt-3 flex gap-3">
-        <span
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-icon-bg)] text-[var(--color-primary)]"
-        >
-          <Eye className="h-5 w-5" />
-        </span>
-        <p className="text-[13px] leading-relaxed text-[var(--color-text-secondary)]">
-          <strong className="font-extrabold text-[var(--color-text)]">Cuenta solo de consulta.</strong> No usa
-          detección, escáner ni contactos, por eso no tiene Historial, Contactos ni SOS.
-        </p>
       </Tarjeta>
 
       <Boton variante="peligro" ancho className="mt-5 py-3" onClick={salir} icono={<LogOut className="h-4 w-4" />}>
