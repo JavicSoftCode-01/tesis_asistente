@@ -7,14 +7,20 @@ import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/Hardwa
 import { LOCAL_GEMMA3_MODEL_CONFIG } from '../config/api';
 import {
   buildContactsFallbackPayload,
+  createBackendContact,
+  deleteBackendContact,
+  fetchBackendContacts,
   getSosApiBaseUrl,
   getStoredJwtToken,
+  loginWithGoogleSub,
   setStoredJwtToken,
   syncContactsToBackend,
+  updateBackendContact,
 } from '../core/api/sosApi';
 
 export interface EmergencyContact {
   id: string;
+  backendId?: string;
   name: string;
   relationship: string;
   phone: string;
@@ -270,11 +276,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const token = getStoredJwtToken();
+    if (!token && userEmail) {
+      const savedGoogleSub = localStorage.getItem('asistente_google_sub');
+      if (savedGoogleSub) {
+        void loginWithGoogleSub(
+          savedGoogleSub,
+          userEmail,
+          userName || userEmail.split('@')[0]
+        ).then((res) => {
+          if (res.ok && res.token) {
+            void fetchBackendContacts(res.token).then((dbList) => {
+              if (dbList && dbList.length > 0) {
+                setContacts(ensureSinglePrimary(dbList));
+              } else if (contacts.length > 0) {
+                void syncContactsToBackend(contacts, res.token);
+              }
+            });
+          }
+        });
+      }
+    } else if (token && contacts.length === 0) {
+      void fetchBackendContacts(token).then((dbList) => {
+        if (dbList && dbList.length > 0) {
+          setContacts(ensureSinglePrimary(dbList));
+        }
+      });
+    }
     const contactsPayload = buildContactsFallbackPayload(contacts);
     if (Capacitor.isNativePlatform()) {
       HardwareControls.syncSosNativeConfig({
         apiBaseUrl: getSosApiBaseUrl(),
         jwtToken: token,
+        userEmail,
+        userName,
         contactsJson: JSON.stringify(contactsPayload),
       }).catch(() => {});
     }
@@ -330,17 +364,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('asistente_user_email', email);
     localStorage.setItem('asistente_user_name', finalName);
     localStorage.setItem('asistente_is_logged_in', 'true');
+
+    const token = getStoredJwtToken();
+    if (token) {
+      void fetchBackendContacts(token).then((dbList) => {
+        if (dbList) {
+          setContacts(ensureSinglePrimary(dbList));
+        }
+      });
+    }
   };
 
   const logout = () => {
     setIsLoggedIn(false);
+    setContacts([]);
     localStorage.setItem('asistente_is_logged_in', 'false');
+    localStorage.removeItem('asistente_contacts_v1');
+    localStorage.removeItem('asistente_google_sub');
     setStoredJwtToken('');
     if (Capacitor.isNativePlatform()) {
       HardwareControls.stopFallAlarm().catch(() => {});
       HardwareControls.syncSosNativeConfig({
         apiBaseUrl: getSosApiBaseUrl(),
         jwtToken: '',
+        userEmail: '',
+        userName: '',
         contactsJson: '[]',
       }).catch(() => {});
     }
@@ -356,28 +404,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         c.isPrimary ? newId : undefined
       )
     );
+    void createBackendContact(c).then((backendId) => {
+      if (backendId) {
+        setContacts((prev) =>
+          prev.map((item) => (item.id === newId ? { ...item, backendId } : item))
+        );
+      }
+    });
   };
 
   const updateContact = (id: string, updated: Partial<EmergencyContact>) => {
+    const target = contacts.find((item) => item.id === id);
     setContacts((prev) =>
       ensureSinglePrimary(
         prev.map((item) => (item.id === id ? { ...item, ...updated } : item)),
         updated.isPrimary ? id : undefined
       )
     );
+    if (target?.backendId) {
+      void updateBackendContact(target.backendId, updated);
+    }
   };
 
   // Soft delete; si era el principal, el primer alternativo pasa a principal
   const deleteContact = (id: string) => {
+    const target = contacts.find((item) => item.id === id);
     setContacts((prev) =>
       ensureSinglePrimary(
         prev.map((item) => (item.id === id ? { ...item, isDeleted: true, isPrimary: false } : item))
       )
     );
+    if (target?.backendId) {
+      void deleteBackendContact(target.backendId);
+    }
   };
 
   const setPrimaryContact = (id: string) => {
+    const target = contacts.find((item) => item.id === id);
     setContacts((prev) => ensureSinglePrimary(prev, id));
+    if (target?.backendId) {
+      void updateBackendContact(target.backendId, { isPrimary: true });
+    }
   };
 
   const addAlertRecord = (location: string) => {

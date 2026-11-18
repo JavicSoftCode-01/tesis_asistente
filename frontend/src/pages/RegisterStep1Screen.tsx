@@ -16,7 +16,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
-import { syncBackendRegister } from '../core/api/sosApi';
+import { registerUserAccount } from '../core/api/sosApi';
 
 type FieldKey =
   | 'nombres'
@@ -40,8 +40,9 @@ const capsText = 'text-xs text-[#92400E] font-semibold mt-1';
 
 export const RegisterStep1Screen: React.FC = () => {
   const navigate = useNavigate();
-  const { triggerFieldFeedback } = useApp();
+  const { triggerFieldFeedback, speakAnnouncement } = useApp();
   const { showToast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const savedStep1 = (() => {
     try {
@@ -203,8 +204,9 @@ export const RegisterStep1Screen: React.FC = () => {
     refs[field].current?.focus();
   };
 
-  const handleNext = (e: React.FormEvent) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     // Campo por campo, en el orden de la pantalla; se detiene en el primero que falle
     for (const field of FIELD_ORDER) {
@@ -225,35 +227,49 @@ export const RegisterStep1Screen: React.FC = () => {
     setApellidos(cleanApellidos);
     setEmail(cleanEmail);
 
-    // Guardar datos temporales para el paso 2 y persistencia al volver
-    localStorage.setItem(
-      'asistente_step1_data',
-      JSON.stringify({
+    setIsSubmitting(true);
+    try {
+      const authRes = await registerUserAccount({
         nombres: cleanNombres,
         apellidos: cleanApellidos,
-        fechaNacimiento,
+        correo: cleanEmail,
+        password,
         telefono,
-        email: cleanEmail,
-      })
-    );
-    localStorage.setItem(
-      'asistente_pending_reg',
-      JSON.stringify({
-        nombres: cleanNombres,
-        apellidos: cleanApellidos,
-        fechaNacimiento,
-        telefono,
-        email: cleanEmail,
-      })
-    );
-    void syncBackendRegister({
-      nombres: cleanNombres,
-      apellidos: cleanApellidos,
-      correo: cleanEmail,
-      password,
-      telefono,
-    });
-    navigate('/registro-contacto');
+        fecha_nacimiento: fechaNacimiento || undefined,
+      });
+
+      if (!authRes.ok) {
+        const msg = authRes.error || 'No se pudo registrar la cuenta.';
+        showToast(msg, 'error');
+        speakAnnouncement(msg);
+        return;
+      }
+
+      // Guardar datos temporales para el paso 2 y persistencia al volver
+      localStorage.setItem(
+        'asistente_step1_data',
+        JSON.stringify({
+          nombres: cleanNombres,
+          apellidos: cleanApellidos,
+          fechaNacimiento,
+          telefono,
+          email: cleanEmail,
+        })
+      );
+      localStorage.setItem(
+        'asistente_pending_reg',
+        JSON.stringify({
+          nombres: cleanNombres,
+          apellidos: cleanApellidos,
+          fechaNacimiento,
+          telefono,
+          email: cleanEmail,
+        })
+      );
+      navigate('/registro-contacto');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Atributos de accesibilidad comunes para un campo con posible error
@@ -647,9 +663,10 @@ export const RegisterStep1Screen: React.FC = () => {
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full bg-[#2B5784] hover:bg-[#204266] text-white font-bold text-lg rounded-2xl py-4 shadow-md transition-all active:scale-[0.98] cursor-pointer touch-target"
+              disabled={isSubmitting}
+              className="w-full bg-[#2B5784] hover:bg-[#204266] text-white font-bold text-lg rounded-2xl py-4 shadow-md transition-all active:scale-[0.98] cursor-pointer touch-target disabled:opacity-60"
             >
-              Siguiente
+              {isSubmitting ? 'Registrando cuenta...' : 'Siguiente'}
             </button>
           </div>
         </form>

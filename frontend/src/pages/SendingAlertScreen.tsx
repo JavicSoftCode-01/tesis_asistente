@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { XCircle, MapPin, Clock, ShieldAlert, AlertTriangle } from 'lucide-react';
+import { XCircle, MapPin, Clock, ShieldAlert, AlertTriangle, Mic } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { useApp } from '../context/AppContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
@@ -14,7 +14,7 @@ import {
 export const SendingAlertScreen: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { contacts, addAlertRecord, speakAnnouncement } = useApp();
+  const { contacts, userEmail, userName, addAlertRecord, speakAnnouncement } = useApp();
 
   const rawMotivo = searchParams.get('motivo');
   const motivo: 'CAIDA_GIROSCOPIO' | 'SOS_VOZ' | 'SOS_UI' =
@@ -28,6 +28,8 @@ export const SendingAlertScreen: React.FC = () => {
   const gyroRad = Number(searchParams.get('gyroRad') || '0') || undefined;
 
   const [countdown, setCountdown] = useState(10);
+  const [countdownReady, setCountdownReady] = useState(isNativeFallAlarm);
+  const [micActive, setMicActive] = useState(false);
   const [isCancelled, setIsCancelled] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
   const [currentTime, setCurrentTime] = useState('');
@@ -38,55 +40,90 @@ export const SendingAlertScreen: React.FC = () => {
     hasFix: boolean;
   } | null>(null);
 
+  const isMountedRef = useRef(true);
+  const isCancelledRef = useRef(false);
   const dispatchedRef = useRef(false);
   const volumeUpTimestampsRef = useRef<number[]>([]);
+  const cancelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const activeContacts = contacts.filter((c) => !c.isDeleted);
   const hasContacts = activeContacts.length > 0;
 
   useEffect(() => {
+    isMountedRef.current = true;
     const now = new Date();
     setCurrentTime(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     void getCurrentGpsCoordinates().then((coords) => {
-      setGps(coords);
+      if (isMountedRef.current) setGps(coords);
     });
+    return () => {
+      isMountedRef.current = false;
+      if (cancelTimerRef.current) clearTimeout(cancelTimerRef.current);
+      globalVoiceEngine.stopListening();
+      globalVoiceEngine.stopSpeaking();
+    };
   }, []);
 
   const handleCancel = useCallback(() => {
-    if (isCancelled || dispatchedRef.current) return;
+    if (isCancelledRef.current || dispatchedRef.current) return;
+    isCancelledRef.current = true;
     setIsCancelled(true);
+    setMicActive(false);
+
+    globalVoiceEngine.stopListening();
+    globalVoiceEngine.stopSpeaking();
+
     if (Capacitor.isNativePlatform()) {
       void HardwareControls.stopFallAlarm().catch(() => {});
     }
-    speakAnnouncement('Alerta cancelada. Volviendo al inicio.');
-    setTimeout(() => {
-      navigate('/inicio');
-    }, 900);
-  }, [isCancelled, navigate, speakAnnouncement]);
 
-  // Escuchar voz "Cancelar" y doble pulsación rápida de Subir Volumen
-  useEffect(() => {
-    if (!isNativeFallAlarm) {
-      if (!hasContacts && motivo !== 'CAIDA_GIROSCOPIO') {
-        speakAnnouncement(
-          'Alerta de emergencia iniciada, pero no tienes contactos de emergencia registrados. Agrega contactos en la sección Contactos.'
-        );
-      } else if (motivo === 'CAIDA_GIROSCOPIO') {
-        speakAnnouncement('¡Ayuda, me caí! Tienes 10 segundos para cancelar. Presiona dos veces subir volumen o di Cancelar.');
-      } else {
-        speakAnnouncement('Alerta de emergencia. Tienes 10 segundos para cancelar. Di Cancelar.');
+    void globalVoiceEngine.speak('Alerta cancelada. Volviendo al inicio.');
+    cancelTimerRef.current = setTimeout(() => {
+      if (isMountedRef.current) {
+        navigate('/inicio');
       }
-    }
+    }, 900);
+  }, [navigate]);
+
+  // Secuencia limpia sin eco acústico:
+  // 1) Habla primero (micrófono apagado) -> 2) Pitido 880Hz + Vibración -> 3) Enciende micrófono y arranca 10s reales
+  useEffect(() => {
+    let active = true;
 
     const handleIntent = (recognized: any) => {
+      if (!active || isCancelledRef.current || dispatchedRef.current) return;
       if (recognized.intent === 'CANCELAR') {
         handleCancel();
       }
     };
 
-    globalVoiceEngine.startListening(handleIntent);
+    const initVoicePromptThenMic = async () => {
+      if (!isNativeFallAlarm) {
+        const promptText =
+          !hasContacts && motivo !== 'CAIDA_GIROSCOPIO'
+            ? 'Alerta de emergencia iniciada, pero no tienes contactos registrados. Después del pitido di Cancelar.'
+            : motivo === 'CAIDA_GIROSCOPIO'
+            ? 'Ayuda, me caí. Tienes diez segundos para cancelar. Después del pitido di Cancelar o presiona dos veces subir volumen.'
+            : 'Alerta de emergencia. Tienes diez segundos para cancelar. Después del pitido di Cancelar.';
+
+        await globalVoiceEngine.speak(promptText);
+        if (!active || isCancelledRef.current || !isMountedRef.current) return;
+
+        await globalVoiceEngine.playSoftBeep(880, 180);
+        globalVoiceEngine.triggerHapticVibration(140);
+        await new Promise((r) => setTimeout(r, 180));
+        if (!active || isCancelledRef.current || !isMountedRef.current) return;
+      }
+
+      setCountdownReady(true);
+      setMicActive(true);
+      globalVoiceEngine.startListening(handleIntent);
+    };
+
+    void initVoicePromptThenMic();
 
     const unsubVol = subscribeToVolumeKeys((key) => {
-      if (key !== 'UP') return;
+      if (key !== 'UP' || isCancelledRef.current) return;
       const now = Date.now();
       const recent = volumeUpTimestampsRef.current.filter((t) => now - t <= 1800);
       recent.push(now);
@@ -98,12 +135,15 @@ export const SendingAlertScreen: React.FC = () => {
     });
 
     return () => {
+      active = false;
       globalVoiceEngine.stopListening();
       unsubVol();
     };
-  }, [handleCancel, hasContacts, isNativeFallAlarm, motivo, speakAnnouncement]);
+    // Solo corre al entrar/cambiar modo; nunca se re-dispara al cancelar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNativeFallAlarm, motivo]);
 
-  // Sincronización con el servicio nativo si la caída provino de InertialFallForegroundService
+  // Sincronización con servicio nativo si la caída provino de InertialFallForegroundService
   useEffect(() => {
     if (!isNativeFallAlarm) return;
 
@@ -113,8 +153,9 @@ export const SendingAlertScreen: React.FC = () => {
     };
 
     const onDispatched = (e: Event) => {
-      if (dispatchedRef.current) return;
+      if (dispatchedRef.current || isCancelledRef.current) return;
       dispatchedRef.current = true;
+      globalVoiceEngine.stopListening();
       const detail = (e as CustomEvent<SosDispatchResponse>).detail;
       addAlertRecord(
         detail?.latitud && detail?.longitud
@@ -140,8 +181,10 @@ export const SendingAlertScreen: React.FC = () => {
 
     const onStopped = (e: Event) => {
       const alreadyDispatched = (e as CustomEvent<{ alreadyDispatched: boolean }>).detail?.alreadyDispatched;
-      if (!alreadyDispatched && !dispatchedRef.current) {
+      if (!alreadyDispatched && !dispatchedRef.current && !isCancelledRef.current) {
+        isCancelledRef.current = true;
         setIsCancelled(true);
+        globalVoiceEngine.stopListening();
         navigate('/inicio');
       }
     };
@@ -156,13 +199,14 @@ export const SendingAlertScreen: React.FC = () => {
     };
   }, [addAlertRecord, gps, isNativeFallAlarm, navigate]);
 
-  // Temporizador de 10s (cuando corre desde JS: SOS manual, voz, o caída en navegador)
+  // Temporizador de 10s reales (inicia después del pitido y vibración)
   useEffect(() => {
-    if (isCancelled || isNativeFallAlarm || isDispatching) return;
+    if (!countdownReady || isCancelled || isNativeFallAlarm || isDispatching) return;
 
     if (countdown <= 0) {
-      if (dispatchedRef.current) return;
+      if (dispatchedRef.current || isCancelledRef.current) return;
       dispatchedRef.current = true;
+      globalVoiceEngine.stopListening();
 
       const executeDispatch = async () => {
         setIsDispatching(true);
@@ -181,6 +225,8 @@ export const SendingAlertScreen: React.FC = () => {
           motivo,
           pico_aceleracion_g: accelG,
           pico_giroscopio_rad_s: gyroRad,
+          correo_usuario: userEmail,
+          nombre_usuario: userName,
           contacts: activeContacts,
         });
 
@@ -191,7 +237,11 @@ export const SendingAlertScreen: React.FC = () => {
         );
 
         if (hasContacts) {
-          speakAnnouncement('Alerta enviada por correo electrónico a tus contactos de emergencia.');
+          speakAnnouncement(
+            result.success
+              ? 'Alerta enviada por correo electrónico a tus contactos de emergencia.'
+              : 'No se pudo enviar el correo. Verifica tu sesión e internet.'
+          );
         } else {
           speakAnnouncement('¡Ayuda, me caí! Alarma activa sin contactos registrados.');
         }
@@ -220,6 +270,7 @@ export const SendingAlertScreen: React.FC = () => {
     activeContacts,
     addAlertRecord,
     countdown,
+    countdownReady,
     gps,
     gyroRad,
     hasContacts,
@@ -234,7 +285,7 @@ export const SendingAlertScreen: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F6F4EC] px-6 py-6 flex flex-col justify-between max-w-md mx-auto">
       <div>
-        <div className="flex items-center justify-between border-b border-[#D8D2C2] pb-3 mb-4">
+        <div className="flex items-center justify-between border-b border-[#D8D2C2] pb-3 mb-3">
           <div>
             <span className="text-xs font-black tracking-widest text-[#D94834] uppercase">
               ASISTENTE · EMERGENCIA
@@ -251,35 +302,40 @@ export const SendingAlertScreen: React.FC = () => {
         <p className="text-xs font-bold text-[#586B7B] leading-relaxed">
           {motivo === 'CAIDA_GIROSCOPIO'
             ? 'Se detectó una caída o impacto fuerte. Se enviará tu ubicación real por correo electrónico a tus contactos.'
-            : 'Dijiste «Emergencia» o presionaste el botón SOS. Se enviará un aviso por correo electrónico con tu ubicación en tiempo real.'}
+            : 'Se enviará un aviso por correo electrónico con tu ubicación en tiempo real a tus contactos registrados.'}
         </p>
 
-        <div className="mt-4 p-3 bg-[#FDE8E1] border-2 border-[#F1A68E] rounded-2xl text-center">
+        <div className="mt-3 p-3 bg-[#FDE8E1] border-2 border-[#F1A68E] rounded-2xl text-center">
           <p className="text-sm font-black text-[#D94834]">
-            Tienes {countdown} segundos para cancelar.
+            {countdownReady
+              ? `Tienes ${countdown} segundos para cancelar.`
+              : 'Escucha el aviso y espera el pitido...'}
           </p>
-          <p className="text-xs font-bold text-[#1C2B38] mt-0.5">
-            Presiona 2 veces Subir Volumen, di «Cancelar» o toca el botón central
+          <p className="text-xs font-bold text-[#1C2B38] mt-0.5 flex items-center justify-center gap-1.5">
+            {micActive && <Mic className="w-3.5 h-3.5 text-[#D94834] animate-pulse" />}
+            {micActive
+              ? 'Micrófono activo: di «Cancelar», pulsa 2x Subir Volumen o toca el botón'
+              : 'Preparando micrófono tras el pitido...'}
           </p>
         </div>
       </div>
 
-      <div className="my-auto flex flex-col items-center justify-center py-4">
+      <div className="my-auto flex flex-col items-center justify-center py-3">
         <button
           onClick={handleCancel}
           disabled={isDispatching}
           aria-label="Cancelar envío de alerta de emergencia"
-          className="w-56 h-56 rounded-full bg-[#F1A68E] hover:bg-[#E59379] border-6 border-[#D94834] shadow-2xl flex flex-col items-center justify-center text-center p-4 active:scale-95 transition-transform cursor-pointer touch-target relative group disabled:opacity-70"
+          className="w-72 h-72 max-w-[78vw] max-h-[78vw] rounded-full bg-[#F1A68E] hover:bg-[#E59379] border-8 border-[#D94834] shadow-2xl flex flex-col items-center justify-center text-center p-5 active:scale-95 transition-transform cursor-pointer touch-target relative group disabled:opacity-70"
         >
-          <div className="text-5xl font-black text-[#D94834] mb-1 font-mono">
+          <div className="text-6xl font-black text-[#D94834] mb-1.5 font-mono">
             {countdown}s
           </div>
-          <XCircle className="w-10 h-10 text-[#D94834] mb-1" />
-          <span className="text-base font-black text-[#1C2B38] uppercase tracking-wide leading-tight">
+          <XCircle className="w-12 h-12 text-[#D94834] mb-1.5" />
+          <span className="text-lg font-black text-[#1C2B38] uppercase tracking-wide leading-tight">
             Cancelar
           </span>
-          <span className="text-[11px] font-bold text-[#586B7B] mt-0.5">
-            (o 2x Subir Volumen)
+          <span className="text-xs font-bold text-[#586B7B] mt-1">
+            (di «Cancelar» o 2x Subir Volumen)
           </span>
         </button>
       </div>

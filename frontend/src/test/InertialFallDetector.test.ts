@@ -102,4 +102,25 @@ describe('InertialFallDetector (L1 Unit Test — Algoritmo 4 Fases Estilo iPhone
     expect(triggered).toBe(true);
     expect(callback).toHaveBeenCalledTimes(1);
   });
+
+  it('SÍ dispara ante sacudida/rotación violenta repetida (>=3 picos en 1.4s) + pausa breve', () => {
+    const callback = vi.fn();
+    const detector = new InertialFallDetector({ onFallDetected: callback });
+
+    expect(detector.evaluateReading({ x: 0, y: 9.8, z: 0 }, { alpha: 0, beta: 0, gamma: 0 }, 1000)).toBe(false);
+    // 3 picos fuertes separados >=120ms (sacudida/giro rápido en la mano)
+    expect(detector.evaluateReading({ x: 18, y: 18, z: 6 }, { alpha: 240, beta: 100, gamma: 80 }, 1150)).toBe(false);
+    expect(detector.evaluateReading({ x: 19, y: 17, z: 8 }, { alpha: 250, beta: 120, gamma: 90 }, 1350)).toBe(false);
+    expect(detector.evaluateReading({ x: 20, y: 16, z: 7 }, { alpha: 260, beta: 130, gamma: 100 }, 1550)).toBe(false);
+
+    // Pausa breve (~1.3s tolerando leve pulso en la mano)
+    let triggered = false;
+    for (let t = 2000; t <= 3300; t += 150) {
+      if (detector.evaluateReading({ x: 0.4, y: 9.8, z: 0.3 }, { alpha: 5, beta: 3, gamma: 2 }, t)) {
+        triggered = true;
+      }
+    }
+    expect(triggered).toBe(true);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
 });

@@ -514,6 +514,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         prefs.edit().apply {
             call.getString("apiBaseUrl")?.let { putString("apiBaseUrl", it) }
             call.getString("jwtToken")?.let { putString("jwtToken", it) }
+            call.getString("userEmail")?.let { putString("userEmail", it) }
+            call.getString("userName")?.let { putString("userName", it) }
             call.getString("contactsJson")?.let { putString("contactsJson", it) }
             apply()
         }
@@ -525,6 +527,46 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         val ctx = context ?: return call.reject("Context is null")
         InertialFallForegroundService.stopAlarmFromExternal(ctx)
         call.resolve(JSObject().put("stopped", true))
+    }
+
+    @PluginMethod
+    fun triggerTestFallAlarm(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        InertialFallForegroundService.triggerTestAlarm(ctx)
+        call.resolve(JSObject().put("triggered", true))
+    }
+
+    @PluginMethod
+    fun getFallSensorDiagnostics(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+        val hasAccel = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) != null
+        val hasGyro = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val ignoringBattery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            pm.isIgnoringBatteryOptimizations(ctx.packageName)
+        } else {
+            true
+        }
+        val canDrawOverlays = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            android.provider.Settings.canDrawOverlays(ctx)
+        } else {
+            true
+        }
+        val prefs = ctx.applicationContext.getSharedPreferences(
+            InertialFallForegroundService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        val hasSosToken = !prefs.getString("jwtToken", "").isNullOrBlank()
+
+        call.resolve(JSObject().apply {
+            put("serviceRunning", InertialFallForegroundService.isRunning)
+            put("hasAccelerometer", hasAccel)
+            put("hasGyroscope", hasGyro)
+            put("ignoringBattery", ignoringBattery)
+            put("canDrawOverlays", canDrawOverlays)
+            put("hasSosToken", hasSosToken)
+        })
     }
 
     /**
@@ -559,7 +601,8 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         if (permsToRequest.isNotEmpty()) {
             ActivityCompat.requestPermissions(currentActivity, permsToRequest.toTypedArray(), 901)
         } else {
-            // Verificar que el GPS/Ubicación del teléfono esté encendido al instalar o actualizar
+            var openedSettingsScreen = false
+            // 1. Verificar que el GPS/Ubicación del teléfono esté encendido al instalar o actualizar
             try {
                 val lm = currentActivity.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
                 val isGpsOn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -569,6 +612,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                         lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
                 }
                 if (!isGpsOn) {
+                    openedSettingsScreen = true
                     currentActivity.runOnUiThread {
                         android.widget.Toast.makeText(
                             currentActivity,
@@ -581,25 +625,57 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 }
             } catch (_: Exception) {}
 
-            // Una vez otorgados los permisos runtime, solicitar una sola vez exención de batería para servicio 24/7
-            try {
-                val prefs = currentActivity.getSharedPreferences(
-                    InertialFallForegroundService.PREFS_NAME,
-                    Context.MODE_PRIVATE
-                )
-                val pm = currentActivity.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    !pm.isIgnoringBatteryOptimizations(currentActivity.packageName) &&
-                    !prefs.getBoolean("askedBatteryOpt", false)
-                ) {
-                    prefs.edit().putBoolean("askedBatteryOpt", true).apply()
-                    val batteryIntent = Intent(
-                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            val prefs = currentActivity.getSharedPreferences(
+                InertialFallForegroundService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val appVersion = try {
+                @Suppress("DEPRECATION")
+                currentActivity.packageManager.getPackageInfo(currentActivity.packageName, 0).versionName ?: "1.0"
+            } catch (_: Exception) {
+                "1.0"
+            }
+
+            // 2. Pedir SIEMPRE en cada instalación/actualización el permiso "Mostrar sobre otras apps" si aún no se otorga
+            if (!openedSettingsScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                !android.provider.Settings.canDrawOverlays(currentActivity) &&
+                prefs.getString("askedOverlayVersion", "") != appVersion
+            ) {
+                openedSettingsScreen = true
+                prefs.edit().putString("askedOverlayVersion", appVersion).apply()
+                currentActivity.runOnUiThread {
+                    android.widget.Toast.makeText(
+                        currentActivity,
+                        "Permite 'Mostrar sobre otras apps' para alertas SOS en segundo plano",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+                try {
+                    val overlayIntent = Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         android.net.Uri.parse("package:${currentActivity.packageName}")
                     )
-                    currentActivity.startActivity(batteryIntent)
-                }
-            } catch (_: Exception) {}
+                    currentActivity.startActivity(overlayIntent)
+                } catch (_: Exception) {}
+            }
+
+            // 3. Solicitar exención de batería para mantener sensores 24/7 sin que Android duerma el servicio
+            if (!openedSettingsScreen) {
+                try {
+                    val pm = currentActivity.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        !pm.isIgnoringBatteryOptimizations(currentActivity.packageName) &&
+                        prefs.getString("askedBatteryVersion", "") != appVersion
+                    ) {
+                        prefs.edit().putString("askedBatteryVersion", appVersion).apply()
+                        val batteryIntent = Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            android.net.Uri.parse("package:${currentActivity.packageName}")
+                        )
+                        currentActivity.startActivity(batteryIntent)
+                    }
+                } catch (_: Exception) {}
+            }
         }
         call.resolve(JSObject().put("granted", permsToRequest.isEmpty()))
     }

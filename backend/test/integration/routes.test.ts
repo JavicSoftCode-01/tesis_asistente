@@ -427,6 +427,22 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(body.user.google_sub).toBe('google-oauth2-108239129031');
     });
 
+    it('POST /api/auth/login debe rechazar login manual con contraseña en cuenta Google indicando Continuar con Google', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: {
+          correo: 'usuario.google@gmail.com',
+          password: 'CualquierPassword1',
+        },
+      });
+
+      expect(res.statusCode).toBe(401);
+      const body = res.json();
+      expect(body.code).toBe('GOOGLE_ACCOUNT_NO_PASSWORD');
+      expect(body.message).toContain('Continuar con Google');
+    });
+
     it('GET /api/auth/me debe retornar perfil y configuración con token válido', async () => {
       const res = await app.inject({
         method: 'GET',

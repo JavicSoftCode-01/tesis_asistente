@@ -95,9 +95,13 @@ function launchCloudflareTunnel() {
   cfAttempt += 1;
   let tunnelRegistered = false;
 
-  const tunnel = spawn(cloudflaredBin, ['tunnel', '--url', 'http://localhost:3000'], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const tunnel = spawn(
+    cloudflaredBin,
+    ['tunnel', '--protocol', 'http2', '--edge-ip-version', '4', '--url', 'http://localhost:3000'],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
   activeChild = tunnel;
 
   tunnel.stderr.on('data', (data) => {

@@ -15,7 +15,34 @@ export class SosService {
     private readonly db: PrismaClient = prisma
   ) {}
 
-  async dispatch(id_usuario: bigint, input: DispatchSosInput) {
+  async dispatch(id_usuario_jwt: bigint | null, input: DispatchSosInput) {
+    let id_usuario = id_usuario_jwt;
+    if (!id_usuario && input.correo_usuario) {
+      const byEmail = await this.usuarioRepo.findByCorreo(input.correo_usuario.toLowerCase().trim());
+      if (byEmail) {
+        id_usuario = byEmail.id_usuario;
+      } else {
+        const rol = await this.db.rol.findFirst({ where: { nombre: 'USUARIO_NO_VIDENTE' } }) || await this.db.rol.findFirst();
+        const created = await this.usuarioRepo.create({
+          rol: { connect: { id_rol: rol?.id_rol ?? 1 } },
+          nombres: (input.nombre_usuario || input.correo_usuario.split('@')[0]).trim(),
+          apellidos: 'Usuario',
+          correo: input.correo_usuario.toLowerCase().trim(),
+          password_hash: 'sos-local-session',
+        });
+        id_usuario = created.id_usuario;
+      }
+    }
+    if (!id_usuario) {
+      const firstUser = await this.db.usuario.findFirst({ where: { activo: true } });
+      if (!firstUser) {
+        const err = new Error('No hay usuario registrado para asociar la alerta SOS');
+        (err as any).statusCode = 400;
+        throw err;
+      }
+      id_usuario = firstUser.id_usuario;
+    }
+
     // 1. Determinar tipo de alerta
     const tipoAlertaCodigo =
       input.motivo === 'CAIDA_GIROSCOPIO' ? 'CAIDA_DESNIVEL' : 'BOTON_PANICO';

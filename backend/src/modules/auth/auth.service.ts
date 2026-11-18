@@ -99,15 +99,24 @@ export class AuthService {
       }
     } else if (input.correo && input.password) {
       user = await this.usuarioRepo.findByCorreo(input.correo);
-      if (!user || !user.password_hash) {
-        const err = new Error('Credenciales inválidas');
+      if (!user) {
+        const err = new Error('Credenciales inválidas: correo o contraseña incorrectos.');
         (err as any).statusCode = 401;
+        throw err;
+      }
+
+      if (!user.password_hash) {
+        const err = new Error(
+          'Esta cuenta se registró con Google. Presiona «Continuar con Google» para iniciar sesión.'
+        );
+        (err as any).statusCode = 401;
+        (err as any).code = 'GOOGLE_ACCOUNT_NO_PASSWORD';
         throw err;
       }
 
       const isValid = await argon2.verify(user.password_hash, input.password);
       if (!isValid) {
-        const err = new Error('Credenciales inválidas');
+        const err = new Error('Credenciales inválidas: correo o contraseña incorrectos.');
         (err as any).statusCode = 401;
         throw err;
       }

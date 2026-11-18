@@ -5,11 +5,14 @@ import { SosService } from './sos.service.js';
 export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   const sosService = new SosService();
 
-  // All SOS routes require authentication
-  app.addHook('onRequest', app.authenticate);
-
-  // POST /api/sos/dispatch
+  // POST /api/sos/dispatch (acepta JWT si está presente, o respaldo por correo_usuario para emergencias)
   app.post('/dispatch', async (request, reply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      // Permitir despacho SOS aunque no haya JWT activo (ej. sesión local/token expirado)
+    }
+
     const parseResult = dispatchSosSchema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({
@@ -21,8 +24,10 @@ export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
     }
 
     try {
-      const id_usuario = BigInt(request.user.id_usuario);
-      const result = await sosService.dispatch(id_usuario, parseResult.data);
+      const jwtUserId = (request.user as any)?.id_usuario
+        ? BigInt((request.user as any).id_usuario)
+        : null;
+      const result = await sosService.dispatch(jwtUserId, parseResult.data);
       return reply.status(201).send({
         statusCode: 201,
         ...result,
@@ -38,7 +43,7 @@ export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   });
 
   // POST /api/sos/cancel
-  app.post('/cancel', async (request, reply) => {
+  app.post('/cancel', { onRequest: [app.authenticate] }, async (request, reply) => {
     const parseResult = cancelSosSchema.safeParse(request.body);
     if (!parseResult.success) {
       return reply.status(400).send({

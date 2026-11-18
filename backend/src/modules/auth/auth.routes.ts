@@ -72,6 +72,7 @@ export const authRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
       return reply.status(status).send({
         statusCode: status,
         error: err.name || 'Unauthorized',
+        ...(err.code ? { code: err.code } : {}),
         message: err.message,
       });
     }

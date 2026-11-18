@@ -6,6 +6,19 @@ import type { EmergencyContact } from '../../context/AppContext';
 
 const JWT_STORAGE_KEY = 'asistente_jwt_token';
 
+export interface AuthApiResult {
+  ok: boolean;
+  token?: string;
+  user?: {
+    id_usuario?: string | number;
+    nombres?: string;
+    apellidos?: string;
+    correo?: string;
+  };
+  error?: string;
+  code?: string;
+}
+
 export interface SosNotificationStatus {
   id_contacto: string;
   nombre_contacto: string;
@@ -47,58 +60,198 @@ export function setStoredJwtToken(token: string): void {
   }
 }
 
-export async function syncBackendAuthLogin(params: {
+async function performAuthLogin(payload: {
   correo?: string;
   password?: string;
   google_sub?: string;
   nombres?: string;
-}): Promise<string> {
+}): Promise<AuthApiResult> {
   try {
     const res = await fetchWithApiFallback('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
+      body: JSON.stringify(payload),
     });
-    if (!res.ok) return '';
     const data = await res.json().catch(() => null);
-    if (data?.token) {
-      setStoredJwtToken(data.token);
-      if (Capacitor.isNativePlatform()) {
-        HardwareControls.syncSosNativeConfig({
-          apiBaseUrl: API_BASE_URL,
-          jwtToken: data.token,
-        }).catch(() => {});
-      }
-      return data.token;
+    if (!res.ok || !data?.token) {
+      return {
+        ok: false,
+        code: data?.code,
+        error: data?.message || 'Correo o contraseña incorrectos.',
+      };
     }
-    return '';
+
+    setStoredJwtToken(data.token);
+    if (Capacitor.isNativePlatform()) {
+      HardwareControls.syncSosNativeConfig({
+        apiBaseUrl: API_BASE_URL,
+        jwtToken: data.token,
+      }).catch(() => {});
+    }
+
+    return {
+      ok: true,
+      token: data.token,
+      user: data.user,
+    };
   } catch {
-    return '';
+    return {
+      ok: false,
+      code: 'NETWORK_ERROR',
+      error: 'No se pudo conectar con el servidor. Verifica tu conexión a internet.',
+    };
   }
 }
 
-export async function syncBackendRegister(params: {
+export async function loginWithEmailPassword(
+  correo: string,
+  password: string
+): Promise<AuthApiResult> {
+  return performAuthLogin({ correo, password });
+}
+
+export async function loginWithGoogleSub(
+  google_sub: string,
+  correo: string,
+  nombres: string
+): Promise<AuthApiResult> {
+  return performAuthLogin({ google_sub, correo, nombres });
+}
+
+export async function registerUserAccount(params: {
   nombres: string;
   apellidos: string;
   correo: string;
   password: string;
   telefono?: string;
-}): Promise<string> {
+  fecha_nacimiento?: string;
+}): Promise<AuthApiResult> {
   try {
     const regRes = await fetchWithApiFallback('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });
-    if (regRes.ok || regRes.status === 409) {
-      return await syncBackendAuthLogin({
-        correo: params.correo,
-        password: params.password,
-      });
+    const regData = await regRes.json().catch(() => null);
+    if (!regRes.ok) {
+      const diag = Array.isArray(regData?.diagnostics) ? regData.diagnostics[0] : null;
+      return {
+        ok: false,
+        error: diag || regData?.message || 'No se pudo completar el registro.',
+      };
     }
-    return '';
+
+    return await loginWithEmailPassword(params.correo, params.password);
   } catch {
-    return '';
+    return {
+      ok: false,
+      code: 'NETWORK_ERROR',
+      error: 'No se pudo conectar con el servidor para registrar tu cuenta.',
+    };
+  }
+}
+
+export async function fetchBackendContacts(tokenOverride?: string): Promise<EmergencyContact[] | null> {
+  const token = tokenOverride || getStoredJwtToken();
+  if (!token) return null;
+
+  try {
+    const res = await fetchWithApiFallback('/api/contacts', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const list: any[] = data?.contacts || [];
+    return list.map((c) => ({
+      id: `db_${c.id_contacto}`,
+      backendId: String(c.id_contacto),
+      name: String(c.nombre || ''),
+      relationship: String(c.parentesco || c.relacion || 'Familiar'),
+      phone: String(c.telefono || ''),
+      email: String(c.correo || ''),
+      notifyBy: 'email' as const,
+      isPrimary: Boolean(c.es_principal),
+      isDeleted: false,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export async function createBackendContact(
+  c: Omit<EmergencyContact, 'id'>,
+  tokenOverride?: string
+): Promise<string | null> {
+  const token = tokenOverride || getStoredJwtToken();
+  if (!token) return null;
+
+  try {
+    const res = await fetchWithApiFallback('/api/contacts', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        nombre: c.name,
+        parentesco: c.relationship || 'Familiar',
+        telefono: c.phone || '0000000000',
+        correo: c.email.trim().toLowerCase(),
+        es_principal: Boolean(c.isPrimary),
+        via_correo: true,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return data?.contact?.id_contacto ? String(data.contact.id_contacto) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateBackendContact(
+  backendId: string,
+  updated: Partial<EmergencyContact>,
+  tokenOverride?: string
+): Promise<void> {
+  const token = tokenOverride || getStoredJwtToken();
+  if (!token || !backendId) return;
+
+  try {
+    const payload: Record<string, any> = {};
+    if (updated.name !== undefined) payload.nombre = updated.name;
+    if (updated.relationship !== undefined) payload.parentesco = updated.relationship;
+    if (updated.phone !== undefined) payload.telefono = updated.phone;
+    if (updated.email !== undefined) payload.correo = updated.email.trim().toLowerCase();
+    if (updated.isPrimary !== undefined) payload.es_principal = updated.isPrimary;
+
+    await fetchWithApiFallback(`/api/contacts/${backendId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Ignore offline error
+  }
+}
+
+export async function deleteBackendContact(
+  backendId: string,
+  tokenOverride?: string
+): Promise<void> {
+  const token = tokenOverride || getStoredJwtToken();
+  if (!token || !backendId) return;
+
+  try {
+    await fetchWithApiFallback(`/api/contacts/${backendId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // Ignore offline error
   }
 }
 
@@ -113,37 +266,19 @@ export async function syncContactsToBackend(
   if (activeLocal.length === 0) return;
 
   try {
-    const listRes = await fetchWithApiFallback('/api/contacts', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!listRes.ok) return;
-    const listData = await listRes.json().catch(() => null);
+    const dbContacts = await fetchBackendContacts(token);
+    if (!dbContacts) return;
     const existingEmails = new Set<string>(
-      (listData?.contacts || []).map((c: any) => String(c.correo || '').toLowerCase().trim())
+      dbContacts.map((c) => c.email.toLowerCase().trim())
     );
 
     for (const c of activeLocal) {
       const emailNorm = c.email.toLowerCase().trim();
       if (existingEmails.has(emailNorm)) continue;
-
-      await fetchWithApiFallback('/api/contacts', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          nombre: c.name,
-          relacion: c.relationship || 'Familiar',
-          telefono: c.phone || '0000000000',
-          correo: emailNorm,
-          es_principal: Boolean(c.isPrimary),
-          via_correo: true,
-        }),
-      }).catch(() => {});
+      await createBackendContact(c, token);
     }
   } catch {
-    // Offline fallback: localStorage keeps contacts safely
+    // Ignore offline fallback
   }
 }
 
@@ -218,23 +353,23 @@ export async function dispatchRealSos(params: {
   motivo: 'CAIDA_GIROSCOPIO' | 'SOS_BOTON_VOLUMEN' | 'SOS_VOZ' | 'SOS_UI';
   pico_aceleracion_g?: number;
   pico_giroscopio_rad_s?: number;
+  correo_usuario?: string;
+  nombre_usuario?: string;
   contacts: EmergencyContact[];
 }): Promise<SosDispatchResponse> {
   const token = getStoredJwtToken();
-  if (!token) {
-    return {
-      success: false,
-      error: 'Sin sesión autenticada en servidor (inicia sesión nuevamente con conexión).',
-    };
-  }
 
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const res = await fetchWithApiFallback('/api/sos/dispatch', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: JSON.stringify({
         latitud: params.latitud,
         longitud: params.longitud,
@@ -242,6 +377,8 @@ export async function dispatchRealSos(params: {
         motivo: params.motivo,
         pico_aceleracion_g: params.pico_aceleracion_g,
         pico_giroscopio_rad_s: params.pico_giroscopio_rad_s,
+        correo_usuario: params.correo_usuario || undefined,
+        nombre_usuario: params.nombre_usuario || undefined,
         contactos_respaldo: buildContactsFallbackPayload(params.contacts),
       }),
     });

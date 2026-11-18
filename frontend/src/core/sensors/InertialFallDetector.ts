@@ -50,6 +50,7 @@ export class InertialFallDetector {
   private directCrashCandidate = false;
   private recentGyroPeak = 0;
   private recentGyroPeakTime = 0;
+  private violentPeakTimestamps: number[] = [];
 
   // Filtro paso bajo para separar gravedad constante (~1G) de aceleración dinámica del movimiento
   private gravity = { x: 0, y: 9.80665, z: 0 };
@@ -58,14 +59,14 @@ export class InertialFallDetector {
   private motionListener: ((e: DeviceMotionEvent) => void) | null = null;
 
   constructor(config?: InertialFallDetectorConfig) {
-    this.freeFallThresholdG = config?.freeFallThresholdG ?? 0.45;
-    this.freeFallMinDurationMs = config?.freeFallMinDurationMs ?? 80;
-    this.accelThresholdG = config?.accelThresholdG ?? 2.8;
-    this.directCrashThresholdG = config?.directCrashThresholdG ?? 3.6;
-    this.rotRateThresholdRad = config?.rotRateThresholdRad ?? 2.5;
-    this.impactWindowMs = config?.impactWindowMs ?? 450;
-    this.inactivityDurationMs = config?.inactivityDurationMs ?? 1500;
-    this.cooldownMs = config?.cooldownMs ?? 12000;
+    this.freeFallThresholdG = config?.freeFallThresholdG ?? 0.55;
+    this.freeFallMinDurationMs = config?.freeFallMinDurationMs ?? 60;
+    this.accelThresholdG = config?.accelThresholdG ?? 2.25;
+    this.directCrashThresholdG = config?.directCrashThresholdG ?? 2.65;
+    this.rotRateThresholdRad = config?.rotRateThresholdRad ?? 2.0;
+    this.impactWindowMs = config?.impactWindowMs ?? 500;
+    this.inactivityDurationMs = config?.inactivityDurationMs ?? 850;
+    this.cooldownMs = config?.cooldownMs ?? 10000;
     this.onFallDetected = config?.onFallDetected;
   }
 
@@ -165,19 +166,36 @@ export class InertialFallDetector {
         if (totalAccelG >= 0.65 && totalAccelG <= 1.55) {
           this.preImpactGravity = { ...this.gravity };
         }
+        this.violentPeakTimestamps = this.violentPeakTimestamps.filter((t) => now - t <= 1400);
+        if (totalAccelG >= 2.2 || effectiveGyroPeak >= 4.0) {
+          const lastPeak = this.violentPeakTimestamps[this.violentPeakTimestamps.length - 1] ?? 0;
+          if (now - lastPeak >= 120) {
+            this.violentPeakTimestamps.push(now);
+          }
+        }
+
         if (totalAccelG < this.freeFallThresholdG) {
           this.directCrashCandidate = false;
           this.phase = 'FREE_FALL';
           this.freeFallStartTime = now;
         } else if (
           totalAccelG >= this.directCrashThresholdG &&
-          effectiveGyroPeak >= Math.max(this.rotRateThresholdRad, 3.2)
+          effectiveGyroPeak >= Math.max(this.rotRateThresholdRad, 2.2)
         ) {
           this.directCrashCandidate = true;
           this.impactPeakG = totalAccelG;
           this.impactPeakRotRad = effectiveGyroPeak;
           this.impactTime = now;
           this.inactivityStartTime = 0;
+          this.violentPeakTimestamps = [];
+          this.phase = 'VERIFYING_INACTIVITY';
+        } else if (this.violentPeakTimestamps.length >= 3) {
+          this.directCrashCandidate = false;
+          this.impactPeakG = Math.max(totalAccelG, 2.5);
+          this.impactPeakRotRad = Math.max(effectiveGyroPeak, 4.0);
+          this.impactTime = now;
+          this.inactivityStartTime = 0;
+          this.violentPeakTimestamps = [];
           this.phase = 'VERIFYING_INACTIVITY';
         }
         return false;
@@ -225,19 +243,19 @@ export class InertialFallDetector {
 
       case 'VERIFYING_INACTIVITY': {
         const sinceImpact = now - this.impactTime;
-        if (sinceImpact < 500) {
+        if (sinceImpact < 400) {
           if (totalAccelG > this.impactPeakG) this.impactPeakG = totalAccelG;
           if (effectiveGyroPeak > this.impactPeakRotRad) this.impactPeakRotRad = effectiveGyroPeak;
           return false;
         }
 
-        if (this.directCrashCandidate && this.computeTiltDeltaDeg() < 30 && this.impactPeakG < 4.4) {
+        if (this.directCrashCandidate && this.computeTiltDeltaDeg() < 25 && this.impactPeakG < 3.4) {
           this.phase = 'IDLE';
           this.directCrashCandidate = false;
           return false;
         }
 
-        const isStill = linearG < 0.28 && rotRadS < 0.8;
+        const isStill = linearG < 0.45 && rotRadS < 1.15;
         if (!isStill) {
           if (sinceImpact > this.inactivityDurationMs + 1500) {
             this.phase = 'IDLE';

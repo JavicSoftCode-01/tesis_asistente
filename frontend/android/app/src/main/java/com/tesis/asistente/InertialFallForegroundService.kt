@@ -58,6 +58,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
         const val ACTION_START = "com.tesis.asistente.action.START_FALL_SERVICE"
         const val ACTION_STOP = "com.tesis.asistente.action.STOP_FALL_SERVICE"
         const val ACTION_STOP_ALARM = "com.tesis.asistente.action.STOP_FALL_ALARM"
+        const val ACTION_TEST_ALARM = "com.tesis.asistente.action.TEST_FALL_ALARM"
         const val ACTION_FALL_DETECTED = "com.tesis.asistente.FALL_DETECTED"
         const val EXTRA_FALL_LAUNCH = "com.tesis.asistente.EXTRA_FALL_LAUNCH"
 
@@ -70,8 +71,21 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
             private set
 
         @Volatile
+        var hasHardwareGyroscope: Boolean = false
+            private set
+
+        @Volatile
         var activeInstance: InertialFallForegroundService? = null
             private set
+
+        fun triggerTestAlarm(context: Context) {
+            activeInstance?.triggerFallAlarm(3.8f, 4.5f) ?: run {
+                val testIntent = Intent(context, InertialFallForegroundService::class.java).apply {
+                    action = ACTION_TEST_ALARM
+                }
+                ContextCompat.startForegroundService(context, testIntent)
+            }
+        }
 
         fun stopAlarmFromExternal(context: Context) {
             activeInstance?.stopEmergencyAlarm(cancelledByUser = true) ?: run {
@@ -102,30 +116,34 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
     private var silentTrack: AudioTrack? = null
     private var previousAlarmVolume: Int? = null
 
-    // Algoritmo biomecánico Apple-style con ventana deslizante giroscópica + ángulo de inclinación:
-    // Patrón A (Caída libre + Impacto): <0.45G >=80ms -> Impacto >=2.80G + Gyro pico >=2.50 rad/s
-    // Patrón B (Choque/Tropiezo directo): Impacto >=3.60G + Gyro pico >=3.20 rad/s + Giro de eje >=30°
-    // Post-impacto: Asentamiento 500ms + Inmovilidad 1500ms (<0.28G lineal, <0.80 rad/s)
-    private val freeFallThresholdG = 0.45f
-    private val freeFallMinDurationMs = 80L
+    // Algoritmo biomecánico calibrado (estilo Apple + fallback sin giroscopio + sacudida/voltereta):
+    // Patrón A (Caída libre + Impacto): <0.55G >=60ms -> Impacto >=2.25G + Gyro >=2.0 rad/s
+    // Patrón B (Choque/Voltereta): Impacto >=2.65G + Gyro >=2.2 rad/s + Giro >=25° (o >=3.4G)
+    // Patrón C (Sacudida/Giro violento repetido): >=3 picos (>=2.20G o >=4.0 rad/s) en 1400ms
+    // Post-impacto: Asentamiento 400ms + Pausa/Inmovilidad 850ms (<0.45G lineal, <1.15 rad/s)
+    private val freeFallThresholdG = 0.55f
+    private val freeFallMinDurationMs = 60L
     private val freeFallMaxDurationMs = 950L
-    private val impactThresholdG = 2.80f
-    private val directCrashThresholdG = 3.60f
-    private val gyroThresholdRad = 2.50f
-    private val directCrashGyroRad = 3.20f
-    private val impactWindowMs = 450L
-    private val gyroPeakWindowMs = 250L
-    private val settleDurationMs = 500L
-    private val inactivityDurationMs = 1500L
-    private val minTiltDeltaDeg = 30f
-    private val cooldownMs = 12000L
+    private val impactThresholdG = 2.25f
+    private val directCrashThresholdG = 2.65f
+    private val gyroThresholdRad = 2.00f
+    private val directCrashGyroRad = 2.20f
+    private val impactWindowMs = 500L
+    private val gyroPeakWindowMs = 300L
+    private val settleDurationMs = 400L
+    private val inactivityDurationMs = 850L
+    private val minTiltDeltaDeg = 25f
+    private val cooldownMs = 10000L
 
     private enum class FallPhase { IDLE, FREE_FALL, IMPACT_WAIT, VERIFYING_INACTIVITY }
 
     private val gravity = FloatArray(3)
     private val preImpactGravity = FloatArray(3)
+    private val prevNormAccel = FloatArray(3)
+    private var prevAccelSampleTime: Long = 0L
     private var gravityInitialized = false
     private var directCrashCandidate = false
+    private val violentPeakTimestamps = ArrayDeque<Long>()
 
     private var phase: FallPhase = FallPhase.IDLE
     private var freeFallStartTime: Long = 0L
@@ -151,7 +169,10 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
             if (!isAlarmActive) return
             playEmergencyBeepAndSpeak()
             triggerAlertVibration()
-            mainHandler.postDelayed(this, 3400L)
+            // Si TTS no está listo aún, reintentar en 3.5s; cuando TTS habla, onDone programa el siguiente ciclo sin solapar
+            if (!ttsReady) {
+                mainHandler.postDelayed(this, 3500L)
+            }
         }
     }
 
@@ -187,6 +208,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         gyroscope = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        hasHardwareGyroscope = gyroscope != null
 
         try {
             tts = TextToSpeech(applicationContext, this)
@@ -205,6 +227,22 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 }
                 engine.setPitch(1.05f)
                 engine.setSpeechRate(1.05f)
+                engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        if (isAlarmActive && utteranceId != null && utteranceId.startsWith("fall_loop_")) {
+                            mainHandler.removeCallbacks(alarmLoopRunnable)
+                            mainHandler.postDelayed(alarmLoopRunnable, 900L)
+                        }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        if (isAlarmActive && utteranceId != null && utteranceId.startsWith("fall_loop_")) {
+                            mainHandler.removeCallbacks(alarmLoopRunnable)
+                            mainHandler.postDelayed(alarmLoopRunnable, 1500L)
+                        }
+                    }
+                })
                 ttsReady = true
             }
         }
@@ -219,6 +257,11 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
             }
             ACTION_STOP_ALARM -> {
                 stopEmergencyAlarm(cancelledByUser = true)
+                return START_STICKY
+            }
+            ACTION_TEST_ALARM -> {
+                startForegroundService()
+                mainHandler.postDelayed({ triggerFallAlarm(3.8f, 4.5f) }, 250L)
                 return START_STICKY
             }
         }
@@ -300,7 +343,29 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 val ly = ay - gravity[1]
                 val lz = az - gravity[2]
                 val linearG = sqrt((lx * lx + ly * ly + lz * lz).toDouble()).toFloat() / 9.80665f
-                val totalAccelG = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat() / 9.80665f
+                val totalAccelMss = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat()
+                val totalAccelG = totalAccelMss / 9.80665f
+
+                // Fallback angular rate estimado desde el vector aceleración si el teléfono no tiene giroscopio hardware
+                if (!hasHardwareGyroscope && totalAccelMss > 0.5f) {
+                    val nx = ax / totalAccelMss
+                    val ny = ay / totalAccelMss
+                    val nz = az / totalAccelMss
+                    if (prevAccelSampleTime > 0L) {
+                        val dtSec = max(0.005f, (now - prevAccelSampleTime) / 1000f)
+                        val dot = max(-1f, min(1f, prevNormAccel[0] * nx + prevNormAccel[1] * ny + prevNormAccel[2] * nz))
+                        val estGyro = (acos(dot.toDouble()).toFloat() / dtSec)
+                        currentGyroMagnitude = estGyro
+                        if (now - recentGyroPeakTime > gyroPeakWindowMs || estGyro >= recentGyroPeak) {
+                            recentGyroPeak = estGyro
+                            recentGyroPeakTime = now
+                        }
+                    }
+                    prevNormAccel[0] = nx
+                    prevNormAccel[1] = ny
+                    prevNormAccel[2] = nz
+                    prevAccelSampleTime = now
+                }
 
                 val effectiveGyroPeak = if (now - recentGyroPeakTime <= gyroPeakWindowMs) {
                     max(currentGyroMagnitude, recentGyroPeak)
@@ -354,6 +419,17 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 if (accelG in 0.65f..1.55f) {
                     snapshotPreImpactGravity()
                 }
+                while (violentPeakTimestamps.isNotEmpty() && now - violentPeakTimestamps.first() > 1400L) {
+                    violentPeakTimestamps.removeFirst()
+                }
+                val isViolentMotion = accelG >= 2.20f || gyroPeak >= 4.00f
+                if (isViolentMotion) {
+                    val lastPeak = violentPeakTimestamps.lastOrNull() ?: 0L
+                    if (now - lastPeak >= 120L) {
+                        violentPeakTimestamps.addLast(now)
+                    }
+                }
+
                 if (accelG < freeFallThresholdG) {
                     directCrashCandidate = false
                     phase = FallPhase.FREE_FALL
@@ -364,6 +440,16 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                     peakImpactGyroRad = gyroPeak
                     impactTime = now
                     inactivityStartTime = 0L
+                    violentPeakTimestamps.clear()
+                    phase = FallPhase.VERIFYING_INACTIVITY
+                } else if (violentPeakTimestamps.size >= 3) {
+                    // Patrón C: sacudida o voltereta violenta repetida seguida de pausa breve
+                    directCrashCandidate = false
+                    peakImpactG = max(accelG, 2.5f)
+                    peakImpactGyroRad = max(gyroPeak, 4.0f)
+                    impactTime = now
+                    inactivityStartTime = 0L
+                    violentPeakTimestamps.clear()
                     phase = FallPhase.VERIFYING_INACTIVITY
                 }
             }
@@ -415,14 +501,14 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
 
                 if (directCrashCandidate) {
                     val tiltDeg = computeTiltDeltaDeg()
-                    if (tiltDeg < minTiltDeltaDeg && peakImpactG < 4.4f) {
+                    if (tiltDeg < minTiltDeltaDeg && peakImpactG < 3.4f) {
                         phase = FallPhase.IDLE
                         directCrashCandidate = false
                         return
                     }
                 }
 
-                val isStill = linearG < 0.28f && gyroInstant < 0.80f
+                val isStill = linearG < 0.45f && gyroInstant < 1.15f
                 if (!isStill) {
                     if (sinceImpact > inactivityDurationMs + 1500L) {
                         phase = FallPhase.IDLE
@@ -553,11 +639,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
 
         mainHandler.postDelayed({
             if (!isAlarmActive || !ttsReady) return@postDelayed
-            val msg = if (!sosAlreadyDispatchedForCurrentFall && countdownRemaining > 0) {
-                "¡Ayuda, me caí! Presiona dos veces subir volumen para detener."
-            } else {
-                "¡Ayuda, me caí! Por favor ayúdenme. Presiona dos veces subir volumen para detener."
-            }
+            val msg = "¡Ayuda, me caí! Presiona dos veces subir volumen."
             val params = Bundle().apply {
                 putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
             }
@@ -658,15 +740,17 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val apiUrl = prefs.getString("apiBaseUrl", "")?.trimEnd('/') ?: ""
                 val jwtToken = prefs.getString("jwtToken", "") ?: ""
+                val userEmail = prefs.getString("userEmail", "") ?: ""
+                val userName = prefs.getString("userName", "") ?: ""
                 val contactsJson = prefs.getString("contactsJson", "[]") ?: "[]"
 
-                if (apiUrl.isBlank() || jwtToken.isBlank()) {
-                    val noAuthResult = JSONObject().apply {
+                if (apiUrl.isBlank()) {
+                    val noApiResult = JSONObject().apply {
                         put("success", false)
-                        put("reason", "NO_SESSION_OR_API")
+                        put("error", "URL del servidor no configurada en dispositivo")
                         put("total_contactos_notificados", 0)
                     }.toString()
-                    MainActivity.notifyFallDispatched(noAuthResult)
+                    MainActivity.notifyFallDispatched(noApiResult)
                     return@Thread
                 }
 
@@ -682,6 +766,8 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                     put("motivo", "CAIDA_GIROSCOPIO")
                     put("pico_aceleracion_g", accelG.toDouble())
                     put("pico_giroscopio_rad_s", gyroRad.toDouble())
+                    if (userEmail.isNotBlank()) put("correo_usuario", userEmail)
+                    if (userName.isNotBlank()) put("nombre_usuario", userName)
                     try {
                         val arr = JSONArray(contactsJson)
                         if (arr.length() > 0) {
@@ -696,7 +782,9 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                     readTimeout = 12000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $jwtToken")
+                    if (jwtToken.isNotBlank()) {
+                        setRequestProperty("Authorization", "Bearer $jwtToken")
+                    }
                 }
 
                 OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->

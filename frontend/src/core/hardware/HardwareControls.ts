@@ -47,6 +47,15 @@ export interface LocalModelSyncResult {
   message?: string;
 }
 
+export interface FallSensorDiagnostics {
+  serviceRunning: boolean;
+  hasAccelerometer: boolean;
+  hasGyroscope: boolean;
+  ignoringBattery: boolean;
+  canDrawOverlays: boolean;
+  hasSosToken: boolean;
+}
+
 export interface HardwareControlsPluginInterface {
   isTalkBackActive(): Promise<TalkBackStatusResult>;
   requestStartupPermissions(): Promise<{ granted: boolean }>;
@@ -55,9 +64,13 @@ export interface HardwareControlsPluginInterface {
   syncSosNativeConfig(options: {
     apiBaseUrl?: string;
     jwtToken?: string;
+    userEmail?: string;
+    userName?: string;
     contactsJson?: string;
   }): Promise<{ synced: boolean }>;
   stopFallAlarm(): Promise<{ stopped: boolean }>;
+  triggerTestFallAlarm(): Promise<{ triggered: boolean }>;
+  getFallSensorDiagnostics(): Promise<FallSensorDiagnostics>;
   getServiceStatus(): Promise<ServiceStatusResult>;
   triggerEmergencyHaptics(): Promise<{ vibrating: boolean }>;
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
@@ -128,6 +141,15 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
     }),
     syncSosNativeConfig: async () => ({ synced: true }),
     stopFallAlarm: async () => ({ stopped: true }),
+    triggerTestFallAlarm: async () => ({ triggered: true }),
+    getFallSensorDiagnostics: async () => ({
+      serviceRunning: false,
+      hasAccelerometer: typeof window !== 'undefined' && 'DeviceMotionEvent' in window,
+      hasGyroscope: typeof window !== 'undefined' && 'DeviceMotionEvent' in window,
+      ignoringBattery: true,
+      canDrawOverlays: true,
+      hasSosToken: Boolean(typeof localStorage !== 'undefined' && localStorage.getItem('asistente_jwt_token')),
+    }),
     getServiceStatus: async () => ({
       running: false,
     }),

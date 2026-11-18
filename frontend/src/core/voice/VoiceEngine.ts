@@ -57,6 +57,7 @@ export class VoiceEngine {
         this.recognition.lang = this.lang;
 
         this.recognition.onresult = (event: any) => {
+          if (!this.isListening) return;
           let interimTranscript = '';
           let finalTranscript = '';
 
@@ -235,10 +236,13 @@ export class VoiceEngine {
 
   public stopListening(): void {
     this.isListening = false;
+    this.onIntentListener = null;
     try {
-      this.recognition?.stop();
+      this.recognition?.abort();
     } catch (e) {
-      // Ignore
+      try {
+        this.recognition?.stop();
+      } catch (_) {}
     }
   }
 

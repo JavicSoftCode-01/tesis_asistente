@@ -6,7 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
 import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
 import { getPasswordError } from '../core/utils/passwordValidator';
-import { syncBackendAuthLogin } from '../core/api/sosApi';
+import { loginWithEmailPassword, loginWithGoogleSub } from '../core/api/sosApi';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -17,6 +17,7 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Validación del correo
   const emailInputRef = useRef<HTMLInputElement>(null);
@@ -61,8 +62,9 @@ export const LoginScreen: React.FC = () => {
     setCapsLockOn(e.getModifierState('CapsLock'));
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     const result = validateEmail(email);
     if (!result.isValid) {
@@ -83,9 +85,25 @@ export const LoginScreen: React.FC = () => {
     setPasswordError(null);
 
     const normalizedEmail = normalizeEmail(email);
-    void syncBackendAuthLogin({ correo: normalizedEmail, password });
-    login(normalizedEmail);
-    navigate('/inicio');
+    setIsSubmitting(true);
+    try {
+      const authRes = await loginWithEmailPassword(normalizedEmail, password);
+      if (!authRes.ok) {
+        const errMsg = authRes.error || 'Correo o contraseña incorrectos.';
+        setPasswordError(errMsg);
+        showToast(errMsg, 'error');
+        speakAnnouncement(errMsg);
+        return;
+      }
+
+      const fullName = authRes.user?.nombres
+        ? `${authRes.user.nombres} ${authRes.user.apellidos || ''}`.trim()
+        : undefined;
+      login(authRes.user?.correo || normalizedEmail, fullName);
+      navigate('/inicio');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -228,9 +246,10 @@ export const LoginScreen: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full bg-[#2B5784] hover:bg-[#1E3E5F] text-white font-bold text-lg rounded-2xl py-4 shadow-sm touch-target active:scale-[0.98] transition-all cursor-pointer"
+            disabled={isSubmitting || googleLoading}
+            className="w-full bg-[#2B5784] hover:bg-[#1E3E5F] text-white font-bold text-lg rounded-2xl py-4 shadow-sm touch-target active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
           >
-            Iniciar sesión
+            {isSubmitting ? 'Verificando...' : 'Iniciar sesión'}
           </button>
         </form>
 
@@ -250,11 +269,15 @@ export const LoginScreen: React.FC = () => {
 
                 if (res?.email) {
                   const displayName = res.name || res.email.split('@')[0];
-                  await syncBackendAuthLogin({
-                    google_sub: res.id || res.email,
-                    correo: res.email,
-                    nombres: displayName,
-                  });
+                  const googleSub = res.id || res.email;
+                  const authRes = await loginWithGoogleSub(googleSub, res.email, displayName);
+                  if (!authRes.ok) {
+                    const msg = authRes.error || 'No se pudo guardar tu sesión Google en el servidor.';
+                    showToast(msg, 'error');
+                    speakAnnouncement(msg);
+                    return;
+                  }
+                  localStorage.setItem('asistente_google_sub', googleSub);
                   login(res.email, displayName);
                   navigate('/inicio');
                 }

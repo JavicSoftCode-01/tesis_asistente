@@ -4,8 +4,8 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://broadcast-theories-commerce-amp.trycloudflare.com';
-export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
+const FALLBACK_GLOBAL_URL = 'https://ingredients-cayman-juvenile-breach.trycloudflare.com';
+export const FALLBACK_LAN_URL = 'http://192.168.1.3:3000';
 
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL || FALLBACK_GLOBAL_URL;
