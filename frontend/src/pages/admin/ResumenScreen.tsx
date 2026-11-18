@@ -18,23 +18,34 @@ import {
 import { COLOR_ACTIVIDAD, TITULO_ACTIVIDAD } from '../../components/admin/LineaTiempo';
 import { useAdmin } from './AdminContext';
 import { ahora, obtenerAuditoria, obtenerErrores, obtenerResumen } from './adminApi';
-import { fechaLarga, haceTiempo, hora, inicioDelDia } from './adminFormato';
+import { fechaLarga, haceTiempo, hora, inicioDelDia, inicioDelMes, restarDias } from './adminFormato';
 import type { EventoAuditoria, RegistroError, ResumenAdmin } from './adminTypes';
 import { useConsulta } from './useConsulta';
 
 type Periodo = 'hoy' | '7d' | 'mes';
 
+/** Rango del periodo en America/Guayaquil */
 function rangoPeriodo(p: Periodo, ref: Date) {
-  const desde = inicioDelDia(ref);
-  if (p === '7d') desde.setDate(desde.getDate() - 6);
-  if (p === 'mes') desde.setDate(1);
+  const desde = p === 'mes' ? inicioDelMes(ref) : p === '7d' ? restarDias(inicioDelDia(ref), 6) : inicioDelDia(ref);
   return { desde: desde.toISOString(), hasta: ref.toISOString() };
 }
+
+/** "▲ 3 más que ayer" / "▼ 2 menos que ayer" / "Igual que ayer" */
+const DiferenciaAyer: React.FC<{ n: number }> = ({ n }) => {
+  if (n === 0) return <span className="font-bold">Igual que ayer</span>;
+  const sube = n > 0;
+  return (
+    <span className={`font-bold ${sube ? 'text-[var(--color-success-text)]' : 'text-[var(--color-sos-text)]'}`}>
+      <span aria-hidden="true">{sube ? '▲ ' : '▼ '}</span>
+      {Math.abs(n)} {sube ? 'más' : 'menos'} que ayer
+    </span>
+  );
+};
 
 const enlace =
   'adm-touch inline-flex items-center gap-0.5 rounded-lg px-1 text-sm font-bold text-[var(--color-primary)] hover:underline';
 
-/** Frase de "Actividad reciente": "Ana Torres envió alerta SOS" */
+/** Frase de "Actividad reciente": "<usuario> envió alerta SOS" */
 function fraseActividad(e: EventoAuditoria): string {
   switch (e.tipo) {
     case 'SOS':
@@ -117,21 +128,16 @@ function kpis(r: ResumenAdmin, nuevos: number | string, ref: Date) {
       <Kpi
         etiqueta="Usuarios activos hoy"
         valor={r.usuariosActivosHoy}
-        sub={
-          <span className="font-bold text-[var(--color-success-text)]">
-            <span aria-hidden="true">▲ </span>
-            {r.diferenciaAyer} más que ayer
-          </span>
-        }
+        sub={<DiferenciaAyer n={r.diferenciaVsAyer} />}
       />
     ),
-    sesiones: <Kpi etiqueta="Sesiones este mes" valor={r.sesionesMes} sub={`Prom. ${r.promedioMin} min`} />,
+    sesiones: <Kpi etiqueta="Sesiones este mes" valor={r.sesionesMes} sub={`Prom. ${r.promedioDuracionMin} min`} />,
     sos: (
       <Kpi
         sos
         etiqueta="Alertas SOS · mes"
         valor={r.alertasSosMes}
-        sub={r.ultimaSos ? `Última ${haceTiempo(r.ultimaSos, ref)}` : 'Sin alertas'}
+        sub={r.ultimaAlertaSos ? `Última ${haceTiempo(r.ultimaAlertaSos, ref)}` : 'Sin alertas'}
       />
     ),
     nuevos: <Kpi etiqueta="Comentarios nuevos" valor={nuevos} sub={<SubNuevos />} />,
@@ -144,7 +150,6 @@ function kpis(r: ResumenAdmin, nuevos: number | string, ref: Date) {
 
 interface DatosResumen {
   resumen: ResumenAdmin;
-  recientes: EventoAuditoria[];
   errores: RegistroError[];
 }
 
@@ -155,12 +160,11 @@ export const ResumenScreen: React.FC = () => {
 
   const { estado, datos, reintentar } = useConsulta<DatosResumen>(async () => {
     const hace24 = new Date(ref.getTime() - 86_400_000).toISOString();
-    const [resumen, recientes, errores] = await Promise.all([
+    const [resumen, errores] = await Promise.all([
       obtenerResumen(),
-      obtenerAuditoria({ hasta: ref.toISOString() }),
       obtenerErrores({ desde: hace24, hasta: ref.toISOString() }),
     ]);
-    return { resumen, recientes, errores };
+    return { resumen, errores };
   }, 'resumen');
 
   const tabla = useConsulta(
@@ -181,20 +185,10 @@ export const ResumenScreen: React.FC = () => {
     );
   }
 
-  const { resumen, recientes, errores } = datos;
+  const { resumen, errores } = datos;
+  const recientes = resumen.actividadReciente;
   const k = kpis(resumen, valorNuevos, ref);
-  const { errores: nErr, advertencias: nAdv } = resumen.errores24h;
-  const sinDatos = resumen.sesionesMes === 0 && recientes.length === 0;
-
-  if (sinDatos) {
-    return (
-      <>
-        <EncabezadoAdmin titulo="Resumen" />
-        {fecha}
-        <EstadoVacio titulo="No hay actividad registrada" subtexto="Cuando los usuarios usen la app, aparecerá aquí." />
-      </>
-    );
-  }
+  const { error: nErr, advertencia: nAdv } = resumen.errores24h;
 
   return (
     <>

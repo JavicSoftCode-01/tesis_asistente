@@ -88,13 +88,13 @@ const TarjetaComentario: React.FC<{
 
 export const ComentariosScreen: React.FC = () => {
   const ref = ahora();
-  const { comentarios, estadoComentarios, recargarComentarios, nuevos, revisados, marcarRevisado } = useAdmin();
+  const { comentarios, estadoComentarios, recargarComentarios, nuevos, revisados, todos, marcarRevisado } = useAdmin();
   const [vista, setVista] = useState<Vista>('nuevos');
 
   const pestanas: { id: Vista; texto: string; n: number }[] = [
     { id: 'nuevos', texto: 'Nuevos', n: nuevos },
     { id: 'revisados', texto: 'Revisados', n: revisados },
-    { id: 'todos', texto: 'Todos', n: comentarios.length },
+    { id: 'todos', texto: 'Todos', n: todos },
   ];
 
   const lista = comentarios

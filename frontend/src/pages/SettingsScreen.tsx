@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Vibrate, LogOut, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { ComentarioForm } from '../components/ComentarioForm';
 
 // Rango del slider de velocidad (el motor de voz acepta 0.5x – 2.0x)
 const SPEED_MIN = 0.5;
@@ -186,6 +187,9 @@ export const SettingsScreen: React.FC = () => {
             />
           </div>
         </section>
+
+        {/* Enviar comentario (llega al panel administrativo) */}
+        <ComentarioForm />
 
         {/* Cerrar sesión */}
         <div className="pt-2">

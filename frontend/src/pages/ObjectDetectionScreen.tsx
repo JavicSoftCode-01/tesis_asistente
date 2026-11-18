@@ -4,6 +4,8 @@ import { Volume2, Pause, Play, AlertOctagon, ArrowLeft, WifiOff } from 'lucide-r
 import { Capacitor } from '@capacitor/core';
 import { Camera } from '@capacitor/camera';
 import { useApp } from '../context/AppContext';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
+import { reportarErrorCamara } from '../core/backend/sesionBackend';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
@@ -79,6 +81,7 @@ function getSectorCardStyle(estado: SectorStatus, isRecommended: boolean): strin
 export const ObjectDetectionScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  useRegistroSeccion('DETECCION'); // CU16: duración de uso de la sección
   const { showToast } = useToast();
 
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -257,6 +260,7 @@ export const ObjectDetectionScreen: React.FC = () => {
       setCameraReady(true);
     } catch (err) {
       console.error('Error al abrir cámara en Detección de objetos:', err);
+      reportarErrorCamara('Detección de objetos', err);
       if (isMountedRef.current) {
         setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
       }

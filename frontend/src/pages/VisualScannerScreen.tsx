@@ -12,6 +12,8 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { Camera } from '@capacitor/camera';
 import { useApp } from '../context/AppContext';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
+import { reportarErrorCamara } from '../core/backend/sesionBackend';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
@@ -62,6 +64,7 @@ const createInitialSpeechState = (text: string): TabSpeechState => ({
 export const VisualScannerScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  const { contar: contarDocumento } = useRegistroSeccion('ESCANER', 'documentos'); // CU16
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<ScannerTab>('text');
@@ -334,6 +337,7 @@ export const VisualScannerScreen: React.FC = () => {
     } catch (err: any) {
       isGreetingRef.current = false;
       console.error('Error al iniciar cámara en vivo:', err);
+      reportarErrorCamara('Escáner visual', err);
       if (isMountedRef.current) {
         setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
       }
@@ -449,6 +453,7 @@ export const VisualScannerScreen: React.FC = () => {
 
   const presentCaptureResult = useCallback(
     async (currentMode: ScannerTab, resultText: string) => {
+      contarDocumento();
       if (currentMode === 'text') {
         setRecognizedText(resultText);
       } else {
@@ -464,7 +469,7 @@ export const VisualScannerScreen: React.FC = () => {
         await speakFromIndex(currentMode, resultText, 0);
       }
     },
-    [speakFromIndex]
+    [speakFromIndex, contarDocumento]
   );
 
   const executeLocalPhoneAiCapture = useCallback(

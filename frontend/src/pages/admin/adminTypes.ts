@@ -1,6 +1,6 @@
 /**
- * Contrato de datos del Panel Administrativo.
- * El backend (/api/admin/*) debe responder con estas mismas formas.
+ * Tipos de datos que usan las pantallas del Panel Administrativo.
+ * adminApi.ts los arma a partir de las respuestas de /api/admin/*.
  * Todas las fechas viajan como ISO 8601.
  */
 
@@ -91,23 +91,42 @@ export interface RegistroError {
   modelo?: string;
   codigo?: string;
   dispositivo?: string;
+  versionApp?: string;
   /** Stack ya saneado por el backend (sin contraseñas, tokens ni imágenes) */
   stack?: string;
 }
 
 export interface ResumenAdmin {
   usuariosActivosHoy: number;
-  diferenciaAyer: number;
+  /** Activos hoy menos activos ayer (puede ser negativo) */
+  diferenciaVsAyer: number;
   sesionesMes: number;
-  promedioMin: number;
+  promedioDuracionMin: number;
   alertasSosMes: number;
-  ultimaSos: string | null;
-  errores24h: { errores: number; advertencias: number };
+  ultimaAlertaSos: string | null;
+  comentariosNuevos: number;
+  errores24h: { error: number; advertencia: number; info: number; total: number };
+  actividadReciente: EventoAuditoria[];
 }
 
-export interface SesionAdmin {
-  inicio: string;
-  dispositivo: string;
+export interface ContadoresComentarios {
+  nuevos: number;
+  revisados: number;
+  todos: number;
+}
+
+export interface ContadoresErrores {
+  error: number;
+  advertencia: number;
+  info: number;
+}
+
+export interface CuentaAdmin {
+  nombre: string;
+  iniciales: string;
+  correo: string;
+  rol: string;
+  sesionActual: { inicio: string; dispositivo: string } | null;
   ultimaVez: string | null;
 }
 

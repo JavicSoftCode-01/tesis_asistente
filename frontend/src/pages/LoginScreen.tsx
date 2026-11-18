@@ -6,6 +6,13 @@ import { useToast } from '../context/ToastContext';
 import { NativeGoogleAuth } from '../core/auth/GoogleAuth';
 import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
 import { getPasswordError } from '../core/utils/passwordValidator';
+import { loginBackend, loginGoogleBackend, type ResultadoAuth } from '../core/backend/sesionBackend';
+
+/** Nombre a mostrar a partir del usuario del backend */
+function nombreDe(r: ResultadoAuth, respaldo?: string): string | undefined {
+  if (r.tipo !== 'ok') return respaldo;
+  return [r.usuario.nombres, r.usuario.apellidos].filter(Boolean).join(' ').trim() || respaldo;
+}
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -16,6 +23,7 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const enviandoRef = useRef(false); // evita doble envío mientras responde el servidor
 
   // Validación del correo
   const emailInputRef = useRef<HTMLInputElement>(null);
@@ -60,8 +68,9 @@ export const LoginScreen: React.FC = () => {
     setCapsLockOn(e.getModifierState('CapsLock'));
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (enviandoRef.current) return;
 
     const result = validateEmail(email);
     if (!result.isValid) {
@@ -81,8 +90,21 @@ export const LoginScreen: React.FC = () => {
     }
     setPasswordError(null);
 
-    login(normalizeEmail(email));
-    navigate('/inicio');
+    const correo = normalizeEmail(email);
+    enviandoRef.current = true;
+    try {
+      const r = await loginBackend(correo, password);
+      if (r.tipo === 'credenciales') {
+        showToast('Correo o contraseña incorrectos', 'error');
+        passwordInputRef.current?.focus();
+        return;
+      }
+      // Sin conexión con el servidor: se entra en modo local, como antes (sin métricas)
+      login(correo, nombreDe(r), r.tipo === 'ok' ? { token: r.token, rol: r.rol } : undefined);
+      navigate('/inicio');
+    } finally {
+      enviandoRef.current = false;
+    }
   };
 
   return (
@@ -247,7 +269,15 @@ export const LoginScreen: React.FC = () => {
 
                 if (res?.email) {
                   const displayName = res.name || res.email.split('@')[0];
-                  login(res.email, displayName);
+                  // Login real con el backend; si no responde, se entra en modo local
+                  const r = res.id
+                    ? await loginGoogleBackend(res.id, res.email, res.name)
+                    : ({ tipo: 'sin_conexion' } as ResultadoAuth);
+                  login(
+                    res.email,
+                    nombreDe(r, displayName),
+                    r.tipo === 'ok' ? { token: r.token, rol: r.rol } : undefined
+                  );
                   navigate('/inicio');
                 }
               } catch (err: any) {

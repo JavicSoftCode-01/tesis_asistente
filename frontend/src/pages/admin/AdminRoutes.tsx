@@ -1,19 +1,4 @@
-/**
- * Rutas y guardas por rol del Panel Administrativo (CU02, CU17).
- *
- * INTEGRACIÓN en App.tsx (no se hizo automáticamente para no modificar
- * archivos existentes):
- *
- *   import { rutasAdmin, SoloUsuarioRoute } from './pages/admin/AdminRoutes';
- *
- *   // 1) Envolver el layout del usuario para que el admin no entre a /inicio, /historial...
- *   <Route element={<ProtectedRoute><SoloUsuarioRoute><AppLayout /></SoloUsuarioRoute></ProtectedRoute>}>
- *
- *   // 2) Agregar el bloque admin dentro de <Routes>, antes del fallback "*":
- *   {rutasAdmin}
- *
- * Con eso, el login (que navega a /inicio) redirige solo al admin hacia /admin.
- */
+/** Rutas y guardas por rol del Panel Administrativo (CU02, CU17). */
 import React from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
@@ -28,16 +13,16 @@ import { CuentaScreen } from './CuentaScreen';
 
 /** Solo el administrador; un usuario normal vuelve a /inicio. */
 export const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isLoggedIn, userEmail } = useApp();
+  const { isLoggedIn, userEmail, userRole } = useApp();
   if (!isLoggedIn) return <Navigate to="/login" replace />;
-  if (!esAdmin({ correo: userEmail })) return <Navigate to="/inicio" replace />;
+  if (!esAdmin({ correo: userEmail, rol: userRole })) return <Navigate to="/inicio" replace />;
   return <>{children}</>;
 };
 
 /** Solo usuarios normales; el administrador vuelve a /admin (Resumen). */
 export const SoloUsuarioRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { userEmail } = useApp();
-  if (esAdmin({ correo: userEmail })) return <Navigate to="/admin" replace />;
+  const { userEmail, userRole } = useApp();
+  if (esAdmin({ correo: userEmail, rol: userRole })) return <Navigate to="/admin" replace />;
   return <>{children}</>;
 };
 

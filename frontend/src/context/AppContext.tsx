@@ -5,6 +5,22 @@ import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { globalFallDetector } from '../core/sensors/InertialFallDetector';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { LOCAL_GEMMA3_MODEL_CONFIG } from '../config/api';
+import {
+  activarReporteDeErrores,
+  cerrarSesionApp,
+  guardarCredenciales,
+  iniciarSesionApp,
+  leerRol,
+  leerToken,
+  registrarSos,
+  ubicacionDisponible,
+} from '../core/backend/sesionBackend';
+
+/** Credenciales del backend obtenidas en el login (ausentes en modo sin conexión). */
+export interface CredencialesBackend {
+  token: string;
+  rol: string | null;
+}
 
 export interface EmergencyContact {
   id: string;
@@ -42,7 +58,9 @@ interface AppContextType {
   userName: string;
   userEmail: string;
   isLoggedIn: boolean;
-  login: (email: string, name?: string) => void;
+  /** Rol devuelto por el backend (null si se entró sin conexión) */
+  userRole: string | null;
+  login: (email: string, name?: string, credenciales?: CredencialesBackend) => void;
   logout: () => void;
   
   // Settings
@@ -87,6 +105,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
     return localStorage.getItem('asistente_is_logged_in') === 'true';
   });
+  const [userRole, setUserRole] = useState<string | null>(() => (leerToken() ? leerRol() : null));
+
+  // Registro de errores de la app y sesión en el backend al abrir la app (en segundo plano)
+  useEffect(() => {
+    activarReporteDeErrores();
+    if (localStorage.getItem('asistente_is_logged_in') === 'true') void iniciarSesionApp();
+  }, []);
 
   // 2. Settings con persistencia
   const [speechRate, setSpeechRateState] = useState<number>(() => {
@@ -293,17 +318,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [isLoggedIn, contacts]);
 
-  const login = (email: string, name?: string) => {
+  const login = (email: string, name?: string, credenciales?: CredencialesBackend) => {
     const finalName = name || email.split('@')[0] || 'Usuario';
+    // Sin credenciales (sin conexión) no se conserva un token de otra cuenta
+    guardarCredenciales(credenciales?.token ?? null, credenciales?.rol ?? null);
+    setUserRole(credenciales?.rol ?? null);
     setUserEmail(email);
     setUserName(finalName);
     setIsLoggedIn(true);
     localStorage.setItem('asistente_user_email', email);
     localStorage.setItem('asistente_user_name', finalName);
     localStorage.setItem('asistente_is_logged_in', 'true');
+    void iniciarSesionApp();
   };
 
   const logout = () => {
+    cerrarSesionApp();
+    guardarCredenciales(null, null);
+    setUserRole(null);
     setIsLoggedIn(false);
     localStorage.setItem('asistente_is_logged_in', 'false');
   };
@@ -357,6 +389,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       coords: { lat: -2.1497, lng: -79.6036 },
     };
     setAlerts((prev) => [newAlert, ...prev]);
+    // CU16: registro de la alerta en el backend (sin coordenadas; no bloquea la alerta)
+    void ubicacionDisponible()
+      .then((gps) => registrarSos(gps, newAlert.contactsNotifiedCount))
+      .catch(() => {});
   };
 
   const speakAnnouncement = async (text: string) => {
@@ -380,6 +416,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         userName,
         userEmail,
         isLoggedIn,
+        userRole,
         login,
         logout,
         speechRate,

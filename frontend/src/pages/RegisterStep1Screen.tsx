@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ChevronLeft, Volume2, Mic } from 'lucide-react';
 import { validatePassword, getPasswordError } from '../core/utils/passwordValidator';
+import { recordarClaveRegistro } from '../core/backend/sesionBackend';
 import { sanitizePhone, validatePhone, PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
 import { validateName, normalizeName } from '../../utils/nameValidator';
 import { validateEmail, normalizeEmail } from '../../utils/emailValidator';
@@ -245,6 +246,8 @@ export const RegisterStep1Screen: React.FC = () => {
         email: cleanEmail,
       })
     );
+    // La contraseña queda solo en memoria para crear la cuenta en el Paso 2 (nunca en localStorage)
+    recordarClaveRegistro(password);
     navigate('/registro-contacto');
   };
 

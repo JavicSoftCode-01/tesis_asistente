@@ -40,6 +40,7 @@ function filas(r: RegistroError): [string, string][] {
     ['MODELO', r.modelo],
     ['CÓDIGO', r.codigo],
     ['DISPOSITIVO', r.dispositivo],
+    ['VERSIÓN', r.versionApp],
   ];
   return f.filter((x): x is [string, string] => !!x[1]);
 }
@@ -92,7 +93,7 @@ export const ErrorDetalleScreen: React.FC = () => {
       await navigator.clipboard.writeText(textoParaCopiar(r));
       mostrarAviso('Detalle copiado al portapapeles');
     } catch {
-      mostrarAviso('No se pudo copiar el detalle');
+      mostrarAviso('No se pudo copiar el detalle', 'error');
     }
   };
 

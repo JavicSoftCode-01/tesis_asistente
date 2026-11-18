@@ -7,35 +7,59 @@ import {
   Boton,
   EncabezadoAdmin,
   EstadoCargando,
+  EstadoError,
   Etiqueta,
   Eyebrow,
   Tarjeta,
 } from '../../components/admin/AdminUi';
-import { useApp } from '../../context/AppContext';
-import { ahora, obtenerSesionAdmin } from './adminApi';
+import { ahora, obtenerCuenta } from './adminApi';
 import { fechaRelativaCorta } from './adminFormato';
-import { COLOR_AVATAR } from './adminMockData';
-import { CORREO_ADMIN } from './esAdmin';
+import { COLOR_AVATAR } from './adminPaleta';
 import type { AdminOutletContext } from './AdminLayout';
 import { useConsulta } from './useConsulta';
 
 export const CuentaScreen: React.FC = () => {
-  const { userEmail } = useApp();
   const { salir } = useOutletContext<AdminOutletContext>();
   const ref = ahora();
-  const sesion = useConsulta(obtenerSesionAdmin, 'sesion-admin');
+  const { estado, datos: cuenta, reintentar } = useConsulta(obtenerCuenta, 'cuenta-admin');
+
+  const botonSalir = (
+    <Boton variante="peligro" ancho className="mt-5 py-3" onClick={salir} icono={<LogOut className="h-4 w-4" />}>
+      Cerrar sesión
+    </Boton>
+  );
+
+  if (estado === 'error') {
+    return (
+      <div className="lg:max-w-xl">
+        <EncabezadoAdmin titulo="Cuenta" />
+        <EstadoError onReintentar={reintentar} />
+        {botonSalir}
+      </div>
+    );
+  }
+
+  if (estado === 'cargando' || !cuenta) {
+    return (
+      <div className="lg:max-w-xl">
+        <EncabezadoAdmin titulo="Cuenta" />
+        <EstadoCargando tarjetas={2} alto={88} />
+        {botonSalir}
+      </div>
+    );
+  }
 
   return (
     <div className="lg:max-w-xl">
       <EncabezadoAdmin titulo="Cuenta" />
 
       <Tarjeta className="flex items-center gap-4">
-        <Avatar iniciales="AD" color={COLOR_AVATAR.marino} tamano="lg" />
+        <Avatar iniciales={cuenta.iniciales} color={COLOR_AVATAR.marino} tamano="lg" />
         <div className="min-w-0">
-          <p className="text-lg font-black text-[var(--color-text)]">Administrador</p>
-          <p className="truncate text-[13px] text-[var(--color-text-secondary)]">{userEmail || CORREO_ADMIN}</p>
+          <p className="text-lg font-black text-[var(--color-text)]">{cuenta.nombre}</p>
+          <p className="truncate text-[13px] text-[var(--color-text-secondary)]">{cuenta.correo}</p>
           <Etiqueta variante="info" icono={<ShieldCheck className="h-3.5 w-3.5" />} className="mt-2">
-            Rol ADMIN
+            Rol {cuenta.rol}
           </Etiqueta>
         </div>
       </Tarjeta>
@@ -44,29 +68,21 @@ export const CuentaScreen: React.FC = () => {
         <Eyebrow as="h2" id="tit-sesion">
           Sesión
         </Eyebrow>
-        {sesion.estado !== 'listo' || !sesion.datos ? (
-          <div className="mt-3">
-            <EstadoCargando tarjetas={1} alto={64} />
-          </div>
-        ) : (
-          <dl className="mt-2 divide-y divide-[var(--color-card-border)]">
-            {[
-              ['INICIÓ', fechaRelativaCorta(sesion.datos.inicio, ref)],
-              ['DISPOSITIVO', sesion.datos.dispositivo],
-              ['ÚLTIMA VEZ', sesion.datos.ultimaVez ? fechaRelativaCorta(sesion.datos.ultimaVez, ref) : '—'],
-            ].map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between gap-3 py-3">
-                <dt className="text-[11px] font-extrabold tracking-[0.08em] text-[var(--color-text-secondary)]">{k}</dt>
-                <dd className="text-sm font-bold text-[var(--color-text)]">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        <dl className="mt-2 divide-y divide-[var(--color-card-border)]">
+          {[
+            ['INICIÓ', cuenta.sesionActual ? fechaRelativaCorta(cuenta.sesionActual.inicio, ref) : '—'],
+            ['DISPOSITIVO', cuenta.sesionActual?.dispositivo ?? '—'],
+            ['ÚLTIMA VEZ', cuenta.ultimaVez ? fechaRelativaCorta(cuenta.ultimaVez, ref) : '—'],
+          ].map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-3 py-3">
+              <dt className="text-[11px] font-extrabold tracking-[0.08em] text-[var(--color-text-secondary)]">{k}</dt>
+              <dd className="text-sm font-bold text-[var(--color-text)]">{v}</dd>
+            </div>
+          ))}
+        </dl>
       </Tarjeta>
 
-      <Boton variante="peligro" ancho className="mt-5 py-3" onClick={salir} icono={<LogOut className="h-4 w-4" />}>
-        Cerrar sesión
-      </Boton>
+      {botonSalir}
     </div>
   );
 };

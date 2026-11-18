@@ -1,14 +1,13 @@
 /**
  * Única fuente de verdad del rol administrativo (CU02, CU17).
  *
- * FASE 1 (actual): el login del frontend es local, así que se compara
- * el correo con la cuenta administrativa conocida.
+ * FASE 2 (actual): el login usa el backend, que devuelve el JWT y el rol del
+ * usuario. El rol se guarda junto al token y el servidor lo vuelve a validar
+ * en cada endpoint /api/admin/* (401/403 si no es ADMIN).
  *
- * FASE 2 (preparada): cuando el login devuelva el JWT del backend, el rol
- * vendrá en `usuario.rol` (payload { id_usuario, correo, rol }) y el
- * servidor lo validará en cada endpoint /api/admin/*. Para cambiar de fase
- * basta con editar el cuerpo de esta función; nada más en el panel
- * consulta el rol por su cuenta.
+ * Si se entró sin conexión (sin token ni rol), se usa el correo de la cuenta
+ * administrativa solo para elegir la pantalla; los datos del panel igual
+ * requieren el token, así que el panel mostrará el estado de error.
  */
 
 export const CORREO_ADMIN = 'admin123@gmail.com';
@@ -21,11 +20,7 @@ export interface UsuarioSesion {
 
 export function esAdmin(usuario: UsuarioSesion | null | undefined): boolean {
   if (!usuario) return false;
-
-  // --- FASE 2: descomentar cuando el rol venga en el token ---
-  // return usuario.rol === NOMBRE_ROL_ADMIN;
-
-  // --- FASE 1 ---
+  if (usuario.rol) return usuario.rol === NOMBRE_ROL_ADMIN;
   return (usuario.correo ?? '').trim().toLowerCase() === CORREO_ADMIN;
 }
 
