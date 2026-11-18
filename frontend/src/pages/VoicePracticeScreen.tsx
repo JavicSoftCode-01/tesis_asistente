@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Volume2, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 
 interface VoiceCommandItem {
@@ -14,6 +15,7 @@ interface VoiceCommandItem {
 export const VoicePracticeScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  const { contar: contarComando } = useRegistroSeccion('PRACTICA_VOZ', 'comandos'); // CU16
 
   const [feedbackText, setFeedbackText] = useState<string | null>(
     'Escuché «Leer texto». ¡Comando reconocido!'
@@ -54,6 +56,7 @@ export const VoicePracticeScreen: React.FC = () => {
   ];
 
   const handleTestCommand = async (item: VoiceCommandItem) => {
+    contarComando();
     setActiveTestingId(item.id);
     setFeedbackText(`Escuché ${item.command}. ¡Comando reconocido!`);
 

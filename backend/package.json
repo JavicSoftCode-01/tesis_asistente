@@ -10,6 +10,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prueba:panel-admin": "tsx prisma/pruebas/poblar-panel-admin.ts",
+    "prueba:panel-admin:limpiar": "tsx prisma/pruebas/poblar-panel-admin.ts --limpiar",
     "prisma:studio": "prisma studio",
     "test": "vitest run",
     "test:watch": "vitest",

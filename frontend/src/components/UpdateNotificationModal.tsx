@@ -21,16 +21,36 @@ export const UpdateNotificationModal: React.FC = () => {
   const [downloadReady, setDownloadReady] = useState(false);
 
   useEffect(() => {
-    let sub: any = null;
+    // addListener devuelve una promesa del "handle": hay que esperarla antes de llamar a remove()
+    // (llamar remove() sobre la promesa fallaba en el navegador con "remove is not a function")
+    let handle: { remove?: () => unknown } | null = null;
+    let desmontado = false;
+    const quitar = (h: { remove?: () => unknown } | null) => {
+      try {
+        void Promise.resolve(h?.remove?.()).catch(() => {});
+      } catch {
+        // el listener ya no existe
+      }
+    };
     try {
-      sub = HardwareControls.addListener('apkDownloadComplete', () => {
-        setIsDownloading(false);
-        setDownloadReady(true);
-      });
-    } catch (_: any) {}
+      Promise.resolve(
+        HardwareControls.addListener('apkDownloadComplete', () => {
+          setIsDownloading(false);
+          setDownloadReady(true);
+        })
+      )
+        .then((h) => {
+          if (desmontado) quitar(h as typeof handle);
+          else handle = h as typeof handle;
+        })
+        .catch(() => {});
+    } catch {
+      // plugin no disponible en esta plataforma
+    }
 
     return () => {
-      if (sub && sub.remove) sub.remove();
+      desmontado = true;
+      quitar(handle);
     };
   }, []);
 

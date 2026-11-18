@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Compass, ScanText, AlertTriangle, ExternalLink, ShieldAlert } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
 
 export const HistoryScreen: React.FC = () => {
   const { sessions, alerts, speakAnnouncement } = useApp();
+  // CU16: uso del Historial con el número de sesiones que el usuario tenía para revisar
+  const { fijar: fijarSesiones } = useRegistroSeccion('HISTORIAL', 'sesiones');
+  useEffect(() => fijarSesiones(sessions.length), [fijarSesiones, sessions.length]);
   const [activeTab, setActiveTab] = useState<'sessions' | 'alerts'>('sessions');
 
   return (
