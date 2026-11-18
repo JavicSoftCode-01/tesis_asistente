@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Volume2, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
+import { useSessionTracker } from '../core/history/useSessionTracker';
 
 interface VoiceCommandItem {
   id: string;
@@ -14,6 +15,8 @@ interface VoiceCommandItem {
 export const VoicePracticeScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  // Historial: una sesión mientras esta pantalla está abierta; cada "Probar" cuenta como comando
+  const { countOperation } = useSessionTracker('PRACTICA_VOZ');
 
   const [feedbackText, setFeedbackText] = useState<string | null>(
     'Escuché «Leer texto». ¡Comando reconocido!'
@@ -55,6 +58,7 @@ export const VoicePracticeScreen: React.FC = () => {
 
   const handleTestCommand = async (item: VoiceCommandItem) => {
     setActiveTestingId(item.id);
+    countOperation();
     setFeedbackText(`Escuché ${item.command}. ¡Comando reconocido!`);
 
     // Audio & Haptic feedback: beep 880Hz + vibration + speech
