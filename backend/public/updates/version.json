@@ -1,16 +1,16 @@
 {
-  "version": "1.0.51",
-  "apkUrl": "https://ingredients-cayman-juvenile-breach.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.51",
-  "updatedAt": "2026-11-18T03:20:28.529Z",
+  "version": "1.0.52",
+  "apkUrl": "https://produces-members-lakes-hospital.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.52",
+  "updatedAt": "2026-11-18T05:09:50.800Z",
   "mandatory": true,
   "localModel": {
     "modelId": "smolvlm2-500m-q8",
     "version": "6.0.0",
     "fileName": "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "mmprojFileName": "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-    "downloadUrl": "https://ingredients-cayman-juvenile-breach.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-    "mmprojUrl": "https://ingredients-cayman-juvenile-breach.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "downloadUrl": "https://produces-members-lakes-hospital.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "mmprojUrl": "https://produces-members-lakes-hospital.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "directDownloadUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "directMmprojUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "sizeBytes": 436808704

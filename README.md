@@ -4,20 +4,20 @@
 
 **Sistema móvil híbrido (Android Nativo + React/Capacitor + Fastify/PostgreSQL) de asistencia en navegación, lectura OCR/VQA multimodal con IA en la nube y local (On-Device), y despacho automático de alertas SOS ante caídas inerciales.**
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.49-2563eb)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.52-2563eb)
 ![Licencia](https://img.shields.io/badge/licencia-ISC-16a34a)
 ![Backend](https://img.shields.io/badge/backend-Fastify%205.2%20%2B%20Prisma%206.4-0f172a)
 ![Frontend](https://img.shields.io/badge/frontend-React%2019.3%20%2B%20Capacitor%208.6-0284c7)
 ![Android](https://img.shields.io/badge/android-API%2036%20Kotlin%202.3%20%2B%20SmolVLM2%20GGUF%20Offline-7c3aed)
-![Tests Backend](https://img.shields.io/badge/tests%20backend-28%2F28%20passed-16a34a)
-![Tests Frontend](https://img.shields.io/badge/tests%20frontend-35%2F37%20passed%20(unitarios%20core)-eab308)
+![Tests Backend](https://img.shields.io/badge/tests%20backend-32%2F32%20passed-16a34a)
+![Tests Frontend](https://img.shields.io/badge/tests%20frontend-47%20casos%20declarados%20(TD--TEST--01)-eab308)
 
 [Repositorio GitHub](https://github.com/JavicSoftCode-01/tesis_asistente) · [Inicio Rápido](#s0-2) · [Arquitectura C4](#s6) · [Modelos de IA Híbridos](#s7) · [Contratos de API](#s10) · [Changelog](#s25-3)
 
 </div>
 
 > [!NOTE]
-> **Estado:** MVP / Producción Académica (Tesis de Ingeniería) · **Versión actual:** `1.0.49` · **Última actualización:** `2026-11-12` · **Repositorio:** `JavicSoftCode-01/tesis_asistente`
+> **Estado:** MVP / Producción Académica (Tesis de Ingeniería) · **Versión actual:** `1.0.52` · **Última actualización:** `2026-11-18` · **Repositorio:** `JavicSoftCode-01/tesis_asistente`
 
 ---
 
@@ -89,7 +89,7 @@
   - [8. Reglas de negocio y motores de procesamiento](#8-reglas-de-negocio-y-motores-de-procesamiento)
     - [8.1 Reglas declarativas del dominio](#81-reglas-declarativas-del-dominio)
     - [8.2 Algoritmos de validación, cálculo o inferencia](#82-algoritmos-de-validación-cálculo-o-inferencia)
-      - [Algoritmo 1: Detección Inercial de Caídas (`InertialFallDetector.ts` e `InertialFallForegroundService.kt`)](#algoritmo-1-detección-inercial-de-caídas-inertialfalldetectorts-e-inertialfallforegroundservicekt)
+      - [Algoritmo 1: Detección Inercial de Caídas 24/7 y Alarma Nativa (`InertialFallDetector.ts` e `InertialFallForegroundService.kt`)](#algoritmo-1-detección-inercial-de-caídas-247-y-alarma-nativa-inertialfalldetectorts-e-inertialfallforegroundservicekt)
       - [Algoritmo 2: Clasificación Cromática HSV en el Dispositivo (`HardwareControlsPlugin.kt`)](#algoritmo-2-clasificación-cromática-hsv-en-el-dispositivo-hardwarecontrolspluginkt)
     - [8.3 Políticas de degradación y tolerancia a fallos](#83-políticas-de-degradación-y-tolerancia-a-fallos)
     - [8.4 Parámetros configurables](#84-parámetros-configurables)
@@ -154,7 +154,7 @@
       - [Terminal 1 — Servidor Backend API (Fastify + PostgreSQL)](#terminal-1--servidor-backend-api-fastify--postgresql)
       - [Terminal 2 — Túnel Global HTTPS (Cloudflare Tunnel)](#terminal-2--túnel-global-https-cloudflare-tunnel)
       - [Terminal 3 — Frontend en Navegador Web](#terminal-3--frontend-en-navegador-web)
-      - [Terminal 4 — Descarga del Modelo Local Gemma 3 Multimodal](#terminal-4--descarga-del-modelo-local-gemma-3-multimodal)
+      - [Terminal 4 — Descarga del Modelo Local SmolVLM2-500M GGUF](#terminal-4--descarga-del-modelo-local-smolvlm2-500m-gguf)
     - [18.4 Contenedores](#184-contenedores)
     - [18.5 Despliegue a producción y compilación APK](#185-despliegue-a-producción-y-compilación-apk)
     - [18.6 Verificación post-despliegue y rollback](#186-verificación-post-despliegue-y-rollback)
@@ -193,6 +193,9 @@
     - [25.1 Guía de contribución](#251-guía-de-contribución)
     - [25.2 Commits y versionado semántico](#252-commits-y-versionado-semántico)
     - [25.3 Changelog](#253-changelog)
+      - [`[1.0.52]` — 2026-11-18](#1052--2026-11-18)
+      - [`[1.0.51]` — 2026-11-18](#1051--2026-11-18)
+      - [`[1.0.50]` — 2026-11-18](#1050--2026-11-18)
       - [`[1.0.49]` — 2026-11-12](#1049--2026-11-12)
       - [`[1.0.45]` — 2026-11-12](#1045--2026-11-12)
       - [`[1.0.40]` — 2026-11-11](#1040--2026-11-11)
@@ -210,7 +213,7 @@
   - [28. Referencias](#28-referencias)
   - [Anexo A. Matriz de trazabilidad completa](#anexo-a-matriz-de-trazabilidad-completa)
   - [Anexo B. Registro de decisiones de arquitectura (ADR)](#anexo-b-registro-de-decisiones-de-arquitectura-adr)
-    - [ADR-001: Arquitectura de Visión Híbrida (Cascada Gemini Cloud + Pipeline Multi-Escala `.tflite` y HSV en el Dispositivo)](#adr-001-arquitectura-de-visión-híbrida-cascada-gemini-cloud--pipeline-multi-escala-tflite-y-hsv-en-el-dispositivo)
+    - [ADR-001: Arquitectura de Visión Híbrida (Cascada Gemini/Gemma Cloud + SmolVLM2-500M GGUF Local vía llama.cpp)](#adr-001-arquitectura-de-visión-híbrida-cascada-geminigemma-cloud--smolvlm2-500m-gguf-local-vía-llamacpp)
     - [ADR-002: Política Estricta de Borrado Lógico (`Soft-Delete`) en Entidades Críticas](#adr-002-política-estricta-de-borrado-lógico-soft-delete-en-entidades-críticas)
     - [ADR-003: Captura con Botón Físico `KEYCODE_VOLUME_UP`, Verificación Proactiva de Red y `UtteranceProgressListener`](#adr-003-captura-con-botón-físico-keycode_volume_up-verificación-proactiva-de-red-y-utteranceprogresslistener)
   - [Anexo C. Checklist de entrega (`Definition of Done` del README)](#anexo-c-checklist-de-entrega-definition-of-done-del-readme)
@@ -237,18 +240,18 @@ Esta sección ofrece una síntesis inmediata del propósito del proyecto, su fic
 ### 0.1 Resumen (TL;DR)
 
 `tesis_asistente` es una plataforma de asistencia tecnológica integral orientada a personas con discapacidad visual. Combina una aplicación móvil nativa empaquetada con **Capacitor 8.6 + Android Kotlin 2.3 (compileSdk/targetSdk 36, minSdk 24)** y un backend **Fastify 5.2 + Prisma 6.4 + PostgreSQL**. Resuelve tres problemas críticos de autonomía diaria:
-1. **Lectura de texto (OCR contextual) y descripción de objetos (VQA)** en el Escáner Visual (botones con estado **Leer / Pausar / Repetir** y botón físico **Subir Volumen**), operando en **modo híbrido**: con internet usa Google Gemini (`gemini-3.1-flash-lite` + cascada de 5 respaldos ordenada por cuota Free Tier y protegida por *circuit breaker*); sin internet conmuta a un **VLM local on-device: SmolVLM2-500M-Video-Instruct Q8_0 (GGUF, ~520 MB) ejecutado con llama.cpp** (`GemmaLocalVisionEngine.kt`), descargado de forma resiliente tras la instalación (`ResilientModelDownloaderService.kt`).
-2. **Guía peatonal en tiempo real (Detección de Objetos)** exclusivamente con Gemini cloud (`POST /api/vision/navigate`): análisis por sectores izquierdo/centro/derecho con estado, distancia estimada, riesgo (`BAJO`, `MEDIO`, `ALTO`) y acción recomendada (`RECTO`, `IZQUIERDA`, `DERECHA`, `DETENERSE`); Subir Volumen inicia la guía continua y Bajar Volumen la detiene.
-3. **Monitoreo inercial continuo en segundo plano** (`InertialFallForegroundService` con acelerómetro/giroscopio a $\ge 2.7\text{ G}$) y botón de pánico que despachan alertas SOS geolocalizadas por correo electrónico transaccional (SMTP) a los contactos de emergencia registrados.
+1. **Lectura de texto (OCR contextual) y descripción de objetos (VQA)** en el Escáner Visual (botones con estado **Leer / Pausar / Repetir** y botón físico **Subir Volumen**), operando en **modo híbrido**: con internet usa una cascada de **4 modelos cloud de alta cuota** (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`) protegida por *circuit breaker* y timeout de `7500 ms`; sin internet conmuta a un **VLM local on-device: SmolVLM2-500M-Video-Instruct Q8_0 GGUF (`436.8 MB` + `mmproj` `108.8 MB`) ejecutado con llama.cpp** (`GemmaLocalVisionEngine.kt`), descargado tras la instalación (`ResilientModelDownloaderService.kt` / `download-gemma-model.mjs`).
+2. **Guía peatonal en tiempo real (Detección de Objetos)** exclusivamente con modelos cloud (`POST /api/vision/navigate`): captura **2 frames** (`384 px`, JPEG `0.52`, separados `600 ms`) cada **`6 s`** (`CAPTURE_INTERVAL_MS = 6000`, máx `10 RPM`), devuelve análisis por sectores izquierdo/centro/derecho, riesgo (`BAJO`, `MEDIO`, `ALTO`), acción (`RECTO`, `IZQUIERDA`, `DERECHA`, `DETENERSE`) e `indicaciones_secuenciales` (2 oraciones breves) reproducidas en una **cola doble búfer TTS** (`PHRASE_GAP_MS = 250 ms`) con interrupción inmediata ante riesgo `ALTO` o transición a `DETENERSE`.
+3. **Monitoreo inercial continuo 24/7 en segundo plano** (`InertialFallForegroundService.kt` con 3 patrones biomecánicos: caída libre `<0.55G` + impacto `>=2.25G`; choque directo `>=2.65G` + inclinación `>=25°`; sacudida/giro repetido `>=3` picos `>=2.20G` o `>=4.0 rad/s` en `1.4 s`, más fallback angular sin giroscopio y pausa tolerante de `850 ms`) y botón de pánico que disparan alarma nativa (`STREAM_ALARM` al 90% + pitido `ToneGenerator` + TTS + `FullScreenIntent` + detención con **2x Subir Volumen**) y despachan alertas SOS geolocalizadas por correo electrónico (SMTP Nodemailer con geocodificación inversa OpenStreetMap Nominatim).
 
 | Dimensión | Valor verificado en repositorio |
 | :--- | :--- |
 | **Tipo de sistema** | Monorepo Full-Stack + Aplicación Móvil Híbrida Android (`frontend/` + `backend/`) |
 | **Stack principal** | TypeScript, React `19.3.1`, Vite `8.3.6`, Capacitor `8.6.0`, Kotlin `2.3.20`, Fastify `5.2.1`, Prisma `6.4.1`, PostgreSQL |
-| **Modo de IA** | **Híbrido** (API Cloud Google Gemini `v1beta`: principal `gemini-3.1-flash-lite` + 5 respaldos con *circuit breaker* · Local: SmolVLM2-500M Q8_0 GGUF vía llama.cpp `io.github.ljcamargo:llamacpp-kotlin:0.4.0`, servido desde `backend/public/models/`) |
-| **Compatibilidad Accesibilidad** | Coexistencia nativa con **Android TalkBack** (`AccessibilityManager`), síntesis de voz `TextToSpeech` con `UtteranceProgressListener`, dictado por voz (`SpeechRecognition`) y controles físicos de volumen |
-| **Estado y versión** | MVP funcional verificado en hardware real (`Samsung Galaxy S24 Ultra`) · Versión `1.0.49` |
-| **Acceso global** | Cloudflare Quick Tunnel (`trycloudflare.com`, QUIC) con fallback SSH a `localhost.run` (`npm run tunnel`) + fallback LAN `http://192.168.1.5:3000` |
+| **Modo de IA** | **Híbrido** (Cloud `v1beta`: cascada de 4 modelos `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it` con *circuit breaker* · Local: `SmolVLM2-500M-Video-Instruct Q8_0 GGUF` `436.8 MB` + `mmproj` `108.8 MB` vía llama.cpp `io.github.ljcamargo:llamacpp-kotlin:0.4.0`, servido desde `backend/public/models/`) |
+| **Compatibilidad Accesibilidad** | Coexistencia nativa con **Android TalkBack** (`AccessibilityManager`), síntesis de voz `TextToSpeech` con `UtteranceProgressListener`, dictado por voz (`SpeechRecognition`) y controles físicos de volumen (`2x Subir Volumen` detiene alarma de caída) |
+| **Estado y versión** | MVP funcional verificado en hardware real (`Samsung Galaxy S24 Ultra`) · Versión `1.0.52` (`versionCode 10052`) |
+| **Acceso global** | Cloudflare Quick Tunnel (`trycloudflare.com`, `--protocol http2 --edge-ip-version 4`) con fallback SSH a `localhost.run` (`npm run tunnel`) + fallback LAN `http://192.168.1.3:3000` |
 | **Licencia** | `ISC` (declarada en `backend/package.json`) |
 
 <a id="s0-2"></a>
@@ -291,10 +294,11 @@ cd backend && npm run model:download
 ### 0.3 Demo y capturas
 
 El sistema cuenta con las siguientes pantallas e interacciones operativas implementadas en `frontend/src/pages/`:
-- **Registro accesible en 2 pasos con persistencia bidireccional** (`RegisterStep1Screen.tsx` y `RegisterStep2EmergencyScreen.tsx`): dictado por voz con micrófono por campo, conversión automática de fecha de nacimiento hablada a `DD/MM/AAAA`, cálculo automático de edad, validación hablada de contraseña al perder el foco (`onBlur`) y registro obligatorio de al menos un contacto de emergencia.
+- **Inicio de sesión y Registro accesible en 2 pasos** (`LoginScreen.tsx`, `RegisterStep1Screen.tsx` y `RegisterStep2EmergencyScreen.tsx`): autenticación real contra PostgreSQL + Argon2id + JWT (`sosApi.ts`), rechazo explícito `HTTP 401` (`GOOGLE_ACCOUNT_NO_PASSWORD`) si una cuenta de Google intenta entrar con contraseña, validadores estrictos (`frontend/utils/*` y `passwordValidator.ts` con `PASSWORD_MAX_LENGTH = 64` y detección de Bloq Mayús), dictado por voz por campo, cálculo automático de edad, y vías de alerta en Paso 2 (**Correo electrónico**: `Disponible`; **WhatsApp** y **SMS**: `Futura actualización`).
 - **Escáner Visual en tiempo real** (`VisualScannerScreen.tsx`): flujo de cámara trasera en vivo (`<video>`) con recuperación automática de cámara, modos **Leer texto** y **Describir objeto** compatibles con TalkBack, botones con estado **Leer / Pausar / Repetir**, captura mediante botón físico **Subir Volumen**, verificación proactiva de red y distinción de avisos `'offline'` (sin internet → IA local SmolVLM2) vs `'cloud_unavailable'` (nube no disponible). Endpoints `/api/vision/ocr-scan` y `/api/vision/describe`.
-- **Detección de Objetos / Guía peatonal** (`ObjectDetectionScreen.tsx`): envío continuo de fotogramas (`448px`, JPEG `0.58`) a `POST /api/vision/navigate` (solo Gemini cloud), indicación hablada no bloqueante, vibración de emergencia en riesgo `ALTO`, inicio con **Subir Volumen** y parada con **Bajar Volumen**; se cancela al salir de la app o cambiar de página y se bloquea sin internet.
-- **Despacho de Alerta SOS** (`SendingAlertScreen.tsx`, `AlertSentScreen.tsx`).
+- **Detección de Objetos / Guía peatonal** (`ObjectDetectionScreen.tsx`): captura **2 frames** (`384 px`, JPEG `0.52`, separados `600 ms`) cada **`6 s`** (`CAPTURE_INTERVAL_MS = 6000`, máx `10 RPM`) enviados a `POST /api/vision/navigate` (`imagenes_base64` e `imagen_base64`, timeout `14000 ms`, `QUOTA_BACKOFF_MS = 6500 ms`), cola **doble búfer TTS** (`runSpeechBatch`, `enqueueSpeechBatch`, `PHRASE_GAP_MS = 250 ms`) con interrupción inmediata ante `riesgo === 'ALTO'` o `DETENERSE` y frase de respaldo (`"Mantén precaución, actualizando vista."`). Inicio con **Subir Volumen** y parada con **Bajar Volumen**; se cancela al salir de la app o cambiar de página.
+- **Despacho de Alerta SOS** (`SendingAlertScreen.tsx`, `AlertSentScreen.tsx`): secuencia sin eco acústico (habla aviso con micrófono apagado → pitido `880 Hz` + vibración `140 ms` → enciende micrófono y arranca cuenta regresiva real de `10 s`), botón rojo central ampliado (`w-72 h-72`), y despacho real por correo SMTP con dirección geocodificada vía Nominatim. Removido el botón flotante tipo píldora `SOS` en `AppLayout.tsx` (se conserva tarjeta principal en `HomeScreen.tsx`).
+- **Panel Administrativo frontend (`/admin/*`)**: vistas `ResumenScreen`, `AuditoriaScreen`, `ComentariosScreen`, `ErroresScreen`, `ErrorDetalleScreen` y `CuentaScreen` con guarda `esAdmin.ts` (opera en modo `mock` por defecto con `adminMockData.ts` mientras no existan endpoints `/api/admin/*` en `backend/src/app.ts`).
 - **Auto-Actualizador OTA obligatorio** (`UpdateNotificationModal.tsx`): verifica `/api/app/latest-version`, descarga `AsistenteVisual.apk` mediante el `DownloadManager` nativo de Android y lanza el instalador del sistema.
 
 > ⚠️ **Por completar:** Capturas de pantalla o video demostrativo alojados en `docs/media/` para visualización estática en GitHub. <!-- TODO(readme): Agregar capturas PNG/GIF de las pantallas principales en docs/media/ -->
@@ -302,12 +306,12 @@ El sistema cuenta con las siguientes pantallas e interacciones operativas implem
 <a id="s0-4"></a>
 ### 0.4 Estado y versión
 
-- **Versión del APK y Frontend:** `1.0.49` (`frontend/package.json`, `frontend/src/version.ts`, `backend/public/updates/version.json`, actualizado `2026-11-12`).
+- **Versión del APK y Frontend:** `1.0.52` (`frontend/package.json`, `frontend/src/version.ts`, `frontend/android/app/build.gradle` con `versionCode 10052` / `versionName "1.0.52"`, `backend/public/updates/version.json`, actualizado `2026-11-18`).
 - **Versión del Backend:** `1.0.0` (`backend/package.json`).
-- **Modelo local publicado:** `smolvlm2-500m-q8` versión `6.0.0` (`version.json → localModel`).
-- **Estado de pruebas automatizadas (ejecución `2026-11-12`):**
-  - Backend (`npm test`, Vitest): `28/28 PASS` en 3 archivos (`integration/routes.test.ts` 19 · `unit/schema-integrity.test.ts` 6 · `unit/soft-delete.test.ts` 3).
-  - Frontend (`npx vitest run`, Vitest 5.1.0): **6 de 6 suites fallan en la fase de carga** con `TypeError: Cannot read properties of undefined (reading 'config')` en la línea `describe(...)`; los 37 casos declarados (`components` 3 · `HardwareControls` 6 · `InertialFallDetector` 4 · `passwordValidator` 6 · `voiceBirthDateParser` 11 · `VoiceIntentRouter` 7) no llegan a ejecutarse. Resultado real de PASS: `[DATO REAL REQUERIDO]` tras corregir la configuración del runner (deuda técnica `TD-TEST-01`).
+- **Modelo local publicado:** `smolvlm2-500m-q8` versión `6.0.0` (`SmolVLM2-500M-Video-Instruct-Q8_0.gguf` `436.8 MB` + `mmproj` `108.8 MB` en `version.json → localModel`).
+- **Estado de pruebas automatizadas (verificación `2026-11-18`):**
+  - Backend (`npm test`, Vitest): **`32/32 passed`** en `4` archivos (`unit/schema-integrity.test.ts` `6` · `unit/soft-delete.test.ts` `3` · `unit/vision-pipeline.test.ts` `3` · `integration/routes.test.ts` `20`).
+  - Frontend (`npx vitest run`, Vitest 5.1.0): **`7` suites / `47` casos declarados** (`admin.test.tsx` `8` · `components.test.tsx` `3` · `HardwareControls.test.ts` `6` · `InertialFallDetector.test.ts` `6` · `passwordValidator.test.ts` `6` · `voiceBirthDateParser.test.ts` `11` · `VoiceIntentRouter.test.ts` `7`) con bloqueo conocido de entorno Vitest/Vite (`TD-TEST-01`: `TypeError: Cannot read properties of undefined (reading 'config')` al cargar `describe(...)`). Resultado real de PASS tras corregir runner: `[DATO REAL REQUERIDO]`.
 
 [↑ Volver al índice](#toc)
 
@@ -337,8 +341,8 @@ Desarrollar e implementar un sistema móvil híbrido de asistencia visual y segu
 | ID | Objetivo específico | Métrica / Criterio de cumplimiento | Evidencia en el repositorio |
 | :--- | :--- | :--- | :--- |
 | **OBJ-01** | Implementar un módulo de autenticación accesible y registro en dos pasos con soporte de dictado por voz, OAuth2 nativo de Google y persistencia de estado ante retrocesos de navegación. | 100% de campos con entrada por voz, cálculo automático de edad y 0 pérdida de datos entre Paso 1 y Paso 2. | `RegisterStep1Screen.tsx`, `RegisterStep2EmergencyScreen.tsx`, `NativeGoogleAuthPlugin.kt`, `auth.service.ts` |
-| **OBJ-02** | Construir un motor de Escáner Visual (OCR y Descripción de Objetos) accionado por el botón físico de Subir Volumen con cadena de respaldo Gemini en la nube y conmutación automática a IA local sin internet, más una guía peatonal en tiempo real con Gemini. | Conmutación proactiva sin envío de fotograma fallido (`checkInternetStatus`), 1 modelo principal + 5 respaldos cloud con *circuit breaker*, ejecución local 100% offline con SmolVLM2 GGUF y guía `/navigate` con salida JSON validada por Zod. | `VisualScannerScreen.tsx`, `ObjectDetectionScreen.tsx`, `gemini.service.ts`, `vision.schema.ts`, `GemmaLocalVisionEngine.kt`, `ResilientModelDownloaderService.kt` |
-| **OBJ-03** | Desarrollar un servicio nativo Android en primer plano (`ForegroundService`) para detección de caídas mediante sensores inerciales y despacho de alertas SOS con ventana de cancelación de 10 segundos. | Disparo ante pico de aceleración $\ge 2.7\text{ G}$ seguido de reposo, ventana de cancelación de $10\text{ s}$ y envío de correo SMTP con coordenadas GPS. | `InertialFallForegroundService.kt`, `InertialFallDetector.ts`, `sos.service.ts`, `email.adapter.ts` |
+| **OBJ-02** | Construir un motor de Escáner Visual (OCR y Descripción de Objetos) accionado por el botón físico de Subir Volumen con cadena de respaldo en la nube y conmutación automática a IA local sin internet, más una guía peatonal en tiempo real. | Conmutación proactiva sin envío de fotograma fallido (`checkInternetStatus`), cascada de 4 modelos cloud de alta cuota con *circuit breaker* (`7500 ms` por intento), ejecución local 100% offline con SmolVLM2-500M GGUF (`436.8 MB` + `mmproj` `108.8 MB`) y guía `/navigate` con `indicaciones_secuenciales` (2 oraciones breves) y cola doble búfer TTS. | `VisualScannerScreen.tsx`, `ObjectDetectionScreen.tsx`, `gemini.service.ts`, `vision.service.ts`, `vision.schema.ts`, `GemmaLocalVisionEngine.kt`, `ResilientModelDownloaderService.kt` |
+| **OBJ-03** | Desarrollar un servicio nativo Android en primer plano (`ForegroundService`) para detección de caídas 24/7 mediante sensores inerciales y despacho de alertas SOS con ventana de cancelación de 10 segundos. | Detección con 3 patrones biomecánicos + fallback angular sin giroscopio + pausa de `850 ms`, alarma nativa (`STREAM_ALARM` 90%, `ToneGenerator`, TTS, `FullScreenIntent`, detención `2x Subir Volumen`), ventana de $10\text{ s}$ y envío de correo SMTP con coordenadas GPS y dirección Nominatim. | `InertialFallForegroundService.kt`, `InertialFallDetector.ts`, `HardwareControlsPlugin.kt`, `SendingAlertScreen.tsx`, `sos.service.ts`, `mailer.service.ts` |
 | **OBJ-04** | Garantizar la integridad referencial, trazabilidad de auditoría y política de borrado lógico (`soft-delete`) en una base de datos relacional PostgreSQL en Tercera Forma Normal (3FN). | 21 entidades normalizadas en Prisma, 0 borrados físicos en usuarios y contactos de emergencia (`eliminado_en`), y bitácora JSON en `logs_auditoria`. | `backend/prisma/schema.prisma`, `soft-delete.test.ts`, `schema-integrity.test.ts` |
 | **OBJ-05** | Optimizar la experiencia de usuario para coexistir sin colisiones auditivas con Android TalkBack y proveer lectura fluida en español sin deletreo robótico de siglas. | Silenciado de eventos `onFocus` redundantes, `UtteranceProgressListener` síncrono y normalizador fonético anti-deletreo en `HardwareControlsPlugin.kt`. | `VoiceEngine.ts`, `HardwareControlsPlugin.kt`, `ToastContext.tsx` |
 
@@ -349,7 +353,7 @@ El siguiente diagrama conceptual resume los dominios cubiertos por el sistema:
 
 ```mermaid
 mindmap
-  root(("tesis_asistente v1.0.49"))
+  root(("tesis_asistente v1.0.52"))
     Accesibilidad y Voz
       Coexistencia con TalkBack
       Dictado por voz por campo
@@ -358,29 +362,31 @@ mindmap
     Visión con IA Híbrida
       OCR Contextual de Texto
       Descripción de Objetos VQA
-      Guía peatonal Gemini navigate
-      Cascada Cloud por cuota con circuit breaker
+      Guía peatonal 2 frames y TTS doble búfer
+      Cascada Cloud 4 modelos con circuit breaker
       IA Local SmolVLM2 GGUF llama.cpp
     Seguridad y Emergencias SOS
-      Servicio nativo detección de caídas
+      Servicio nativo 24/7 3 patrones biomecánicos
+      Alarma STREAM_ALARM y 2x Subir Volumen
       Ventana de cancelación 10s
-      Notificación por Correo SMTP
-      Geolocalización GPS
+      Correo SMTP con geocodificación Nominatim
     Persistencia y Gobernanza
-      PostgreSQL 21 tablas 3FN
+      PostgreSQL 21 tablas 3FN y migración inicial
       Borrado lógico soft-delete
-      Auditoría de sesiones y escaneos
+      Panel Admin frontend modo mock
       Auto-actualización OTA obligatoria
 ```
-*Leyenda: Mapa conceptual de los cuatro pilares funcionales implementados en la versión `1.0.49`.*
+*Leyenda: Mapa conceptual de los cuatro pilares funcionales implementados en la versión `1.0.52`.*
 
 - **Incluye:**
   - Aplicación móvil Android (`com.tesis.asistente`) con componentes nativos en Kotlin (`HardwareControlsPlugin`, `NativeGoogleAuthPlugin`, `InertialFallForegroundService`, `GemmaLocalVisionEngine`, `ResilientModelDownloaderService`).
-  - Backend RESTful con Fastify, validación con Zod, autenticación JWT + Argon2id + Google ID Token, y persistencia en PostgreSQL.
-  - Despacho real de alertas SOS por **Correo Electrónico (SMTP / Nodemailer)**.
-  - Distribución y auto-actualización obligatoria de APK y del modelo local vía túnel global HTTPS o red local (`build-apk.mjs` + `/api/app/latest-version` + `backend/public/models/`).
+  - Backend RESTful con Fastify, validación con Zod, autenticación real PostgreSQL + Argon2id + JWT + Google ID Token, y persistencia en PostgreSQL.
+  - Despacho real de alertas SOS exclusivo por **Correo Electrónico (SMTP / Nodemailer)** desde la cuenta del sistema (`javicsoftcode@gmail.com`) con geocodificación inversa OpenStreetMap Nominatim.
+  - Panel Administrativo frontend (`/admin/*`) en modo `mock` por defecto (`adminMockData.ts`) preparado para futura integración `/api/admin/*`.
+  - Distribución y auto-actualización obligatoria de APK y del modelo local vía túnel global HTTPS (`--protocol http2 --edge-ip-version 4`) o red local (`build-apk.mjs` + `/api/app/latest-version` + `backend/public/models/`).
 - **Excluye (Fuera del alcance de producción actual):**
-  - Integración productiva con pasarelas pagadas de **WhatsApp Cloud API** y **SMS Gateway** (declaradas explícitamente en base de datos y UI como *"No disponible"* / *"Fase de integración piloto"*).
+  - Integración productiva con pasarelas pagadas de **WhatsApp Cloud API** y **SMS Gateway** (declaradas en `RegisterStep2EmergencyScreen.tsx` como *"Futura actualización"* y registradas en BD como `NO_IMPLEMENTADO_PROD`).
+  - Endpoints de servidor `/api/admin/*` en `backend/src/app.ts` (el panel `/admin/*` opera con datos simulados `adminMockData.ts` por defecto).
   - Despliegue en iOS / App Store (el puente nativo está especializado en Android, minSdk 24 – targetSdk 36).
   - Guía peatonal offline: la Detección de Objetos requiere internet (Gemini cloud); el VLM local no cumple la latencia por frame requerida.
 
@@ -389,8 +395,8 @@ mindmap
 
 - **Supuestos:** El usuario dispone de un teléfono inteligente Android con cámara trasera funcional, altavoz/auriculares, sensores inerciales (acelerómetro y giroscopio) y motor de síntesis de voz de Google instalado.
 - **Restricciones:**
-  - El modelo local debe caber en RAM móvil y responder en segundos: se descartaron Gemma 3 12B/4B (≈10 min por inferencia / OOM) y Qwen3-VL-2B, adoptando **SmolVLM2-500M Q8_0 GGUF (~520 MB: 436,808,704 + 108,785,184 bytes)**, que no se empaqueta en el APK sino que se descarga tras la instalación.
-  - La capa cloud usa el **Free Tier** de Google AI Studio (15 RPM / 250K TPM / 500 RPD en modelos *lite*; 5 RPM / 20 RPD en Flash), lo que obliga a cascada de modelos y *circuit breaker*.
+  - El modelo local debe caber en RAM móvil y responder en segundos: se descartaron Gemma 3 12B/4B (≈10 min por inferencia / OOM) y Qwen3-VL-2B, adoptando **SmolVLM2-500M-Video-Instruct Q8_0 GGUF** (`436.8 MB` + `mmproj` `108.8 MB`), que no se empaqueta en el APK sino que se descarga tras la instalación (`ResilientModelDownloaderService` / `download-gemma-model.mjs`).
+  - La capa cloud usa el **Free Tier** de Google AI Studio (15 RPM / 500 RPD en modelos *lite*; `gemma-4-26b-a4b-it` y `gemma-4-31b-it` con 16K TPM), lo que obliga a cascada de 4 modelos de alta cuota, *circuit breaker* y límite de `10 RPM` (`CAPTURE_INTERVAL_MS = 6000`) con `2` frames ligeros (`384 px`, JPEG `0.52`) en guía peatonal.
   - El acceso global depende de un *Quick Tunnel* efímero: cada reinicio cambia la URL y obliga a recompilar el APK.
 - **Dependencias externas:** API de Google AI Studio (`generativelanguage.googleapis.com`), Cloudflare Quick Tunnel / `localhost.run`, HuggingFace (`ggml-org/SmolVLM2-500M-Video-Instruct-GGUF`) como origen alterno del modelo local, Google Play Services Auth y servidor SMTP.
 
@@ -399,7 +405,7 @@ mindmap
 
 | ID | Indicador | Fórmula | Meta | Valor actual verificado |
 | :--- | :--- | :--- | :--- | :--- |
-| **KPI-01** | Cobertura de casos de prueba automatizados | $\frac{\text{Tests exitosos}}{\text{Tests totales}} \times 100$ | $100\%$ | Backend $100\%$ (`28/28`) · Frontend no medible: 6 suites fallan al cargar (`[DATO REAL REQUERIDO]`) |
+| **KPI-01** | Cobertura de casos de prueba automatizados | $\frac{\text{Tests exitosos}}{\text{Tests totales}} \times 100$ | $100\%$ | Backend $100\%$ (`32/32 passed` en 4 archivos) · Frontend: `7` suites / `47` casos declarados con bloqueo Vitest/Vite (`TD-TEST-01`) |
 | **KPI-02** | Continuidad operativa del Escáner Visual sin internet | Disponibilidad de lectura OCR y objetos en modo avión | $100\%$ | Conmutación a SmolVLM2-500M local (requiere modelo descargado previamente); tasa medida `[DATO REAL REQUERIDO]` |
 | **KPI-03** | Cumplimiento de ventana de cancelación SOS | Rechazo de cancelaciones con $\Delta t > 10\text{ s}$ | $100\%$ | $100\%$ (`409 CANCEL_WINDOW_EXPIRED` verificado en tests) |
 | **KPI-04** | Latencia de inferencia visual en la nube | Tiempo desde envío de frame hasta respuesta del backend | $\le 4.5\text{ s}$ | Inferencia Gemini $\approx 1.1\text{–}1.4\text{ s}$ (`gemini-3.1-flash-lite` / `gemini-3-flash-preview`); túnel con imagen ~90 KB: `1,208 ms` primer frame, `380–390 ms` siguientes (consola, `2026-11-12`). $P_{95}$ formal `[DATO REAL REQUERIDO]` |
@@ -475,11 +481,12 @@ flowchart TB
     classDef db fill:#fef3c7,stroke:#d97706,color:#0f172a;
 
     subgraph Frontend["Aplicación Móvil (React 19 + Capacitor 8)"]
-        M_IAM["MOD-01: Autenticación y Registro 2 Pasos"]:::ui
+        M_IAM["MOD-01: Autenticación Real y Registro 2 Pasos"]:::ui
         M_SCAN["MOD-02: Escáner Visual (OCR + Objetos)"]:::ui
         M_NAV["MOD-03: Detección de Objetos / Guía peatonal"]:::ui
         M_SOS["MOD-04: Emergencias SOS y Contactos"]:::ui
         M_VOICE["MOD-05: Motor de Voz, Háptica y OTA"]:::ui
+        M_ADM["MOD-06: Panel Admin (/admin/*, modo mock)"]:::ui
     end
 
     subgraph AndroidBridge["Puente Nativo Android (Kotlin 2.3, targetSdk 36)"]
@@ -522,19 +529,22 @@ flowchart TB
 
 | ID | Módulo | Responsabilidad principal | Estado | RF relacionados |
 | :--- | :--- | :--- | :--- | :--- |
-| **MOD-01** | Identidad y Registro Accesible (`auth`) | Registro en 2 pasos, login con credenciales o Google OAuth2 nativo, hash Argon2id y emisión de JWT. | 🟢 Implementado | `RF-01`, `RF-02`, `RF-03` |
-| **MOD-02** | Escáner Visual Híbrido (`vision`) | Modos Leer texto / Describir objeto, botones Leer / Pausar / Repetir, botón Subir Volumen, OCR y VQA con cascada Gemini y fallback local SmolVLM2-500M sin internet. | 🟢 Implementado | `RF-04`, `RF-05`, `RF-06`, `RF-07` |
-| **MOD-03** | Detección de Objetos / Guía peatonal (`GUIA_CAMINO`) | Guía continua en tiempo real solo con Gemini cloud (`POST /api/vision/navigate`): sectores izquierdo/centro/derecho, distancia estimada, riesgo `BAJO/MEDIO/ALTO`, acción `RECTO/IZQUIERDA/DERECHA/DETENERSE`, indicación hablada; Subir Volumen inicia, Bajar Volumen detiene; bloqueada sin internet. | 🟢 Implementado | `RF-08` |
-| **MOD-04** | Emergencias SOS y Contactos (`sos`, `contacts`) | CRUD con borrado lógico de contactos, detección inercial de caídas ($\ge 2.7\text{ G}$), ventana de cancelación de 10 s y envío de correo SOS. | 🟢 Implementado | `RF-09`, `RF-10`, `RF-11` |
-| **MOD-05** | Voz, Accesibilidad y Actualización OTA | Motor TTS con normalización anti-deletreo, coexistencia con TalkBack, vibración háptica y actualización obligatoria de APK. | 🟢 Implementado | `RF-12`, `RF-13` |
+| **MOD-01** | Identidad y Registro Accesible (`auth`) | Registro en 2 pasos, login real contra PostgreSQL (`sosApi.ts`), Google OAuth2 nativo, rechazo `GOOGLE_ACCOUNT_NO_PASSWORD` (`HTTP 401`), validadores estrictos (`frontend/utils/*` + `passwordValidator.ts` máx. 64 chars + Bloq Mayús), hash Argon2id y JWT. | 🟢 Implementado | `RF-01`, `RF-02`, `RF-03` |
+| **MOD-02** | Escáner Visual Híbrido (`vision`) | Modos Leer texto / Describir objeto, botones Leer / Pausar / Repetir, botón Subir Volumen, OCR y VQA con cascada de 4 modelos cloud de alta cuota y fallback local SmolVLM2-500M GGUF sin internet. | 🟢 Implementado | `RF-04`, `RF-05`, `RF-06`, `RF-07` |
+| **MOD-03** | Detección de Objetos / Guía peatonal (`GUIA_CAMINO`) | Guía continua en tiempo real con cascada cloud (`POST /api/vision/navigate`): captura 2 frames (`384 px`, JPEG `0.52`, `600 ms`) cada `6 s` (`10 RPM`), `indicaciones_secuenciales` (2 oraciones breves) y cola doble búfer TTS (`PHRASE_GAP_MS = 250 ms`); Subir Volumen inicia, Bajar Volumen detiene. | 🟢 Implementado | `RF-08` |
+| **MOD-04** | Emergencias SOS y Contactos (`sos`, `contacts`) | Contactos sincronizados con PostgreSQL (`GET/POST/PUT/DELETE /api/contacts`, borrado lógico), detección inercial 24/7 con 3 patrones biomecánicos, alarma nativa `STREAM_ALARM` + `2x Subir Volumen`, ventana de 10 s y envío SMTP real + Nominatim. | 🟢 Implementado | `RF-09`, `RF-10`, `RF-11` |
+| **MOD-05** | Voz, Accesibilidad y Actualización OTA | Motor TTS con normalización anti-deletreo, coexistencia con TalkBack, permisos de arranque (`requestStartupPermissions`), vibración háptica y actualización obligatoria de APK (`versionCode 10052`). | 🟢 Implementado | `RF-12`, `RF-13` |
+| **MOD-06** | Panel Administrativo Frontend (`/admin/*`) | Vistas `ResumenScreen`, `AuditoriaScreen`, `ComentariosScreen`, `ErroresScreen`, `ErrorDetalleScreen`, `CuentaScreen` y guarda `esAdmin.ts`. Opera en modo `mock` por defecto (`adminMockData.ts`) al no existir endpoints `/api/admin/*` en `backend/src/app.ts`. | 🟡 Mock Frontend | — |
 
 <a id="s3-2"></a>
 ### 3.2 Identidad, autenticación y autorización (IAM)
 
-Implementado en `backend/src/modules/auth/` y `frontend/src/pages/LoginScreen.tsx`, `RegisterStep1Screen.tsx`, `RegisterStep2EmergencyScreen.tsx`:
+Implementado en `backend/src/modules/auth/`, `frontend/src/core/api/sosApi.ts`, `frontend/src/context/AppContext.tsx` y `frontend/src/pages/LoginScreen.tsx`, `RegisterStep1Screen.tsx`, `RegisterStep2EmergencyScreen.tsx`:
+- **Autenticación real (sin login ficticio):** Todas las credenciales se validan contra PostgreSQL + Argon2id + JWT; las cuentas creadas con Google (`google_sub`, `password_hash = null`) que intentan iniciar sesión manualmente con correo y contraseña reciben `HTTP 401` con `code: 'GOOGLE_ACCOUNT_NO_PASSWORD'` indicando presionar «Continuar con Google».
+- **Validadores estrictos:** `frontend/utils/` (`emailValidator.ts`, `nameValidator.ts`, `phoneValidator.ts`, `birthDateValidator.ts`, `relationshipValidator.ts`, `contactValidator.ts`, `primaryContact.ts`) y `frontend/src/core/utils/passwordValidator.ts` (`PASSWORD_MAX_LENGTH = 64`, rechazo de contraseñas solo con espacios, y detección de **Bloq Mayús** en `LoginScreen.tsx` y `RegisterStep1Screen.tsx`).
 - **Registro transaccional:** Crea en una sola transacción Prisma (`prisma.$transaction`) el registro en `usuarios`, su perfil en `configuraciones_usuario` y opcionalmente sus `contactos_emergencia` iniciales, además de registrar el evento en `logs_auditoria`.
 - **Autenticación dual:** Soporta correo + contraseña (verificada con **Argon2id**) y autenticación nativa con cuenta de Google (`google_sub`) mediante `NativeGoogleAuthPlugin.kt`.
-- **Protección de rutas:** Decorador `app.authenticate` en Fastify (`@fastify/jwt`) y componente `ProtectedRoute` en React Router v7.
+- **Protección de rutas:** Decorador `app.authenticate` en Fastify (`@fastify/jwt`), `ProtectedRoute` en React Router v7 y guarda administrativa `AdminRoute` / `SoloUsuarioRoute` (`esAdmin.ts`) para `/admin/*`.
 
 <a id="s3-3"></a>
 ### 3.3 Entidades maestras
@@ -551,16 +561,17 @@ Pobladas automáticamente mediante `backend/prisma/seed.ts` sobre el esquema Pos
 <a id="s3-4"></a>
 ### 3.4 Procesamiento transaccional y flujo de negocio
 
-- **Despacho SOS (`SosService.dispatch`):** Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), recupera los contactos activos del usuario, genera registros en `notificaciones` para los canales disponibles en producción (`CORREO`), envía el correo HTML con enlace a Google Maps y guarda la evidencia en `intentos_notificacion`.
-- **Cancelación SOS (`SosService.cancel`):** Verifica que el usuario sea propietario de la alerta (control anti-BOLA) y calcula $\Delta t = t_{\text{actual}} - t_{\text{creación}}$. Si $\Delta t \le 10000\text{ ms}$, cambia el estado a `CANCELADA`; si $\Delta t > 10000\text{ ms}$, rechaza con código `409 Conflict` (`CANCEL_WINDOW_EXPIRED`).
+- **Despacho SOS (`SosService.dispatch` en `sos.service.ts` / `sos.routes.ts`):** `POST /api/sos/dispatch` admite JWT o respaldo por `correo_usuario` + `contactos_respaldo` para garantizar despacho en emergencias aunque expire el token. Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), ejecuta envío real exclusivo por **Correo Electrónico (SMTP Nodemailer)** desde la cuenta del sistema (`javicsoftcode@gmail.com`) con geocodificación inversa **OpenStreetMap Nominatim** (calle/sector, cantón/ciudad, provincia, país), hora Ecuador y enlace Google Maps; WhatsApp y SMS permanecen como trazas `NO_IMPLEMENTADO_PROD`.
+- **Cancelación SOS (`SosService.cancel` en `sos.routes.ts`):** Protegido con `app.authenticate`. Verifica propiedad de la alerta (anti-BOLA) y calcula $\Delta t = t_{\text{actual}} - t_{\text{creación}}$. Si $\Delta t \le 10000\text{ ms}$, cambia el estado a `CANCELADA`; si $\Delta t > 10000\text{ ms}$, rechaza con `409 Conflict` (`CANCEL_WINDOW_EXPIRED`).
+- **Contactos de emergencia (`ContactsService`):** Sincronizados con PostgreSQL (`GET/POST/PUT/DELETE /api/contacts`). En `RegisterStep2EmergencyScreen.tsx`, las vías de alerta muestran **Correo electrónico** (`Disponible`), mientras **WhatsApp** y **SMS** muestran `Futura actualización`. En la navegación global, se removió el botón flotante tipo píldora `SOS` en `AppLayout.tsx`, manteniendo la tarjeta principal en `HomeScreen.tsx`.
 
 <a id="s3-5"></a>
 ### 3.5 Integraciones y componentes especializados
 
-- **Google Gemini Vision API (`v1beta`):** Integrada en `backend/src/modules/vision/gemini.service.ts` mediante cabecera `x-goog-api-key`; modelo principal `GEMINI_MODEL=gemini-3.1-flash-lite` + 5 respaldos (`GEMINI_FALLBACK_MODELS`) con *circuit breaker* en memoria (detalle completo en la [Sección 7](#s7)).
-- **IA local on-device (SmolVLM2-500M Q8_0 GGUF):** Ejecutada por `GemmaLocalVisionEngine.kt` sobre llama.cpp (`io.github.ljcamargo:llamacpp-kotlin:0.4.0`, `librnllama`) e invocada desde `HardwareControlsPlugin.kt` (`analyzeImageOffline`, `checkOrSyncLocalModel`, `getLocalModelDownloadProgress`). La descarga la gestiona `ResilientModelDownloaderService.kt` (túnel global → HuggingFace → LAN). Google ML Kit ya **no** forma parte del build (`build.gradle` sin dependencias `com.google.mlkit`); persiste la dependencia heredada `com.google.mediapipe:tasks-genai:0.10.20` de la etapa Gemma.
-- **Túnel global (`backend/scripts/start-tunnel.mjs`):** Cloudflare Quick Tunnel con reintentos y fallback SSH a `localhost.run`; la URL activa se escribe en `backend/public/updates/active-tunnel-url.txt`.
-- **Nodemailer SMTP (`email.adapter.ts`):** Despacho de alertas de emergencia con modo de simulación seguro cuando no se configuran credenciales SMTP externas.
+- **Google Gemini & Gemma 4 Vision API (`v1beta`):** Integrada en `backend/src/modules/vision/gemini.service.ts` mediante cabecera `x-goog-api-key`; cascada de **4 modelos cloud de alta cuota**: `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` (con `thinkingConfig: { thinkingLevel: 'MINIMAL' }` y `maxOutputTokens >= 380`) → `gemma-4-31b-it`, timeout por intento de `7500 ms`, reporte de `latencyMs` y *circuit breaker* en memoria (detalle completo en la [Sección 7](#s7)).
+- **IA local on-device (SmolVLM2-500M-Video-Instruct Q8_0 GGUF):** `436.8 MB` + `mmproj` `108.8 MB`, ejecutada por `GemmaLocalVisionEngine.kt` sobre llama.cpp (`io.github.ljcamargo:llamacpp-kotlin:0.4.0`, `librnllama`) e invocada desde `HardwareControlsPlugin.kt` (`analyzeImageOffline`, `checkOrSyncLocalModel`, `getLocalModelDownloadProgress`). La descarga la gestiona `ResilientModelDownloaderService.kt` / `download-gemma-model.mjs` (túnel global → HuggingFace → LAN). Google ML Kit ya **no** forma parte del build (`build.gradle` sin dependencias `com.google.mlkit`); persiste la dependencia heredada `com.google.mediapipe:tasks-genai:0.10.20` de la etapa Gemma.
+- **Túnel global (`backend/scripts/start-tunnel.mjs`):** Cloudflare Quick Tunnel configurado con `--protocol http2 --edge-ip-version 4` (ya no usa QUIC por defecto en Windows) con reintentos y fallback SSH a `localhost.run`; la URL activa se escribe en `backend/public/updates/active-tunnel-url.txt`.
+- **Nodemailer SMTP + Nominatim (`mailer.service.ts`):** Despacho de alertas de emergencia por correo desde `javicsoftcode@gmail.com` con geocodificación inversa OpenStreetMap Nominatim (timeout `2500 ms`), y modo de simulación seguro cuando no se configuran credenciales SMTP externas.
 
 <a id="s3-6"></a>
 ### 3.6 Trazabilidad, auditoría y notificaciones
@@ -601,9 +612,9 @@ Esta sección fundamenta teóricamente la solución propuesta, los estándares i
 
 | Componente | Opción seleccionada | Alternativas descartadas | Motivo técnico de la selección |
 | :--- | :--- | :--- | :--- |
-| **Motor IA Local en el Teléfono** | **SmolVLM2-500M-Video-Instruct Q8_0 GGUF (~520 MB) vía llama.cpp, descargado tras la instalación** | Gemma 4 26B / 31B local (~16–20 GB); Gemma 3 12B / 4B GGUF (≈10 min por inferencia u `OutOfMemory`); Qwen3-VL-2B; ML Kit `.tflite` + HSV (solo etiquetas, sin descripción en lenguaje natural) | SmolVLM2-500M es un VLM real (texto + imagen → descripción en español) con huella de memoria y latencia compatibles con un teléfono; los modelos mayores resultaron inviables en hardware real y ML Kit no generaba descripciones útiles. |
-| **Motor IA en la Nube** | **`gemini-3.1-flash-lite` + 5 respaldos ordenados por cuota Free Tier + circuit breaker** | Un único modelo sin respaldo; orden por "potencia" (Flash primero); Gemini Live | Los modelos *lite* ofrecen 15 RPM / 500 RPD frente a 5 RPM / 20 RPD de los Flash; ponerlos primero evita agotar cuota. El *circuit breaker* salta en 0 ms modelos con 429/503 recientes. Gemini Live es una API de streaming de audio bidireccional, no apta para el JSON espacial por frame. |
-| **Guía peatonal** | **Gemini cloud por frame (`/api/vision/navigate`) con pipeline TTS no bloqueante** | VLM local por frame; detección clásica (YOLO) sin razonamiento espacial | La guía exige razonamiento espacial y respuestas en ~1–1.5 s; el VLM local no alcanza esa latencia por frame. |
+| **Motor IA Local en el Teléfono** | **SmolVLM2-500M-Video-Instruct Q8_0 GGUF (`436.8 MB` + `mmproj` `108.8 MB`) vía llama.cpp, descargado tras la instalación** | Gemma 4 26B / 31B local (~16–20 GB); Gemma 3 12B / 4B GGUF (≈10 min por inferencia u `OutOfMemory`); Qwen3-VL-2B; ML Kit `.tflite` + HSV (solo etiquetas, sin descripción en lenguaje natural) | SmolVLM2-500M es un VLM real (texto + imagen → descripción en español) con huella de memoria y latencia compatibles con un teléfono; los modelos mayores resultaron inviables en hardware real y ML Kit no generaba descripciones útiles. |
+| **Motor IA en la Nube** | **Cascada de 4 modelos cloud de alta cuota (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`) + circuit breaker** | Un único modelo sin respaldo; orden por "potencia" (Flash primero); Gemini Live | Los modelos *lite* y Gemma 4 de alta cuota evitan agotar RPM/RPD rápidamente. El *circuit breaker* salta en 0 ms modelos con 429/503 recientes; `gemma-4-26b-a4b-it` usa `thinkingLevel: 'MINIMAL'` y `maxOutputTokens >= 380`. |
+| **Guía peatonal** | **Cascada cloud (`/api/vision/navigate`) con 2 frames (`384 px`, JPEG `0.52`, `600 ms`) cada `6 s` + cola doble búfer TTS (`PHRASE_GAP_MS = 250 ms`)** | VLM local por frame; detección clásica (YOLO) sin razonamiento espacial; 1 frame cada 5 s | 2 frames consecutivos permiten inferir dirección/acercamiento, el ritmo de `6 s` (`10 RPM`) respeta 15 RPM y 16K TPM, y la cola doble búfer TTS encadena 2 oraciones breves (`indicaciones_secuenciales`) interrumpiendo al instante en riesgo `ALTO` o `DETENERSE`. |
 | **Disparador de Captura Visual** | **Botón físico `KEYCODE_VOLUME_UP` interceptado en `MainActivity.kt`** | Botón únicamente táctil en pantalla o comando de voz continuo | Una persona no vidente sostiene el teléfono apuntando al objeto; presionar el botón físico lateral de volumen es ergonómico, inmediato y no sufre falsos disparos por ruido ambiental. |
 | **Framework Backend** | **Fastify `5.2.1` + TypeScript + Zod** | Express.js sin tipado estricto | Menor sobrecarga por petición, soporte nativo de esquemas y serialización rápida con límite de payload controlado (`10 MB` para imágenes Base64). |
 
@@ -612,8 +623,8 @@ Esta sección fundamenta teóricamente la solución propuesta, los estándares i
 
 - **Verificación proactiva de conectividad antes de capturar (`checkInternetStatus` + `/api/vision/status`):** Evita que el usuario ciego tome una fotografía y deba esperar un timeout de red para recién enterarse de que no hay internet. La aplicación evalúa el estado de red al abrir el escáner y ante cambios de Wi-Fi/datos, anunciando por Toast hablado el paso al modelo local y respetando una pausa de $1.2\text{ s}$ al terminar de hablar.
 - **Normalizador fonético anti-deletreo en Android TTS:** Los motores OCR suelen devolver textos de envases en MAYÚSCULAS (`"500 ML"`, `"UNEMI"`), lo que provoca que el sintetizador de voz de Android los deletree letra por letra como siglas. El preprocesador `normalizeTextForFluentSpeech` transforma secuencias en mayúsculas a minúsculas naturales y expande unidades (`ml` → `mililitros`, `gr` → `gramos`), logrando una lectura fluida.
-- **Pipeline de guía con TTS no bloqueante:** En `ObjectDetectionScreen.tsx` el siguiente frame se captura y envía mientras se habla la indicación anterior, y el primer frame sale en paralelo al anuncio "Guía iniciada". Así la latencia percibida deja de ser la suma red + inferencia + voz.
-- **Pagar el tier de Google AI Studio no reduce la latencia:** El plan de pago solo eleva RPM/TPM/RPD. La latencia percibida = subida de red móvil + túnel Cloudflare + inferencia Gemini (~1.1–1.4 s) + duración física del TTS (~2.5–3.2 s por frase de 8–10 palabras). El pago sí eliminaría los rebotes 429 por cuota agotada (ver [7.10](#s7-10)).
+- **Pipeline de guía con cola doble búfer TTS (`runSpeechBatch`, `enqueueSpeechBatch`):** En `ObjectDetectionScreen.tsx` cada ciclo (`CAPTURE_INTERVAL_MS = 6000`, máx `10 RPM`) captura **2 frames** (`384 px`, JPEG `0.52`, separados `600 ms`) y envía `imagenes_base64` e `imagen_base64` (timeout `14000 ms`, `QUOTA_BACKOFF_MS = 6500 ms`). El backend devuelve `indicaciones_secuenciales` (exactamente 2 oraciones breves, con respaldo `buildSequentialGuidance()` y parser JSON tolerante a preámbulos de Gemma 4). La cola doble búfer TTS (`PHRASE_GAP_MS = 250 ms`) interrumpe de inmediato ante `riesgo === 'ALTO'` o transición a `DETENERSE` y encadena sin silencios en el resto, con frase de respaldo offline/error transitorio (`"Mantén precaución, actualizando vista."`).
+- **Pagar el tier de Google AI Studio no reduce la latencia:** El plan de pago solo eleva RPM/TPM/RPD. La latencia percibida = subida de red móvil + túnel Cloudflare + inferencia cloud + duración física del TTS. El pago sí eliminaría los rebotes 429 por cuota agotada (ver [7.10](#s7-10)).
 
 [↑ Volver al índice](#toc)
 
@@ -669,16 +680,16 @@ Esta sección detalla todas las tecnologías, librerías y versiones exactas ext
 
 | Tecnología / Modelo | Versión / Artefacto | Modo | Rol en el sistema | Licencia |
 | :--- | :--- | :--- | :--- | :--- |
-| **Google Gemini 3.1 Flash Lite** | `gemini-3.1-flash-lite` (`v1beta`) | Cloud API (Principal) | OCR contextual, descripción de objetos y guía peatonal JSON (`/navigate`); inferencia medida ~1.1–1.4 s; Free Tier 15 RPM / 250K TPM / 500 RPD. | Términos Google AI Studio |
-| **Cadena de Respaldo Gemini** | `gemini-3.5-flash-lite` (15 RPM / 500 RPD) → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3-flash-preview` (5 RPM / 20 RPD c/u) → `gemini-flash-lite-latest` | Cloud API (Fallback) | Rotación automática ante `429`, `503`, timeouts (5.5 s) o errores de red, con *circuit breaker* (15 min cuota diaria / 35 s RPM / 20 s otros). Cuota de `gemini-flash-lite-latest`: `[DATO REAL REQUERIDO]`. | Términos Google AI Studio |
-| **SmolVLM2-500M-Video-Instruct Q8_0** | `SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (436,808,704 B) + `mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (108,785,184 B) · `modelId smolvlm2-500m-q8` v`6.0.0` | Local On-Device (descarga post-instalación, servido desde `backend/public/models/`) | OCR/VQA sin internet en el Escáner Visual vía llama.cpp (`n_ctx 2048`, `n_batch 512`, `n_predict 72`, `temperature 0.2`, 4–6 hilos CPU). | Apache-2.0 (HuggingFaceTB SmolVLM2) `[DATO REAL REQUERIDO: confirmar]` |
+| **Google Gemini 3.1 Flash Lite** | `gemini-3.1-flash-lite` (`v1beta`) | Cloud API (Principal) | OCR contextual, descripción de objetos y guía peatonal JSON (`/navigate`); timeout `7500 ms` por intento con `latencyMs` reportado. | Términos Google AI Studio |
+| **Cadena de Respaldo Cloud (4 modelos alta cuota)** | `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` (`thinkingConfig: { thinkingLevel: 'MINIMAL' }`, `maxOutputTokens >= 380`) → `gemma-4-31b-it` | Cloud API (Fallback) | Rotación automática ante `429`, `503`, timeouts (`7500 ms`) o errores de red, con *circuit breaker* en memoria y parser JSON tolerante a preámbulos de Gemma 4. | Términos Google AI Studio |
+| **SmolVLM2-500M-Video-Instruct Q8_0** | `SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (`436.8 MB` / 436,808,704 B) + `mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (`108.8 MB` / 108,785,184 B) · `modelId smolvlm2-500m-q8` v`6.0.0` | Local On-Device (descarga post-instalación vía `ResilientModelDownloaderService` / `download-gemma-model.mjs`, servido desde `backend/public/models/`) | OCR/VQA sin internet en el Escáner Visual vía llama.cpp (`n_ctx 2048`, `n_batch 512`, `n_predict 72`, `temperature 0.2`, 4–6 hilos CPU). | Apache-2.0 (HuggingFaceTB SmolVLM2) `[DATO REAL REQUERIDO: confirmar]` |
 
 <a id="s5-5"></a>
 ### 5.5 Infraestructura y DevOps
 
-- **Compilador y Empaquetador OTA (`frontend/scripts/build-apk.mjs`):** Script automatizado en Node.js que incrementa la versión semántica en `frontend/package.json` y `frontend/src/version.ts`, compila el bundle de producción con Vite, sincroniza assets con Capacitor (`npx cap sync android`), invoca Gradle (`gradlew.bat assembleDebug`) con JDK 17 local y publica el binario resultante en `backend/public/updates/AsistenteVisual.apk` actualizando `version.json`.
+- **Compilador y Empaquetador OTA (`frontend/scripts/build-apk.mjs`):** Script automatizado en Node.js que incrementa la versión semántica en `frontend/package.json` y `frontend/src/version.ts`, sincroniza `frontend/android/app/build.gradle` (`versionCode = maj*10000 + min*100 + pat`, actualmente `10052`, y `versionName "1.0.52"`), compila el bundle de producción con Vite, sincroniza assets con Capacitor (`npx cap sync android`), invoca Gradle (`gradlew.bat assembleDebug`) con JDK 17 local y publica el binario resultante en `backend/public/updates/AsistenteVisual.apk` actualizando `version.json`.
 - **Android SDK & OpenJDK 17 (`android-tools/`):** Entorno autónomo de compilación Android (excluido de Git en `.gitignore` para preservar el límite de tamaño del repositorio).
-- **Túnel global HTTPS (`backend/scripts/start-tunnel.mjs`, `npm run tunnel`):** Cloudflare Quick Tunnel (`trycloudflare.com`, protocolo QUIC) con reintentos y fallback automático SSH/TLS a `localhost.run`; persiste la URL activa en `backend/public/updates/active-tunnel-url.txt`.
+- **Túnel global HTTPS (`backend/scripts/start-tunnel.mjs`, `npm run tunnel`):** Cloudflare Quick Tunnel (`trycloudflare.com`, `--protocol http2 --edge-ip-version 4` para evitar bloqueos de QUIC en Windows) con reintentos y fallback automático SSH/TLS a `localhost.run`; persiste la URL activa en `backend/public/updates/active-tunnel-url.txt`.
 - **Aprovisionamiento del modelo local (`backend/scripts/download-gemma-model.mjs`, `npm run model:download`):** descarga SmolVLM2-500M Q8_0 + `mmproj` a `backend/public/models/` (el nombre del script es heredado de la etapa Gemma).
 
 <a id="s5-6"></a>
@@ -759,14 +770,14 @@ flowchart TB
     classDef db fill:#fef3c7,stroke:#d97706,color:#0f172a;
     classDef ext fill:#f1f5f9,stroke:#64748b,stroke-dasharray:5 5,color:#0f172a;
 
-    subgraph DispositivoAndroid["Dispositivo Móvil Android (APK v1.0.49)"]
+    subgraph DispositivoAndroid["Dispositivo Móvil Android (APK v1.0.52)"]
         WEBVIEW["SPA React 19 + Vite (Capacitor WebView)"]:::ui
         KOTLIN_BRIDGE["Plugins Kotlin (HardwareControls + GoogleAuth + FallService + ModelDownloader)"]:::native
         MLKIT_LOCAL["GemmaLocalVisionEngine: SmolVLM2-500M Q8_0 GGUF + mmproj (llama.cpp)"]:::native
         LOCAL_STORE[("localStorage (Sesión + Paso 1/2 Registro)")]:::db
     end
 
-    TUNNEL_EDGE["Cloudflare Quick Tunnel (QUIC) / fallback localhost.run"]:::ext
+    TUNNEL_EDGE["Cloudflare Quick Tunnel (HTTP/2 IPv4) / fallback localhost.run"]:::ext
 
     subgraph ServidorBackend["Servidor Backend Node.js"]
         FASTIFY["API REST Fastify 5.2 (Puerto 3000)"]:::api
@@ -775,8 +786,8 @@ flowchart TB
         POSTGRES[("PostgreSQL 15+ (Esquema 3FN - 21 Tablas)")]:::db
     end
 
-    GEMINI_CLOUD["Google Gemini API (principal + 5 respaldos, circuit breaker)"]:::ext
-    SMTP_SRV["Servidor SMTP (Nodemailer)"]:::ext
+    GEMINI_CLOUD["Google AI Studio v1beta (Cascada 4 modelos alta cuota + circuit breaker)"]:::ext
+    SMTP_SRV["Servidor SMTP (Nodemailer + Nominatim)"]:::ext
 
     WEBVIEW <-->|"Capacitor Bridge"| KOTLIN_BRIDGE
     KOTLIN_BRIDGE -->|"Inferencia offline (CPU)"| MLKIT_LOCAL
@@ -815,9 +826,9 @@ flowchart LR
         S_CONT["ContactsService"]:::svc
         S_VIS["VisionService"]:::svc
         S_SOS["SosService"]:::svc
-        S_GEM["GeminiService (Cascada Cloud + Circuit Breaker)"]:::ia
+        S_GEM["GeminiService (Cascada 4 Modelos + Circuit Breaker)"]:::ia
         S_LOC["LocalVisionService (metadatos modelo local)"]:::ia
-        S_MAIL["EmailNotificationAdapter"]:::svc
+        S_MAIL["MailerService (Nodemailer + Nominatim)"]:::svc
     end
 
     subgraph Repositorios["Capa de Persistencia (Repositories)"]
@@ -850,14 +861,14 @@ flowchart LR
 ### 6.5 Patrones y decisiones (ADR)
 
 Las decisiones arquitectónicas principales (detalladas en el [Anexo B](#sB)) son:
-- **ADR-001:** Arquitectura de visión híbrida (Cloud Gemini en cascada + IA local). *Parcialmente reemplazado por ADR-005 en lo relativo al motor local (ML Kit `.tflite` + HSV → SmolVLM2 GGUF).*
+- **ADR-001:** Arquitectura de visión híbrida (Cascada Gemini/Gemma Cloud + SmolVLM2-500M GGUF local vía llama.cpp con descarga resiliente).
 - **ADR-002:** Política estricta de borrado lógico (`soft-delete`) mediante `eliminado_en` y `activo = false` en `usuarios` y `contactos_emergencia`.
 - **ADR-003:** Intercepción nativa del botón físico `KEYCODE_VOLUME_UP` con deduplicación de eventos (`350 ms`) y sincronización de voz mediante `UtteranceProgressListener`.
 - **ADR-004:** Mecanismo de distribución y auto-actualización OTA obligatoria servida desde `/public/updates/AsistenteVisual.apk`.
-- **ADR-005:** Motor de IA local SmolVLM2-500M Q8_0 GGUF sobre llama.cpp con descarga resiliente post-instalación.
-- **ADR-006:** Guía peatonal (Detección de Objetos) exclusivamente con Gemini cloud (`/api/vision/navigate`) y pipeline TTS no bloqueante.
-- **ADR-007:** Orden de modelos Gemini por cuota Free Tier + *circuit breaker* en memoria.
-- **ADR-008:** Acceso global mediante Cloudflare Quick Tunnel con fallback `localhost.run` y fallback LAN en el cliente.
+- **ADR-005:** Motor de IA local SmolVLM2-500M Q8_0 GGUF (`436.8 MB` + `mmproj` `108.8 MB`) sobre llama.cpp con descarga resiliente post-instalación.
+- **ADR-006:** Guía peatonal (Detección de Objetos) en cascada cloud (`/api/vision/navigate`) con 2 frames cada `6 s` (`10 RPM`), `indicaciones_secuenciales` y cola doble búfer TTS (`PHRASE_GAP_MS = 250 ms`).
+- **ADR-007:** Cascada de 4 modelos cloud de alta cuota (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`) + *circuit breaker* en memoria.
+- **ADR-008:** Acceso global mediante Cloudflare Quick Tunnel (`--protocol http2 --edge-ip-version 4`) con fallback `localhost.run` y fallback LAN (`192.168.1.3:3000`) en el cliente.
 
 <a id="s6-6"></a>
 ### 6.6 Estructura del repositorio
@@ -866,44 +877,46 @@ Las decisiones arquitectónicas principales (detalladas en el [Anexo B](#sB)) so
 tesis_asistente/
 ├── backend/                                  # Servidor API Fastify + Prisma + PostgreSQL
 │   ├── prisma/
+│   │   ├── migrations/
+│   │   │   └── 20261115001256_init/migration.sql # Migración inicial Prisma (21 tablas 3FN)
 │   │   ├── schema.prisma                     # Esquema relacional 3FN (21 tablas)
 │   │   └── seed.ts                           # Datos semilla (roles, riesgos, módulos, modelos IA)
 │   ├── public/
 │   │   ├── updates/                          # AsistenteVisual.apk, version.json y active-tunnel-url.txt
-│   │   └── models/                           # SmolVLM2-500M Q8_0 GGUF + mmproj servidos al APK (~520 MB)
+│   │   └── models/                           # SmolVLM2-500M Q8_0 GGUF (436.8 MB) + mmproj (108.8 MB)
 │   ├── scripts/
-│   │   ├── start-tunnel.mjs                  # Cloudflare Quick Tunnel + fallback localhost.run (npm run tunnel)
+│   │   ├── start-tunnel.mjs                  # Cloudflare Quick Tunnel (--protocol http2 --edge-ip-version 4) + fallback localhost.run
 │   │   └── download-gemma-model.mjs          # Aprovisiona SmolVLM2 GGUF en public/models (npm run model:download)
 │   ├── src/
 │   │   ├── config/                           # Configuración tipada env.ts y cliente prisma.ts
 │   │   ├── modules/
-│   │   │   ├── auth/                         # Registro, Login y perfil JWT
+│   │   │   ├── auth/                         # Registro, Login (Argon2id/Google/GOOGLE_ACCOUNT_NO_PASSWORD) y perfil JWT
 │   │   │   ├── contacts/                     # CRUD de contactos de emergencia (soft-delete)
-│   │   │   ├── sos/                          # Despacho, ventana de cancelación 10s y SMTP
-│   │   │   └── vision/                       # OCR/VQA, /navigate, GeminiService (circuit breaker), LocalVisionService, models/ (metadatos)
+│   │   │   ├── sos/                          # Despacho (JWT o respaldo correo), ventana 10s, mailer.service.ts (SMTP + Nominatim)
+│   │   │   └── vision/                       # OCR/VQA, /navigate (indicaciones_secuenciales), GeminiService (4 modelos), LocalVisionService
 │   │   ├── repositories/                     # Acceso a datos encapsulado por agregado
 │   │   ├── app.ts                            # Construcción de instancia Fastify y plugins
 │   │   └── server.ts                         # Punto de entrada HTTP (0.0.0.0:3000)
-│   └── test/                                 # Pruebas unitarias (3FN, soft-delete) e integración REST (28 tests)
+│   └── test/                                 # 4 archivos de prueba: unit (3) + integration (1) = 32 tests passed
 ├── frontend/                                 # Aplicación React 19 + Vite + Capacitor 8
-│   ├── android/                              # Proyecto nativo Android (Kotlin 2.3, targetSdk 36)
+│   ├── android/                              # Proyecto nativo Android (Kotlin 2.3, minSdk 24, compileSdk/targetSdk 36)
 │   │   └── app/src/main/java/com/tesis/asistente/
 │   │       ├── MainActivity.kt               # Intercepción de botones de volumen y estado TalkBack
-│   │       ├── HardwareControlsPlugin.kt     # TTS anti-deletreo, red, háptica, instalador APK, puente modelo local
+│   │       ├── HardwareControlsPlugin.kt     # TTS anti-deletreo, red, permisos de arranque, instalador APK, puente modelo local
 │   │       ├── GemmaLocalVisionEngine.kt     # Inferencia SmolVLM2 GGUF con llama.cpp (Mutex, fix fdsan)
 │   │       ├── ResilientModelDownloaderService.kt # Descarga resiliente del modelo (túnel / HuggingFace / LAN)
 │   │       ├── NativeGoogleAuthPlugin.kt     # Inicio de sesión nativo con Google Play Services
-│   │       └── InertialFallForegroundService.kt # Servicio en segundo plano para detección de caídas
+│   │       └── InertialFallForegroundService.kt # Servicio 24/7 caídas (3 patrones + alarma STREAM_ALARM + 2x Vol+ + FullScreenIntent)
 │   ├── scripts/
-│   │   └── build-apk.mjs                     # Pipeline automatizado de compilación y publicación OTA
+│   │   └── build-apk.mjs                     # Compilación y sincronización versionCode 10052 / versionName "1.0.52"
+│   ├── utils/                                # Validadores estrictos (email, name, phone, birthDate, relationship, contact, primaryContact)
 │   └── src/
-│       ├── components/                       # Layout, barra inferior y modal de actualización OTA
-│       ├── config/                           # api.ts: FALLBACK_GLOBAL_URL (túnel), FALLBACK_LAN_URL, fetchWithApiFallback
-│       ├── context/                          # Estado global AppContext y notificaciones ToastContext
-│       ├── core/                             # Motores de voz, sensores inerciales y puente hardware
-│       ├── pages/                            # 12 pantallas (incl. VisualScannerScreen y ObjectDetectionScreen)
-│       ├── test/                             # 6 archivos de prueba (37 casos declarados)
-│       └── utils/                            # Validadores de contraseña y parser de fechas por voz
+│       ├── components/                       # AppLayout (sin píldora SOS flotante), barra inferior y modal OTA
+│       ├── config/                           # api.ts: FALLBACK_GLOBAL_URL (túnel), FALLBACK_LAN_URL (192.168.1.3:3000)
+│       ├── context/                          # Estado global AppContext (auth real) y notificaciones ToastContext
+│       ├── core/                             # api/sosApi.ts, motores de voz, InertialFallDetector.ts, passwordValidator.ts (máx 64)
+│       ├── pages/                            # Pantallas principales + subdirectorio admin/ (/admin/* en modo mock)
+│       └── test/                             # 7 archivos de prueba (47 casos declarados; bloqueo TD-TEST-01 en runner)
 └── README.md                                 # Documentación técnica maestra del sistema
 ```
 
@@ -916,8 +929,8 @@ flowchart LR
     classDef host fill:#dcfce7,stroke:#16a34a,color:#0f172a;
     classDef cloud fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
 
-    subgraph WLAN["Red Local Wi-Fi (fallback LAN 192.168.1.5:3000)"]
-        subgraph ServerNode["Nodo Servidor: Host Backend (192.168.1.5:3000)"]
+    subgraph WLAN["Red Local Wi-Fi (fallback LAN 192.168.1.3:3000)"]
+        subgraph ServerNode["Nodo Servidor: Host Backend (192.168.1.3:3000)"]
             API_NODE["Proceso Node.js + Fastify (tsx watch)"]:::host
             DB_NODE[("PostgreSQL :5432")]:::host
             CF_AGENT["cloudflared / ssh localhost.run (start-tunnel.mjs)"]:::host
@@ -927,13 +940,13 @@ flowchart LR
     end
 
     subgraph Phone["Nodo Móvil del tester (fuera de la Wi-Fi, datos móviles)"]
-        APK["APK com.tesis.asistente v1.0.49 + SmolVLM2 GGUF descargado"]:::mobile
+        APK["APK com.tesis.asistente v1.0.52 + SmolVLM2 GGUF descargado"]:::mobile
     end
 
     subgraph Internet["Servicios en la Nube (WAN)"]
-        CF_EDGE["Cloudflare Edge *.trycloudflare.com (QUIC) / localhost.run"]:::cloud
+        CF_EDGE["Cloudflare Edge *.trycloudflare.com (HTTP/2 IPv4) / localhost.run"]:::cloud
         GOOGLE_AI["generativelanguage.googleapis.com"]:::cloud
-        SMTP_CLOUD["Servidor SMTP"]:::cloud
+        SMTP_CLOUD["Servidor SMTP + Nominatim OSM"]:::cloud
         HF_HUB["huggingface.co (modelo GGUF)"]:::cloud
     end
 
@@ -960,75 +973,70 @@ Esta sección detalla la arquitectura de Inteligencia Artificial híbrida del pr
 
 El sistema implementa el modo **Híbrido (`CLOUD_API` + `LOCAL_ON_DEVICE`)**:
 - **¿Por qué se requiere IA y no reglas deterministas?** La lectura de textos sobre superficies curvas o irregulares (botellas, cajas de medicamentos, recibos) y la descripción semántica de objetos cotidianos (identificar qué objeto es, su material, color y marca) sobre imágenes arbitrarias tomadas por una persona no vidente no pueden resolverse mediante heurísticas fijas.
-- **¿Qué ocurre si la IA en la nube no está disponible?** El sistema detecta proactivamente la ausencia de red (`HardwareControls.checkInternetStatus()` y `/api/vision/status`), anuncia por voz el cambio de modo y conmuta sin intervención manual al motor neuronal local empaquetado dentro del APK.
+- **¿Qué ocurre si la IA en la nube no está disponible?** El sistema detecta proactivamente la ausencia de red (`HardwareControls.checkInternetStatus()` y `/api/vision/status`), anuncia por voz el cambio de modo y conmuta sin intervención manual en el Escáner Visual al motor VLM local **SmolVLM2-500M-Video-Instruct Q8_0 GGUF** ejecutado vía `llama.cpp` (`GemmaLocalVisionEngine.kt`) una vez descargado por `ResilientModelDownloaderService.kt`. En Detección de Objetos (`/navigate`), ante fallo o ausencia de red, la cola TTS reproduce la frase de respaldo (`"Mantén precaución, actualizando vista."`).
 
 <a id="s7-2"></a>
 ### 7.2 Inventario de modelos
 
 > [!IMPORTANT]
-> Todos los modelos utilizan identificadores de versión fijos declarados en `backend/src/config/env.ts`, `backend/prisma/seed.ts` y `backend/src/modules/vision/models/model-manifest.json`.
+> Todos los modelos utilizan identificadores fijados en `backend/src/config/env.ts`, `backend/public/updates/version.json`, `backend/prisma/seed.ts` y `backend/src/modules/vision/models/model-manifest.json`.
 
-| ID | Tarea | Tipo | Origen | Proveedor / Framework | Modelo y versión fijada | Licencia | Tamaño / Contexto | Entrada → Salida | Latencia $P_{95}$ | Métrica principal |
+| ID | Tarea | Tipo | Origen | Proveedor / Framework | Modelo y versión fijada | Licencia | Tamaño / Contexto | Entrada → Salida | Latencia / Timeout | Métrica principal |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **MD-01** | OCR Contextual y Descripción VQA (Principal) | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.5-flash-lite` | Términos Google AI | Contexto 250K TPM, salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt sistema → Texto natural ($\le 40$ palabras) | $\approx 2.1\text{ s}$ | Exactitud de lectura y concisión |
-| **MD-02** | Respaldo Cloud Nivel 1 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.1-flash-lite` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.3\text{ s}$ | Tasa de recuperación ante error `429` |
-| **MD-03** | Respaldo Cloud Nivel 2 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.6-flash` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.8\text{ s}$ | Fidelidad visual VQA |
-| **MD-04** | Respaldo Cloud Nivel 3 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.8-flash` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.9\text{ s}$ | Fidelidad visual VQA |
-| **MD-05** | Respaldo Cloud Nivel 4 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-2.5-flash-lite` | Términos Google AI | Salida máx. `250 tokens` | Imagen Base64 JPEG + Prompt → Texto natural | $\approx 2.0\text{ s}$ | Disponibilidad |
-| **MD-06** | Detección y Reconocimiento OCR Local | Red Neuronal Convolucional + LSTM | Modelo Local (APK + Backend) | Google ML Kit (`16.0.1` / TFLite) | `rpn_text_detector_mobile_space_to_depth_quantized_mbv2_v1.tflite` + `lstm_model.fb` | Google ML Kit Terms | `332.8 KB` (detector) + `302.3 KB` (LSTM) + `308.1 KB` (langid) | `Bitmap` cámara → Bloques y líneas de texto ordenadas espacialmente | $< 250\text{ ms}$ | Tasa de reconocimiento de caracteres (CER) |
-| **MD-07** | Clasificación de Objetos y Materiales Local | Red Neuronal Mobile-ICA (INT8) | Modelo Local (APK + Backend) | Google ML Kit (`17.0.9` / TFLite) | `mobile_ica_8bit_with_metadata_tflite` | Google ML Kit Terms | `2971.3 KB` (~2.97 MB cuantizado a 8 bits) | `Bitmap` completo + `Bitmap` recorte central 62% → Etiquetas con confianza $\ge 0.38$ | $< 180\text{ ms}$ | Precisión Top-3 combinada con HSV |
-| **MD-08** | Detección de Obstáculos en Ruta (Catálogo) | Detección de Objetos Edge | Modelo Local (Catálogo BD) | Ultralytics / TFLite (`seed.ts`) | `yolov8n_float32.tflite` (`v8n-int8-1.0.0`) | AGPL-3.0 / TFLite | Nano Edge | Frame cámara → Obstáculos, distancia y riesgo | $< 150\text{ ms}$ | mAP@0.5 |
+| **MD-01** | OCR, VQA y Guía Peatonal (`/navigate`) (Principal) | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.1-flash-lite` | Términos Google AI | Salida máx. `250 tokens` (`320` en `/navigate`) | Imagen(es) Base64 JPEG + Prompt sistema → Texto o JSON (`indicaciones_secuenciales`) | Timeout `7500 ms` (`latencyMs` reportado) | Exactitud, concisión y cumplimiento de cuota (15 RPM / 500 RPD) |
+| **MD-02** | Respaldo Cloud Nivel 1 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemini-3.5-flash-lite` | Términos Google AI | Salida máx. `250 tokens` (`320` en `/navigate`) | Imagen(es) Base64 JPEG + Prompt → Texto o JSON | Timeout `7500 ms` | Tasa de recuperación ante `429` |
+| **MD-03** | Respaldo Cloud Nivel 2 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemma-4-26b-a4b-it` | Términos Google AI | `thinkingConfig: { thinkingLevel: 'MINIMAL' }`, `maxOutputTokens >= 380` | Imagen(es) Base64 JPEG + Prompt → Texto o JSON (parser tolerante a preámbulos) | Timeout `7500 ms` | Fidelidad visual y continuidad ante cuota Gemini |
+| **MD-04** | Respaldo Cloud Nivel 3 | VLM Multimodal | API Externa | Google AI Studio (`v1beta`) | `gemma-4-31b-it` | Términos Google AI | `thinkingConfig` / `maxOutputTokens >= 380` | Imagen(es) Base64 JPEG + Prompt → Texto o JSON | Timeout `7500 ms` | Disponibilidad de respaldo final en la nube |
+| **MD-05** | OCR y Descripción VQA Offline en Dispositivo | VLM Multimodal Cuantizado | Local On-Device (descarga post-instalación) | `llama.cpp` (`llamacpp-kotlin:0.4.0`, `librnllama`) | `SmolVLM2-500M-Video-Instruct-Q8_0.gguf` + `mmproj` (`smolvlm2-500m-q8` v`6.0.0`) | Apache-2.0 (`[DATO REAL REQUERIDO: confirmar]`) | `436.8 MB` (`436,808,704 B`) + `mmproj` `108.8 MB` (`108,785,184 B`) | `Bitmap` cámara → Descripción u OCR natural en español | Ejecución CPU ARM64 (`4–6` hilos) | Continuidad 100% sin internet en Escáner Visual |
 
 <a id="s7-3"></a>
 ### 7.3 Pipeline de inferencia
 
-El siguiente diagrama muestra el pipeline completo de procesamiento desde la captura del fotograma con el botón físico de Subir Volumen hasta la lectura auditiva normalizada:
+El siguiente diagrama muestra el pipeline completo desde la captura en el Escáner Visual (`960 px` JPEG `0.82`) o en Guía Peatonal (**2 frames** `384 px` JPEG `0.52` separados `600 ms`, cada `6 s`) hasta la reproducción auditiva:
 
 ```mermaid
 flowchart LR
     classDef app fill:#dcfce7,stroke:#16a34a,color:#0f172a;
     classDef ia fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
 
-    A["Captura Frame Video (Máx 960px JPEG 0.82)"]:::app --> B["Verificación Proactiva de Red"]:::app
-    B -->|"Online"| C["GeminiService (Cascada Cloud MD-01..MD-05)"]:::ia
-    B -->|"Offline / Fallo Cloud"| D["Pipeline Multi-Escala Local (MD-06 + MD-07 + HSV)"]:::ia
-    C --> E["Filtro de Partes (Excluye tokens thought)"]:::app
-    D --> F["Reconstructor Espacial OCR + Síntesis Español"]:::app
-    E --> G["Normalizador Fonético Anti-Deletreo"]:::app
-    F --> G
-    G --> H["Síntesis de Voz Android TTS (UtteranceProgressListener)"]:::app
+    A["Captura Frame(s): Escáner (1 frame) o Guía (2 frames 384px, 600ms)"]:::app --> B["Verificación Proactiva de Red"]:::app
+    B -->|"Online"| C["GeminiService (Cascada 4 modelos MD-01..MD-04, timeout 7500ms)"]:::ia
+    B -->|"Offline / Fallo Cloud (Escáner)"| D["GemmaLocalVisionEngine (SmolVLM2-500M Q8_0 GGUF vía llama.cpp)"]:::ia
+    C --> E["Filtro thought + Parser JSON Gemma 4 + buildSequentialGuidance()"]:::app
+    D --> G["Normalizador Fonético Anti-Deletreo"]:::app
+    E --> G
+    G --> H["Android TTS / Cola Doble Búfer (PHRASE_GAP_MS = 250ms)"]:::app
 ```
-*Leyenda: Pipeline de inferencia visual híbrido mostrando las etapas de preprocesamiento, inferencia (Cloud o Local), postprocesamiento fonético y reproducción de voz.*
+*Leyenda: Pipeline de inferencia visual híbrido mostrando las etapas de preprocesamiento, cascada cloud de 4 modelos, motor local SmolVLM2 GGUF y reproducción TTS.*
 
 <a id="s7-4"></a>
 ### 7.4 Integración por API externa
 
-Implementada en [`backend/src/modules/vision/gemini.service.ts`](backend/src/modules/vision/gemini.service.ts) y [`backend/src/modules/vision/vision.service.ts`](backend/src/modules/vision/vision.service.ts):
+Implementada en [`backend/src/modules/vision/gemini.service.ts`](backend/src/modules/vision/gemini.service.ts), [`backend/src/modules/vision/vision.service.ts`](backend/src/modules/vision/vision.service.ts) y [`backend/src/modules/vision/vision.schema.ts`](backend/src/modules/vision/vision.schema.ts):
 - **Endpoint y Autenticación:** `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` enviando la clave exclusivamente desde el servidor mediante la cabecera HTTP `x-goog-api-key`.
-- **Parámetros de generación (`generationConfig`):** `temperature: 0.2` (minimiza alucinaciones en lectura de texto y descripción de envases) y `maxOutputTokens: 250`.
+- **Cascada de 4 modelos cloud de alta cuota (`env.ts`):** `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`. Para modelos `gemma-4-*`, `gemini.service.ts` fuerza `thinkingConfig: { thinkingLevel: 'MINIMAL' }` y `maxOutputTokens >= 380` (deshabilitando `responseMimeType` JSON estricto cuando el modelo no lo soporta de forma nativa, compensado por el parser tolerante `parseNavigationResponse` a preámbulos de Gemma 4).
+- **Guía peatonal (`/api/vision/navigate`):** Acepta `imagenes_base64` (hasta 2 frames consecutivos) e `imagen_base64`; genera `indicaciones_secuenciales` (exactamente **2 oraciones breves**) con respaldo determinista `buildSequentialGuidance()` en `vision.service.ts`.
 - **Prompts del sistema (`vision.service.ts`):**
   - `OCR_SYSTEM_PROMPT`: *"Asistente visual para personas ciegas. Analiza la imagen en máximo 40 palabras: indica primero de dónde proviene el texto (ej. 'El texto proviene de una hoja y dice:', 'El texto proviene de una botella de agua y dice:') y enseguida lee textualmente lo que dice en voz natural sin símbolos raros ni markdown. Si no hay texto visible, responde exactamente: 'No se detectó ningún texto frente a la cámara.'"*
   - `DESCRIBE_SYSTEM_PROMPT`: *"Asistente visual para personas ciegas. Describe en máximo 35 palabras el objeto principal frente a la cámara: qué es, marca si se ve, de qué material o envase está hecho (ej. vidrio retornable, plástico, lata, papel) y su color o detalle clave. Sé directo, en español natural sin markdown ni introducciones."*
-- **Resiliencia:** Timeout individual de $9000\text{ ms}$ por intento (`AbortController`), rotación automática a lo largo de la cadena `[GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS]` con backoff lineal incremental (`150 * attempt` ms) y clasificación diagnóstica de errores (`QUOTA_EXCEEDED`, `SERVICE_UNAVAILABLE`, `TIMEOUT`, `NETWORK_ERROR`, `AUTH_ERROR`, `API_ERROR`).
+- **Resiliencia y telemetría:** Timeout individual de **`7500 ms`** por intento (`AbortController`), reporte de `latencyMs`, rotación automática con backoff lineal incremental (`150 * attempt` ms), *circuit breaker* en memoria (`modelCooldowns`) y clasificación diagnóstica de errores (`QUOTA_EXCEEDED`, `SERVICE_UNAVAILABLE`, `TIMEOUT`, `NETWORK_ERROR`, `AUTH_ERROR`, `API_ERROR`).
 
 <a id="s7-5"></a>
 ### 7.5 Modelos locales
 
-Los artefactos neuronales físicos residen tanto en [`backend/src/modules/vision/models/`](backend/src/modules/vision/models/model-manifest.json) como dentro del paquete compilado `AsistenteVisual.apk` (`assets/mlkit-google-ocr-models/` y `assets/mlkit_label_default_model/`):
-- **Arquitectura del Pipeline Local en 3 Etapas (`HardwareControlsPlugin.kt`):**
-  1. **Escaneo Multi-Escala:** Genera un recorte central del $62\%$ de la imagen (`createCenterCropBitmap`) donde el usuario sostiene el objeto y ejecuta `ImageLabeling` (umbral de confianza $0.38$) tanto en la escena completa como en el recorte central, penalizando términos abstractos (`font`, `rectangle`, `pattern`) para priorizar objetos concretos.
-  2. **Analizador Cromático HSV (`extractDominantColorsInSpanish`):** Muestrea una rejilla de $16 \times 16$ píxeles sobre el recorte central, transforma de RGB a espacio HSV (`Color.RGBToHSV`) y clasifica los colores primario y secundario reales del objeto en español (*negro, blanco, gris, rojo, café, naranja, amarillo, verde, azul, morado, rosado*).
-  3. **Reconstructor Espacial OCR y Síntesis Semántica (`extractOrderedFluentOcrText` + `buildNaturalSpanishVisionResponse`):** Ordena los bloques de texto detectados de arriba hacia abajo y de izquierda a derecha, filtra ruido de bordes de 1 carácter e infiere incluso el tipo de objeto a partir de palabras clave del texto impreso (*miligramos/tabletas* → envase de medicamento; *ingredientes/mililitros* → empaque de producto; *factura/ruc* → comprobante impreso).
+El motor local on-device no se empaqueta dentro del APK para mantener un instalador liviano: los binarios **SmolVLM2-500M-Video-Instruct Q8_0 GGUF** (`436.8 MB`) y su proyector visual **`mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`** (`108.8 MB`) se aprovisionan en `backend/public/models/` mediante `backend/scripts/download-gemma-model.mjs` (`npm run model:download`) y se descargan de forma resiliente en segundo plano desde `ResilientModelDownloaderService.kt` (túnel activo → HuggingFace Hub → LAN):
+- **Motor Nativo (`GemmaLocalVisionEngine.kt`):** Ejecuta inferencia multimodal sobre `llama.cpp` (`io.github.ljcamargo:llamacpp-kotlin:0.4.0`, `librnllama`) con sincronización por `Mutex`, contexto `n_ctx 2048`, `n_batch 512`, `n_predict 72`, `temperature 0.2` y protección contra cierre duplicado de descriptores (`fdsan`).
+- **Analizador Cromático HSV auxiliar (`HardwareControlsPlugin.kt`):** Muestrea una rejilla sobre el recorte central del objeto y clasifica colores en español mediante `Color.RGBToHSV` cuando se requiere enriquecer el diagnóstico local.
 
-| Perfil de Hardware Móvil | Procesador / SoC | Memoria RAM | Espacio en Disco (APK) | Tiempo de Respuesta Local |
+| Perfil de Hardware Móvil | Procesador / SoC | Memoria RAM | Espacio en Disco (Modelo Local) | Tiempo de Respuesta Local |
 | :--- | :--- | :--- | :--- | :--- |
-| **Mínimo soportado** | Android 8.0+ (ARM64 `arm64-v8a`, 4 núcleos) | $4\text{ GB}$ | $\approx 100\text{ MB}$ | $350\text{ ms} - 800\text{ ms}$ |
-| **Recomendado (Dispositivo de prueba)** | Samsung Galaxy S24 Ultra (Snapdragon 8 Gen 3) | $12\text{ GB}$ | $\approx 100\text{ MB}$ | $120\text{ ms} - 250\text{ ms}$ |
+| **Mínimo soportado** | Android 8.0+ (ARM64 `arm64-v8a`, 4 núcleos) | $4\text{ GB}$ | `~545.6 MB` (`436.8 MB` GGUF + `108.8 MB` mmproj) | Depende de SoC (`[DATO REAL REQUERIDO]`) |
+| **Recomendado (Dispositivo de prueba)** | Samsung Galaxy S24 Ultra (Snapdragon 8 Gen 3) | $12\text{ GB}$ | `~545.6 MB` (`436.8 MB` GGUF + `108.8 MB` mmproj) | Inferencia local en segundos tras carga en RAM |
 
 <a id="s7-6"></a>
 ### 7.6 Modelo entrenado en el proyecto
 
-**No aplica:** El proyecto no entrena modelos desde cero; utiliza modelos fundacionales preentrenados en la nube (familia Google Gemini) y redes neuronales preentrenadas cuantizadas de Google ML Kit integradas con algoritmos propios de visión cromática HSV y postprocesamiento fonético en español.
+**No aplica:** El proyecto no entrena modelos desde cero; utiliza modelos fundacionales preentrenados en la nube (familia Google Gemini 3.x y Gemma 4) y el modelo VLM cuantizado local `SmolVLM2-500M-Video-Instruct Q8_0` sobre `llama.cpp`, integrados con postprocesamiento fonético en español y validación Zod.
 
 <a id="s7-7"></a>
 ### 7.7 RAG, agentes y herramientas
@@ -1040,11 +1048,12 @@ Los artefactos neuronales físicos residen tanto en [`backend/src/modules/vision
 
 Protocolo de verificación ejecutado sobre el conjunto de pruebas de integración (`backend/test/integration/routes.test.ts` y `frontend/src/test/HardwareControls.test.ts`) y pruebas en vivo con cámara sobre el dispositivo Samsung Galaxy S24 Ultra:
 
-| Escenario evaluado | Modo de ejecución | Resultado observado | Latencia medida |
+| Escenario evaluado | Modo de ejecución | Resultado observado | Latencia / Parámetro medido |
 | :--- | :--- | :--- | :--- |
-| Lectura de hoja impresa y pantalla electrónica | Cloud (`gemini-3.5-flash-lite`) | Identifica la superficie de origen y lee el texto completo sin markdown. | $1.75\text{ s} - 2.40\text{ s}$ |
-| Descripción de botella / envase con marca | Cloud (`gemini-3.5-flash-lite`) | Indica tipo de envase, marca, material (plástico/vidrio) y color en $< 35$ palabras. | $1.80\text{ s} - 2.60\text{ s}$ |
-| Conmutación por apagado de Wi-Fi y Datos Móviles | Local On-Device (`google-multiscale-vlm-on-device`) | Detecta desconexión sin enviar foto, verbaliza el Toast completo + pausa de $1.2\text{ s}$ y procesa localmente en el siguiente clic de Subir Volumen. | $0.18\text{ s} - 0.35\text{ s}$ |
+| Lectura de hoja impresa y pantalla electrónica | Cloud (`gemini-3.1-flash-lite` + cascada) | Identifica la superficie de origen y lee el texto completo sin markdown. | Timeout `7500 ms` (`latencyMs` reportado) |
+| Descripción de botella / envase con marca | Cloud (`gemini-3.1-flash-lite` + cascada) | Indica tipo de envase, marca, material (plástico/vidrio) y color en $< 35$ palabras. | Timeout `7500 ms` (`latencyMs` reportado) |
+| Guía peatonal continua (`/api/vision/navigate`) | Cloud (4 modelos + cola doble búfer TTS) | Captura 2 frames (`384 px`, JPEG `0.52`, `600 ms`) cada `6 s` (`10 RPM`); devuelve `indicaciones_secuenciales` (2 oraciones) e interrumpe de inmediato en `riesgo === 'ALTO'` o `DETENERSE`. | Timeout cliente `14000 ms`, `QUOTA_BACKOFF_MS = 6500 ms`, `PHRASE_GAP_MS = 250 ms` |
+| Conmutación por apagado de Wi-Fi y Datos Móviles | Local On-Device (`SmolVLM2-500M-Video-Instruct Q8_0 GGUF`) | Detecta desconexión sin enviar foto, verbaliza el Toast completo + pausa de $1.2\text{ s}$ y procesa localmente con `GemmaLocalVisionEngine.kt` (`llama.cpp`) en el siguiente clic de Subir Volumen. | Ejecución on-device (`[DATO REAL REQUERIDO: latencia P95 formal]`) |
 
 <a id="s7-9"></a>
 ### 7.9 Degradación y fallback
@@ -1066,11 +1075,11 @@ flowchart TD
     F --> G["Ejecuta HardwareControls.analyzeImageOffline (En el Teléfono)"]:::ia
 
     E --> H["Usuario presiona Subir Volumen"]:::app
-    H --> I["Intento 1: gemini-3.5-flash-lite"]:::ia
-    I -->|"Fallo 429/503/Timeout"| J["Intentos 2..5: Cadena GEMINI_FALLBACK_MODELS"]:::ia
+    H --> I["Intento 1: gemini-3.1-flash-lite (7500ms)"]:::ia
+    I -->|"Fallo 429/503/Timeout"| J["Intentos 2..4: gemini-3.5-flash-lite -> gemma-4-26b-a4b-it -> gemma-4-31b-it"]:::ia
     I -->|"200 OK"| K["Reproduce respuesta por Voz TTS"]:::app
     J -->|"200 OK"| K
-    J -->|"Agotados los 5 modelos"| C
+    J -->|"Agotados los 4 modelos"| C
 ```
 *Leyenda: Árbol de decisión de enrutamiento híbrido y degradación elegante ante caídas de red o saturación de cuota.*
 
@@ -1081,7 +1090,7 @@ sequenceDiagram
     participant UI as VisualScannerScreen
     participant HW as HardwareControlsPlugin (Android)
     participant API as Backend Fastify (/api/vision)
-    participant GEM as Google Gemini API (5 Modelos)
+    participant GEM as Google AI Studio (4 Modelos)
 
     U->>UI: Abre pantalla "Escáner visual"
     UI->>HW: speak("Si quieres capturar lo que está enfrente de ti...")
@@ -1093,18 +1102,18 @@ sequenceDiagram
         HW-->>UI: onDone + Pausa 1200ms
         U->>UI: Presiona botón físico Subir Volumen
         UI->>HW: analyzeImageOffline(frameBase64, mode)
-        HW-->>UI: Resultado Multi-Escala + Color HSV + OCR limpio
+        HW-->>UI: Respuesta VLM local SmolVLM2-500M GGUF (llama.cpp)
         UI->>HW: speak(resultado)
     else Con conexión a Internet
         HW-->>UI: { online: true }
         U->>UI: Presiona botón físico Subir Volumen
         UI->>API: POST /api/vision/ocr-scan (o /describe)
-        loop Cascada hasta 5 modelos (Principal + 4 Respaldo)
-            API->>GEM: POST :generateContent (x-goog-api-key)
+        loop Cascada hasta 4 modelos (gemini-3.1-flash-lite .. gemma-4-31b-it)
+            API->>GEM: POST :generateContent (x-goog-api-key, timeout 7500ms)
         end
         alt Algún modelo responde 200 OK
             GEM-->>API: Texto generado (<40 palabras)
-            API-->>UI: { texto_o_descripcion, fallback_local_required: false }
+            API-->>UI: { texto_o_descripcion, latencyMs, fallback_local_required: false }
             UI->>HW: speak(texto_o_descripcion)
         else Fallo total de red o cuota agotada
             API-->>UI: { fallback_local_required: true }
@@ -1117,13 +1126,13 @@ sequenceDiagram
 <a id="s7-10"></a>
 ### 7.10 Costos, latencia y hardware
 
-- **Costo de operación en la nube:** La cuenta institucional configurada utiliza el nivel gratuito/académico de Google AI Studio con una cuota verificada de **500 peticiones diarias (RPD)** en `gemini-3.5-flash-lite` y **500 RPD adicionales** en `gemini-3.1-flash-lite`, resultando en un costo monetario directo de **$\$0.00\text{ USD/mes}$** dentro del umbral de 1,000 escaneos diarios.
-- **Costo de operación local:** **$\$0.00\text{ USD}$**, ejecutándose íntegramente sobre la NPU/CPU del teléfono Android del usuario.
+- **Costo de operación en la nube:** La cuenta configurada utiliza el nivel gratuito/académico de Google AI Studio combinando la cuota de **4 modelos de alta cuota** (`gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`), resultando en un costo monetario directo de **$\$0.00\text{ USD/mes}$**.
+- **Costo de operación local:** **$\$0.00\text{ USD}$**, ejecutándose íntegramente sobre la CPU/RAM del teléfono Android del usuario mediante `SmolVLM2-500M-Video-Instruct Q8_0 GGUF` (`llama.cpp`).
 
 <a id="s7-11"></a>
 ### 7.11 IA responsable, privacidad y licencias
 
-- **Minimización de datos:** Los fotogramas capturados por la cámara se redimensionan en memoria a un máximo de $960\text{ px}$ (`captureVideoFrameBase64`) y **no se almacenan como archivos de imagen en disco ni en la base de datos**; únicamente se persiste el texto resultante en `escaneos_visuales.texto_o_descripcion` cuando existe una sesión activa.
+- **Minimización de datos:** Los fotogramas capturados por la cámara se redimensionan en memoria a un máximo de $960\text{ px}$ en el Escáner Visual (`captureVideoFrameBase64`) y a $384\text{ px}$ (JPEG `0.52`, 2 frames) en Detección de Objetos (`ObjectDetectionScreen.tsx`), y **no se almacenan como archivos de imagen en disco ni en la base de datos**; únicamente se persiste el texto resultante en `escaneos_visuales.texto_o_descripcion` cuando existe una sesión activa.
 - **Transparencia:** La interfaz informa verbal y visualmente al usuario cuando opera con el modelo de IA local (`● IA Local Activa`) o cuando se utilizó un modelo de respaldo en la nube.
 
 [↑ Volver al índice](#toc)
@@ -1143,20 +1152,26 @@ Esta sección especifica las reglas declarativas del dominio, los algoritmos mat
 | **BR-01** | Solicitud de borrado de usuario o contacto | Prohibido ejecutar borrado físico (`DELETE`) sobre las tablas `usuarios` y `contactos_emergencia`. | Ejecuta `UPDATE` asignando `activo = false` y `eliminado_en = NOW()`. | Si el registro no pertenece al usuario autenticado, devuelve `404 Not Found`. | `RF-03`, `RF-09` |
 | **BR-02** | Creación o edición de contacto de emergencia | Un mismo usuario no puede registrar dos contactos activos con el mismo número de teléfono. | Verifica unicidad sobre `(id_usuario, telefono, activo = true, eliminado_en = null)`. | Devuelve `409 Conflict` con diagnóstico descriptivo. | `RF-09` |
 | **BR-03** | Intento de cancelación de alerta SOS | Una alerta SOS solo puede cancelarse dentro de los primeros **10 segundos** ($\le 10000\text{ ms}$) posteriores a su creación. | Calcula `elapsedMs = Date.now() - alerta.fecha_creacion.getTime()`. Si $\le 10000$, actualiza a `CANCELADA`. | Si `elapsedMs > 10000`, rechaza con `409 Conflict` (`CANCEL_WINDOW_EXPIRED`). | `RF-10`, `RF-11` |
-| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por canal `CORREO` (`Disponible`) y mantiene `WHATSAPP` y `SMS` como `No disponible`. | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
+| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por canal `CORREO` (`Disponible` vía SMTP Nodemailer desde `javicsoftcode@gmail.com` + Nominatim) y mantiene `WHATSAPP` y `SMS` como `Futura actualización` (trazas `NO_IMPLEMENTADO_PROD`). | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
 | **BR-05** | Navegación entre Paso 1 y Paso 2 de registro | El retroceso desde Contacto de Emergencia (Paso 2) hacia Datos Personales (Paso 1) y el avance posterior deben conservar todos los campos previamente llenados. | Sincroniza instantáneamente los estados en `asistente_step1_data` y `asistente_step2_data` (`localStorage`). | Se limpia únicamente tras completar el registro con éxito (`201 Created`). | `RF-01` |
 | **BR-06** | Coexistencia de voz con Android TalkBack | Las pestañas y botones de navegación no deben emitir voz propia al recibir foco o cambiar entre *Leer texto* y *Describir objeto*. | Emite únicamente retroalimentación háptica (`50 ms`); la voz propia se reserva para `Toast`, validaciones `onBlur` y lectura de resultados de cámara. | — | `RF-12` |
+| **BR-07** | Bloqueo de login manual en cuentas creadas con Google | Si una cuenta tiene `google_sub` y `password_hash = null`, no debe validarse por contraseña local. | Rechaza con `HTTP 401` y `code: 'GOOGLE_ACCOUNT_NO_PASSWORD'` indicando presionar «Continuar con Google». | `401 Unauthorized` (`GOOGLE_ACCOUNT_NO_PASSWORD`). | `RF-02` |
 
 <a id="s8-2"></a>
 ### 8.2 Algoritmos de validación, cálculo o inferencia
 
-#### Algoritmo 1: Detección Inercial de Caídas (`InertialFallDetector.ts` e `InertialFallForegroundService.kt`)
+#### Algoritmo 1: Detección Inercial de Caídas 24/7 y Alarma Nativa (`InertialFallDetector.ts` e `InertialFallForegroundService.kt`)
 
-El detector evalúa en tiempo real las lecturas del acelerómetro triaxial $(a_x, a_y, a_z)$ expresadas en múltiplos de la gravedad terrestre ($g = 9.80665\text{ m/s}^2$):
+El servicio nativo en segundo plano (`InertialFallForegroundService.kt`) y el detector web (`InertialFallDetector.ts`) evalúan en tiempo real las lecturas del acelerómetro triaxial $(a_x, a_y, a_z)$ expresadas en múltiplos de la gravedad terrestre ($g = 9.80665\text{ m/s}^2$) y del giroscopio ($\text{rad/s}$):
 
 $$a_{\text{mag}}(t) = \frac{\sqrt{a_x(t)^2 + a_y(t)^2 + a_z(t)^2}}{9.80665}$$
 
-Cuando $a_{\text{mag}}(t) \ge 2.7\text{ G}$ (umbral de impacto severo) y se verifica la ventana de enfriamiento ($\Delta t_{\text{cooldown}} \ge 15\text{ s}$ desde el último evento), el servicio nativo dispara la alerta en primer plano, activa el patrón háptico de emergencia y abre la cuenta regresiva de 10 segundos antes del despacho SOS.
+La detección en `InertialFallForegroundService.kt` contempla **3 patrones biomecánicos** más un **fallback angular sin giroscopio hardware**:
+1. **Patrón A (Caída libre + Impacto):** fase de ingravidez ($a_{\text{mag}} < 0.55\text{ G}$) seguida de impacto ($\ge 2.25\text{ G}$).
+2. **Patrón B (Choque directo):** impacto intenso ($\ge 2.65\text{ G}$) acompañado de inclinación ($\ge 25^\circ$) respecto al vector de gravedad previo.
+3. **Patrón C (Sacudida / giro repetido):** $\ge 3$ picos violentos ($\ge 2.20\text{ G}$ o $\ge 4.0\text{ rad/s}$) dentro de una ventana de $1.4\text{ s}$.
+- **Post-impacto tolerante a pulso en mano:** verifica un intervalo de quietud/inmovilidad de **`850 ms`** (`linearG < 0.45G`).
+- **Alarma nativa en segundo plano y control físico 24/7:** al confirmar caída, activa `STREAM_ALARM` al `90%`, pitido con `ToneGenerator`, TTS sin solapamiento vía `UtteranceProgressListener` diciendo `"¡Ayuda, me caí! Presiona dos veces subir volumen."`, lanza `FullScreenIntent` sobre pantalla bloqueada, habilita detención inmediata con **2x Subir Volumen** dentro y fuera de la app (`MediaSession` + `VolumeProvider` + `AudioTrack` silencioso) y ejecuta despacho HTTP autónomo tras **`10 s`** si no fue cancelada.
 
 ```mermaid
 flowchart TD
@@ -1165,16 +1180,17 @@ flowchart TD
     classDef crit fill:#fee2e2,stroke:#dc2626,color:#0f172a;
     classDef ok fill:#dcfce7,stroke:#16a34a,color:#0f172a;
 
-    A["Lectura Sensor Acelerómetro (ax, ay, az)"]:::sensor --> B["Cálculo Magnitud: a_mag = sqrt(ax² + ay² + az²) / 9.81"]:::sensor
-    B --> C{"¿a_mag >= 2.7 G y Cooldown >= 15s?"}:::rule
-    C -->|"No"| A
-    C -->|"Sí"| D["Dispara Evento Caída + Vibración Emergencia"]:::crit
-    D --> E["Inicia Cuenta Regresiva Local de 10 Segundos"]:::rule
-    E --> F{"¿Usuario cancela por Voz o Botón en <= 10s?"}:::rule
-    F -->|"Sí"| G["POST /api/sos/cancel -> Estado CANCELADA"]:::ok
-    F -->|"No (Expira 10s)"| H["POST /api/sos/dispatch -> Envía Correo SOS con GPS"]:::crit
+    A["Sensores 24/7: Acelerómetro + Giroscopio (o fallback angular)"]:::sensor --> B{"¿Patrón A (<0.55G + >=2.25G), B (>=2.65G + >=25°) o C (>=3 picos en 1.4s)?"}:::rule
+    B -->|"No"| A
+    B -->|"Sí"| P["Verifica pausa post-impacto: 850ms (linearG < 0.45G)"]:::rule
+    P -->|"No confirma"| A
+    P -->|"Confirma"| D["Alarma STREAM_ALARM 90% + ToneGenerator + TTS + FullScreenIntent"]:::crit
+    D --> E["Cuenta Regresiva 10s (MediaSession + VolumeProvider + AudioTrack)"]:::rule
+    E --> F{"¿2x Subir Volumen o Cancelar por Voz/Botón <= 10s?"}:::rule
+    F -->|"Sí"| G["Detiene Alarma / POST /api/sos/cancel -> CANCELADA"]:::ok
+    F -->|"No (Expira 10s)"| H["Despacho HTTP autónomo POST /api/sos/dispatch -> SMTP + Nominatim"]:::crit
 ```
-*Leyenda: Flujo algorítmico de detección de caídas y validación de la ventana de cancelación de 10 segundos (`BR-03`).*
+*Leyenda: Flujo algorítmico de detección de caídas 24/7 con 3 patrones biomecánicos, alarma nativa y ventana de cancelación de 10 segundos (`BR-03`).*
 
 #### Algoritmo 2: Clasificación Cromática HSV en el Dispositivo (`HardwareControlsPlugin.kt`)
 
@@ -1189,18 +1205,21 @@ Para cada píxel muestreado $(R, G, B)$ en el recorte central del objeto ($62\%$
 
 | Componente | Falla detectada | Umbral / Condición | Comportamiento de respaldo | Impacto operativo |
 | :--- | :--- | :--- | :--- | :--- |
-| **Modelo Principal Gemini (`gemini-3.5-flash-lite`)** | Error HTTP `429`, `503` o Timeout | $> 9000\text{ ms}$ o HTTP $\neq 200$ | Salta inmediatamente al siguiente modelo en `GEMINI_FALLBACK_MODELS` (hasta 5 intentos). | Transparente para el usuario; incremento de latencia de $\approx 1.5\text{ s}$. |
-| **Conectividad total a Internet** | Sin red Wi-Fi / Datos o caída total de la nube | `checkInternetStatus().online == false` o `/api/vision/status` inalcanzable | Anuncia cambio por Toast hablado, espera $1.2\text{ s}$ y activa `HardwareControls.analyzeImageOffline` en el teléfono. | Operación 100% offline con modelos `.tflite` locales sin caída del servicio. |
-| **Servidor SMTP (`Nodemailer`)** | Credenciales SMTP vacías en desarrollo | `SMTP_USER == ""` o fallo de socket | Ejecuta simulación segura devolviendo `simulated: true` y registra el intento en BD. | Permite pruebas integrales sin bloquear la transacción de alerta SOS. |
+| **Modelo Principal Cloud (`gemini-3.1-flash-lite`)** | Error HTTP `429`, `503` o Timeout | $> 7500\text{ ms}$ o HTTP $\neq 200$ | Salta inmediatamente en cascada (`gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`), con *circuit breaker* en memoria. | Transparente para el usuario; `latencyMs` reportado. |
+| **Conectividad total a Internet** | Sin red Wi-Fi / Datos o caída total de la nube | `checkInternetStatus().online == false` o `/api/vision/status` inalcanzable | En Escáner Visual anuncia cambio por Toast hablado, espera $1.2\text{ s}$ y activa `GemmaLocalVisionEngine.kt` (`SmolVLM2-500M Q8_0 GGUF` vía `llama.cpp`). En Detección de Objetos reproduce `"Mantén precaución, actualizando vista."`. | Operación 100% offline en Escáner Visual sin caída del servicio. |
+| **Servidor SMTP (`Nodemailer`)** | Credenciales SMTP vacías en desarrollo | `SMTP_USER == ""` o fallo de socket | Ejecuta simulación segura devolviendo `simulated: true` y registra el intento en BD; en producción envía desde `javicsoftcode@gmail.com` con geocodificación Nominatim. | Permite pruebas integrales sin bloquear la transacción de alerta SOS. |
 
 <a id="s8-4"></a>
 ### 8.4 Parámetros configurables
 
 | Parámetro | Valor por defecto | Archivo donde se define | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | `backend/.env` / `env.ts` | Modelo multimodal primario en la nube. |
-| `GEMINI_FALLBACK_MODELS` | `gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash-lite` | `backend/.env` / `env.ts` | Lista separada por comas de modelos de respaldo en la nube. |
-| `LOCAL_VISION_MODEL_DIR` | `src/modules/vision/models` | `backend/.env` / `env.ts` | Ruta de los artefactos `.tflite` y manifiesto local en el backend. |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` | `backend/.env` / `env.ts` | Modelo multimodal primario en la nube. |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash-lite,gemma-4-26b-a4b-it,gemma-4-31b-it` | `backend/.env` / `env.ts` | Cadena ordenada de 3 modelos de respaldo (4 modelos totales en cascada). |
+| `LOCAL_VISION_MODEL_DIR` | `src/modules/vision/models` | `backend/.env` / `env.ts` | Ruta del manifiesto local; los binarios GGUF se sirven desde `backend/public/models/`. |
+| `CAPTURE_INTERVAL_MS` / `QUOTA_BACKOFF_MS` | `6000 ms` (`10 RPM`) / `6500 ms` | `frontend/src/pages/ObjectDetectionScreen.tsx` | Ritmo de captura de 2 frames (`384 px`, JPEG `0.52`, `600 ms`) y espera tras `QUOTA_EXCEEDED`. |
+| `PHRASE_GAP_MS` | `250 ms` | `frontend/src/pages/ObjectDetectionScreen.tsx` | Pausa entre frases en la cola doble búfer TTS (`runSpeechBatch` / `enqueueSpeechBatch`). |
+| `PASSWORD_MAX_LENGTH` | `64` | `frontend/src/core/utils/passwordValidator.ts` | Longitud máxima de contraseña en Login y Registro. |
 | `velocidad_voz` | `1.00` (rango `0.50` – `2.00`) | Tabla `configuraciones_usuario` | Velocidad de reproducción del sintetizador TTS por usuario. |
 | `palabra_activacion` | `"Asistente"` | Tabla `configuraciones_usuario` | Palabra clave para activar comandos por voz. |
 
@@ -1394,8 +1413,8 @@ erDiagram
 <a id="s9-4"></a>
 ### 9.4 Migraciones y datos semilla
 
-- **Herramienta:** Prisma Migrate (`npx prisma migrate dev`).
-- **Poblado inicial idempotente (`npm run prisma:seed`):** Ejecuta `backend/prisma/seed.ts` utilizando operaciones `upsert` para crear sin duplicados los roles, niveles de riesgo, módulos, tipos de conectividad, canales de notificación (`EMAIL`, `WHATSAPP`, `SMS`), tipos de alerta, categorías de objetos y modelos de IA base.
+- **Herramienta y migración inicial:** Prisma Migrate (`npx prisma migrate dev`) con migración inicial versionada en `backend/prisma/migrations/20261115001256_init/migration.sql` (creación íntegra de las **21 tablas** en 3FN).
+- **Poblado inicial idempotente (`npm run prisma:seed`):** Ejecuta `backend/prisma/seed.ts` utilizando operaciones `upsert` para crear sin duplicados los roles, niveles de riesgo, módulos, tipos de conectividad, canales de notificación (`CORREO`, `WHATSAPP`, `SMS`), tipos de alerta, categorías de objetos y modelos de IA base.
 
 <a id="s9-5"></a>
 ### 9.5 Retención, respaldo y ciclo de vida del dato
@@ -1407,8 +1426,9 @@ erDiagram
 ### 9.6 Almacenes no relacionales, vectoriales y de archivos
 
 - **Almacenamiento de artefactos en sistema de archivos:**
-  - `backend/public/updates/`: Almacena `AsistenteVisual.apk` y `version.json` para distribución OTA.
-  - `backend/src/modules/vision/models/`: Almacena `model-manifest.json` y los binarios neuronales `.tflite` y `.fb` de Google ML Kit.
+  - `backend/public/updates/`: Almacena `AsistenteVisual.apk`, `version.json` y `active-tunnel-url.txt` para distribución OTA.
+  - `backend/public/models/`: Almacena los pesos locales `SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (`436.8 MB`) y `mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (`108.8 MB`) aprovisionados por `download-gemma-model.mjs`.
+  - `backend/src/modules/vision/models/`: Almacena `model-manifest.json`.
 
 [↑ Volver al índice](#toc)
 
@@ -1422,8 +1442,8 @@ Esta sección documenta las convenciones RESTful del servidor Fastify, el catál
 <a id="s10-1"></a>
 ### 10.1 Convenciones
 
-- **Base URL Local / Red Móvil:** `http://<IP_SERVIDOR_LOCAL>:3000` (en el entorno de pruebas del dispositivo: `http://10.39.207.111:3000`).
-- **Formato de carga útil:** `application/json; charset=utf-8` con soporte de serialización segura de `BigInt` a `string` (`app.ts` líneas 18–22) y límite de cuerpo de petición de **10 MB** (`bodyLimit: 10 * 1024 * 1024`).
+- **Base URL Local / Red Móvil:** `http://<IP_SERVIDOR_LOCAL>:3000` (IP LAN de referencia actual en `frontend/src/config/api.ts`: `http://192.168.1.3:3000`).
+- **Formato de carga útil:** `application/json; charset=utf-8` con soporte de serialización segura de `BigInt` a `string` (`app.ts`) y límite de cuerpo de petición de **10 MB** (`bodyLimit: 10 * 1024 * 1024`).
 - **Autenticación:** Cabecera `Authorization: Bearer <TOKEN_JWT>` firmada con `@fastify/jwt`.
 
 <a id="s10-2"></a>
@@ -1434,17 +1454,21 @@ Esta sección documenta las convenciones RESTful del servidor Fastify, el catál
 | **API-01** | `GET` | `/health` | Estado de salud del servicio backend | Público | — | `200 OK` |
 | **API-02** | `GET` | `/api/app/latest-version` | Manifiesto OTA (`version.json`) para auto-actualización obligatoria del APK | Público | — | `200 OK` |
 | **API-03** | `POST` | `/api/auth/register` | Registro transaccional de usuario, configuración de voz y contactos iniciales | Público | `registerSchema` (`nombres`, `apellidos`, `correo`, `password` o `google_sub`, `contactos_emergencia`) | `201 Created`, `400 Bad Request`, `409 Conflict` |
-| **API-04** | `POST` | `/api/auth/login` | Inicio de sesión por correo/contraseña o `google_sub` | Público | `loginSchema` (`correo`, `password` o `google_sub`) | `200 OK`, `400 Bad Request`, `401 Unauthorized` |
+| **API-04** | `POST` | `/api/auth/login` | Inicio de sesión real por correo/contraseña o `google_sub`; rechaza cuentas Google sin contraseña (`GOOGLE_ACCOUNT_NO_PASSWORD`) | Público | `loginSchema` (`correo`, `password` o `google_sub`) | `200 OK`, `400 Bad Request`, `401 Unauthorized` |
 | **API-05** | `GET` | `/api/auth/me` | Obtiene el perfil completo del usuario autenticado y sus contactos activos | Bearer JWT | — | `200 OK`, `401 Unauthorized` |
 | **API-06** | `GET` | `/api/contacts` | Lista los contactos de emergencia activos (`eliminado_en: null`) del usuario | Bearer JWT | — | `200 OK`, `401 Unauthorized` |
 | **API-07** | `POST` | `/api/contacts` | Registra un nuevo contacto de emergencia validando unicidad de teléfono | Bearer JWT | `createContactSchema` (`nombre`, `parentesco`, `telefono`, `correo?`) | `201 Created`, `400`, `409 Conflict` |
 | **API-08** | `PUT` | `/api/contacts/:id` | Actualiza los datos de un contacto existente verificando propiedad (anti-BOLA) | Bearer JWT | Param `:id` + `updateContactSchema` | `200 OK`, `400`, `404 Not Found` |
 | **API-09** | `DELETE` | `/api/contacts/:id` | Ejecuta borrado lógico (`soft-delete`) del contacto de emergencia | Bearer JWT | Param `:id` | `200 OK`, `404 Not Found` |
-| **API-10** | `GET` | `/api/vision/status` | Verifica disponibilidad de red hacia Gemini Cloud y modelos locales sin enviar imagen | Público | — | `200 OK` |
-| **API-11** | `POST` | `/api/vision/ocr-scan` | Escaneo OCR contextual de texto en imagen Base64 (Cloud Gemini o Local Fallback) | Opcional / Público | `ocrScanSchema` (`imagen_base64`, `tipo_superficie?`, `id_sesion?`, `force_local?`) | `200 OK`, `400 Bad Request` |
+| **API-10** | `GET` | `/api/vision/status` | Verifica disponibilidad de red hacia Google AI Studio y modelos locales sin enviar imagen | Público | — | `200 OK` |
+| **API-11** | `POST` | `/api/vision/ocr-scan` | Escaneo OCR contextual de texto en imagen Base64 (Cascada 4 modelos Cloud o Local Fallback) | Opcional / Público | `ocrScanSchema` (`imagen_base64`, `tipo_superficie?`, `id_sesion?`, `force_local?`) | `200 OK`, `400 Bad Request` |
 | **API-12** | `POST` | `/api/vision/describe` | Descripción multimodal de objeto principal, material, marca y color | Opcional / Público | `describeSchema` (`imagen_base64`, `id_sesion?`, `force_local?`) | `200 OK`, `400 Bad Request` |
-| **API-13** | `POST` | `/api/sos/dispatch` | Crea alerta SOS geolocalizada y despacha notificaciones por correo electrónico | Bearer JWT | `dispatchSosSchema` (`codigo_tipo_alerta`, `latitud`, `longitud`, `precision_gps_m`, `pico_aceleracion_g?`) | `201 Created`, `400`, `401` |
-| **API-14** | `POST` | `/api/sos/cancel` | Cancela una alerta SOS activa dentro de la ventana estricta de 10 segundos | Bearer JWT | `cancelSosSchema` (`id_alerta`, `metodo_cancelacion`: `'VOZ'` \| `'BOTON'`) | `200 OK`, `404`, `409 Conflict` |
+| **API-13** | `POST` | `/api/vision/navigate` | Guía peatonal continua con 1 o 2 frames (`imagenes_base64` / `imagen_base64`), devuelve sectores, riesgo, acción e `indicaciones_secuenciales` (2 oraciones) | Opcional / Público | `navigateSchema` (`imagen_base64`, `imagenes_base64?`, `id_sesion?`) | `200 OK`, `400 Bad Request` |
+| **API-14** | `POST` | `/api/sos/dispatch` | Crea alerta SOS geolocalizada y despacha correo SMTP (`javicsoftcode@gmail.com`) con geocodificación Nominatim | JWT o respaldo (`correo_usuario` + `contactos_respaldo`) | `dispatchSosSchema` (`codigo_tipo_alerta`, `latitud`, `longitud`, `precision_gps_m`, `pico_aceleracion_g?`, `correo_usuario?`, `contactos_respaldo?`) | `201 Created`, `400` |
+| **API-15** | `POST` | `/api/sos/cancel` | Cancela una alerta SOS activa dentro de la ventana estricta de 10 segundos | Bearer JWT (`app.authenticate`) | `cancelSosSchema` (`id_alerta`, `metodo_cancelacion`: `'VOZ'` \| `'BOTON'`) | `200 OK`, `401`, `404`, `409 Conflict` |
+
+> [!NOTE]
+> El módulo administrativo del frontend (`/admin/*`) opera por defecto en modo `mock` (`adminMockData.ts`) mientras no existan rutas `/api/admin/*` registradas en `backend/src/app.ts`.
 
 #### Ejemplos de peticiones críticas (`curl`)
 
@@ -1500,21 +1524,21 @@ Todas las respuestas de error siguen una estructura JSON uniforme con lista diag
 
 El sistema utiliza **Eventos Nativos del Puente Capacitor/Android (`CustomEvent` + `Plugin.notifyListeners`)** entre el motor Kotlin y el WebView React:
 - `volumeKeyPressed`: Emitido por `MainActivity.kt` al presionar físicamente Subir Volumen (`UP`) o Bajar Volumen (`DOWN`) con deduplicación de `350 ms`.
-- `fallDetected` / `nativeFallDetected`: Emitido por `InertialFallForegroundService.kt` cuando la aceleración supera $\ge 2.7\text{ G}$.
+- `fallDetected` / `nativeFallDetected`: Emitido por `InertialFallForegroundService.kt` al confirmar cualquiera de los 3 patrones biomecánicos (o fallback angular sin giroscopio) y la pausa de `850 ms` (`linearG < 0.45G`).
 - `talkBackStatus`: Emitido en `MainActivity.onResume()` indicando si Android TalkBack (`isTouchExplorationEnabled`) se encuentra activo.
 - `apkDownloadComplete`: Emitido por `HardwareControlsPlugin.kt` cuando `DownloadManager` finaliza la descarga de `update.apk`.
 
 <a id="s10-6"></a>
 ### 10.6 Integraciones externas
 
-1. **Google Generative Language API (`v1beta`):** `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`.
+1. **Google Generative Language API (`v1beta`):** `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` (modelos `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`).
 2. **Google Play Services Auth (`com.google.android.gms:play-services-auth:21.3.0`):** Obtención nativa de `idToken` e identificador único `google_sub`.
-3. **Servidor SMTP (Nodemailer):** Envío de alertas de emergencia con enlace directo a `https://www.google.com/maps?q={latitud},{longitud}`.
+3. **Servidor SMTP (Nodemailer `mailer.service.ts`) + OpenStreetMap Nominatim:** Geocodificación inversa (`nominatim.openstreetmap.org/reverse`) y envío de alertas SOS desde `javicsoftcode@gmail.com` con dirección estructurada, hora Ecuador y enlace a `https://www.google.com/maps?q={latitud},{longitud}`.
 
 <a id="s10-7"></a>
 ### 10.7 Versionado y OpenAPI
 
-El versionado de los contratos móviles y del binario APK se sincroniza automáticamente mediante `frontend/src/version.ts` y `backend/public/updates/version.json` (actualmente `1.0.49`).
+El versionado de los contratos móviles y del binario APK se sincroniza automáticamente mediante `frontend/src/version.ts`, `frontend/android/app/build.gradle` (`versionCode 10052` / `versionName "1.0.52"`) y `backend/public/updates/version.json` (actualmente `1.0.52`).
 
 [↑ Volver al índice](#toc)
 
@@ -1531,26 +1555,26 @@ Esta sección formaliza los requerimientos funcionales (RF), los requerimientos 
 | ID | Requisito funcional | Módulo | Descripción | Prioridad (MoSCoW) | Estado | Verificación |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **RF-01** | Registro accesible en 2 pasos con persistencia bidireccional | `MOD-01` | Permitir el registro de datos personales (Paso 1) y contacto de emergencia (Paso 2) con entrada por voz, cálculo automático de edad desde fecha de nacimiento y conservación de datos al retroceder o avanzar. | Must | ✅ Implementado | `routes.test.ts` + `voiceBirthDateParser.test.ts` |
-| **RF-02** | Autenticación por credenciales y Google OAuth2 nativo | `MOD-01` | Autenticar usuarios mediante correo/contraseña (Argon2id) o selector nativo de cuentas Google en Android, emitiendo un token JWT. | Must | ✅ Implementado | `routes.test.ts` + `NativeGoogleAuthPlugin.kt` |
-| **RF-03** | Validación hablada de seguridad de contraseña | `MOD-01` | Verificar que la contraseña contenga $\ge 8$ caracteres, mayúscula, minúscula y símbolo especial, anunciando por voz únicamente al salir del campo (`onBlur`) si incumple la regla. | Must | ✅ Implementado | `passwordValidator.test.ts` |
+| **RF-02** | Autenticación real por credenciales y Google OAuth2 nativo | `MOD-01` | Autenticar usuarios contra PostgreSQL (Argon2id + JWT) o selector nativo de cuentas Google; rechazar con `401 GOOGLE_ACCOUNT_NO_PASSWORD` si una cuenta de Google intenta entrar con contraseña. | Must | ✅ Implementado | `routes.test.ts` + `sosApi.ts` + `NativeGoogleAuthPlugin.kt` |
+| **RF-03** | Validación estricta y hablada de formularios y contraseña | `MOD-01` | Verificar `PASSWORD_MAX_LENGTH = 64`, sin solo espacios, detección Bloq Mayús y validadores `frontend/utils/*`, anunciando por voz al salir del campo (`onBlur`). | Must | ✅ Implementado | `passwordValidator.test.ts` |
 | **RF-04** | Captura en Escáner Visual con botón físico Subir Volumen | `MOD-02` | Abrir cámara trasera en tiempo real al entrar a Escáner Visual y capturar el fotograma al presionar el botón físico `KEYCODE_VOLUME_UP`. | Must | ✅ Implementado | `HardwareControls.test.ts` + `MainActivity.kt` |
 | **RF-05** | Lectura OCR contextual de texto | `MOD-02` | Identificar de qué objeto o superficie proviene el texto y leer su contenido en voz alta en máximo 40 palabras sin formato markdown. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/vision/ocr-scan`) |
 | **RF-06** | Descripción multimodal de objetos (VQA) | `MOD-02` | Describir el objeto principal frente a la cámara indicando qué es, su material, color dominante y marca/inscripción visible en máximo 35 palabras. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/vision/describe`) |
-| **RF-07** | Verificación proactiva de red y conmutación a IA Local | `MOD-02` | Validar conectividad Wi-Fi/Datos antes de capturar; si no hay internet, anunciar por Toast hablado completo con pausa de $1.2\text{ s}$ y ejecutar el modelo local `.tflite` en el teléfono. | Must | ✅ Implementado | `HardwareControls.test.ts` + `VisualScannerScreen.tsx` |
-| **RF-08** | Detección de obstáculos y guía de navegación | `MOD-03` | Informar obstáculos detectados, distancia en metros, nivel de riesgo e indicación de sector de camino libre. | Should | ✅ Implementado | `ObjectDetectionScreen.tsx` + `schema-integrity.test.ts` |
-| **RF-09** | Gestión CRUD de contactos de emergencia con borrado lógico | `MOD-04` | Permitir listar, crear, editar y desactivar lógicamente (`eliminado_en`) contactos de emergencia, visualizando el estado de las vías de alerta (`Correo: Disponible`, `WhatsApp/SMS: No disponible`). | Must | ✅ Implementado | `soft-delete.test.ts` + `routes.test.ts` |
-| **RF-10** | Detección inercial de caídas en segundo plano | `MOD-04` | Monitorear acelerómetro en `ForegroundService` Android y disparar pre-alerta de emergencia cuando $a_{\text{mag}} \ge 2.7\text{ G}$. | Must | ✅ Implementado | `InertialFallDetector.test.ts` |
-| **RF-11** | Despacho de alerta SOS y ventana de cancelación de 10 s | `MOD-04` | Permitir cancelar una alerta SOS por voz o botón dentro de $\le 10\text{ s}$; tras expirar, despachar correo electrónico con ubicación GPS a los contactos activos. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/sos/dispatch` y `/cancel`) |
+| **RF-07** | Verificación proactiva de red y conmutación a IA Local | `MOD-02` | Validar conectividad Wi-Fi/Datos antes de capturar; si no hay internet, anunciar por Toast hablado completo con pausa de $1.2\text{ s}$ y ejecutar `SmolVLM2-500M Q8_0 GGUF` (`GemmaLocalVisionEngine.kt`) en el teléfono. | Must | ✅ Implementado | `HardwareControls.test.ts` + `VisualScannerScreen.tsx` |
+| **RF-08** | Detección de obstáculos y guía peatonal continua | `MOD-03` | Capturar 2 frames (`384 px`, JPEG `0.52`, `600 ms`) cada `6 s` (`10 RPM`), generar `indicaciones_secuenciales` (2 oraciones) y reproducirlas en cola doble búfer TTS con interrupción ante `ALTO` o `DETENERSE`. | Should | ✅ Implementado | `ObjectDetectionScreen.tsx` + `vision-pipeline.test.ts` |
+| **RF-09** | Gestión CRUD de contactos de emergencia sincronizados | `MOD-04` | Sincronizar contactos con PostgreSQL (`GET/POST/PUT/DELETE /api/contacts`, borrado lógico `eliminado_en`), mostrando vías de alerta (`Correo electrónico: Disponible`, `WhatsApp` y `SMS: Futura actualización`). | Must | ✅ Implementado | `soft-delete.test.ts` + `routes.test.ts` |
+| **RF-10** | Detección inercial 24/7 de caídas y alarma nativa | `MOD-04` | Monitorear acelerómetro/giroscopio con 3 patrones biomecánicos + fallback angular + pausa de `850 ms`; disparar alarma `STREAM_ALARM` 90%, `ToneGenerator`, TTS, `FullScreenIntent` y detención con `2x Subir Volumen`. | Must | ✅ Implementado | `InertialFallDetector.test.ts` + `InertialFallForegroundService.kt` |
+| **RF-11** | Despacho de alerta SOS y ventana de cancelación de 10 s | `MOD-04` | Permitir cancelar en `SendingAlertScreen.tsx` (secuencia sin eco: habla → pitido `880 Hz` + vibración `140 ms` → micrófono + `10 s`) o `2x Subir Volumen`; tras expirar, despachar correo SMTP (`javicsoftcode@gmail.com`) + Nominatim. | Must | ✅ Implementado | `routes.test.ts` (`POST /api/sos/dispatch` y `/cancel`) |
 | **RF-12** | Coexistencia sin colisión con TalkBack y voz fluida sin deletreo | `MOD-05` | Silenciar locuciones redundantes de navegación y normalizar textos en mayúsculas/abreviaturas antes de hablar para evitar deletreo robótico. | Must | ✅ Implementado | `VoiceEngine.ts` + `HardwareControlsPlugin.kt` |
-| **RF-13** | Auto-actualización OTA obligatoria de APK | `MOD-05` | Detectar nuevas versiones en `/api/app/latest-version`, presentar modal bloqueante accesible y descargar/instalar el nuevo APK. | Should | ✅ Implementado | `UpdateNotificationModal.tsx` + `build-apk.mjs` |
+| **RF-13** | Auto-actualización OTA obligatoria y permisos de arranque | `MOD-05` | Detectar nuevas versiones en `/api/app/latest-version`, descargar/instalar el nuevo APK (`versionCode 10052`) y solicitar permisos críticos (`requestStartupPermissions`). | Should | ✅ Implementado | `UpdateNotificationModal.tsx` + `HardwareControlsPlugin.kt` + `build-apk.mjs` |
 
 <a id="s11-2"></a>
 ### 11.2 No funcionales (RNF)
 
 | ID | Categoría ISO/IEC 25010 | Requisito no funcional | Métrica / Criterio de aceptación verificable |
 | :--- | :--- | :--- | :--- |
-| **RNF-01** | Eficiencia de desempeño | Latencia de inferencia visual local en el dispositivo | Procesamiento del pipeline local (`.tflite` multi-escala + HSV + OCR) en $< 500\text{ ms}$ en dispositivos ARM64 modernos. |
-| **RNF-02** | Fiabilidad / Disponibilidad | Tolerancia a fallos en visión asistiva | Cadena de hasta 5 modelos Gemini en la nube con timeout de $9\text{ s}$ por intento y conmutación del $100\%$ al modelo local ante pérdida de red. |
+| **RNF-01** | Eficiencia de desempeño | Control de cuota y latencia en guía peatonal | Ciclo de `6 s` (`10 RPM`) con 2 frames de `384 px` (JPEG `0.52`), timeout `14000 ms` en cliente y `PHRASE_GAP_MS = 250 ms` en cola doble búfer TTS. |
+| **RNF-02** | Fiabilidad / Disponibilidad | Tolerancia a fallos en visión asistiva | Cascada de 4 modelos cloud de alta cuota (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`) con timeout de `7500 ms` por intento, *circuit breaker* y conmutación offline a `SmolVLM2-500M GGUF` en Escáner Visual. |
 | **RNF-03** | Usabilidad / Accesibilidad | Sincronización de locuciones de voz | Ningún aviso de Toast debe ser interrumpido por otra locución; espera obligatoria de evento `UtteranceProgressListener.onDone` más $1.2\text{ s}$ de margen. |
 | **RNF-04** | Seguridad | Protección criptográfica y autorización por objeto | Contraseñas almacenadas con Argon2id y verificación estricta de `id_usuario` en todas las rutas de contactos y alertas SOS (anti-BOLA). |
 | **RNF-05** | Mantenibilidad | Integridad del modelo de datos | Esquema PostgreSQL en 3FN sin borrado físico en tablas críticas (`usuarios`, `contactos_emergencia`). |
@@ -1603,7 +1627,7 @@ Característica: Escáner Visual Híbrido con verificación proactiva de red y m
     Dado que el "Escáner visual" se encuentra en estado "IA Local Activa" y en la pestaña "Describir objeto"
     Cuando el usuario presiona una vez el botón físico de Subir Volumen
     Entonces el sistema captura un único fotograma de la cámara en vivo
-    Y ejecuta el pipeline local multi-escala (clasificación + color HSV + OCR de etiqueta)
+    Y ejecuta la inferencia local con SmolVLM2-500M Q8_0 GGUF vía llama.cpp
     Y pronuncia en voz fluida en español qué objeto es, su material, color e inscripción sin deletrear letras mayúsculas
 
 Característica: Ventana de cancelación de 10 segundos en Alerta SOS (HU-04)
@@ -1663,9 +1687,9 @@ flowchart LR
 | ID | Caso de Uso | Actor Primario | Precondiciones | Flujo Principal | Flujos Alternos / Excepciones | Postcondiciones | Reglas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **CU-01** | Registrarse en 2 pasos con voz | Persona con Discapacidad Visual | Aplicación instalada; sin sesión activa. | 1. Llena Paso 1 por teclado o micrófono.<br/>2. Avanza a Paso 2 y registra contacto de emergencia.<br/>3. Envía `POST /api/auth/register`. | Si retrocede del Paso 2 al Paso 1, `localStorage` restaura todos los campos llenados en ambos pasos. | Usuario, configuración y contacto creados en PostgreSQL; sesión JWT iniciada. | `BR-05` |
-| **CU-02** | Escanear texto u objeto con Subir Volumen | Persona con Discapacidad Visual | Cámara con permisos concedidos. | 1. Abre Escáner Visual.<br/>2. Selecciona *Leer texto* o *Describir objeto*.<br/>3. Presiona Subir Volumen.<br/>4. Escucha el resultado procesado por Gemini 3.5. | Si el modelo primario falla por cuota o timeout, `GeminiService` rota por los 4 modelos de respaldo. | Resultado leído en voz alta y registrado en `escaneos_visuales`. | `BR-06` |
-| **CU-03** | Conmutar a IA Local sin internet | Persona con Discapacidad Visual / Sistema | Sin conexión Wi-Fi ni datos móviles. | 1. `checkInternetStatus()` detecta `online: false`.<br/>2. Pronuncia el Toast completo + pausa de $1.2\text{ s}$.<br/>3. Al presionar Subir Volumen, ejecuta `analyzeImageOffline`. | Si recupera internet, el monitor restaura automáticamente el modo en la nube. | Lectura OCR o descripción de objeto ejecutada 100% en el teléfono. | `BR-06` |
-| **CU-05** | Despachar o cancelar Alerta SOS | Persona con Discapacidad Visual | Impacto $\ge 2.7\text{ G}$ o activación manual; contactos registrados. | 1. Se abre pantalla de pre-alerta de 10 s.<br/>2. Si no se cancela, invoca `POST /api/sos/dispatch`.<br/>3. Envía correo con enlace GPS. | Si el usuario cancela antes de 10 s (`POST /api/sos/cancel`), la alerta pasa a `CANCELADA`. | Alerta y notificaciones persistidas y auditadas en PostgreSQL. | `BR-03`, `BR-04` |
+| **CU-02** | Escanear texto u objeto con Subir Volumen | Persona con Discapacidad Visual | Cámara con permisos concedidos. | 1. Abre Escáner Visual.<br/>2. Selecciona *Leer texto* o *Describir objeto*.<br/>3. Presiona Subir Volumen.<br/>4. Escucha el resultado procesado por la cascada cloud (`gemini-3.1-flash-lite` .. `gemma-4-31b-it`). | Si el modelo primario falla por cuota o timeout (`7500 ms`), `GeminiService` rota por los otros 3 modelos de respaldo. | Resultado leído en voz alta y registrado en `escaneos_visuales`. | `BR-06` |
+| **CU-03** | Conmutar a IA Local sin internet | Persona con Discapacidad Visual / Sistema | Sin conexión Wi-Fi ni datos móviles. | 1. `checkInternetStatus()` detecta `online: false`.<br/>2. Pronuncia el Toast completo + pausa de $1.2\text{ s}$.<br/>3. Al presionar Subir Volumen, ejecuta `analyzeImageOffline` (`SmolVLM2-500M GGUF`). | Si recupera internet, el monitor restaura automáticamente el modo en la nube. | Lectura OCR o descripción de objeto ejecutada 100% en el teléfono. | `BR-06` |
+| **CU-05** | Despachar o cancelar Alerta SOS | Persona con Discapacidad Visual | Detección de caída (3 patrones) o activación manual; contactos registrados. | 1. Suena alarma nativa (`STREAM_ALARM` 90%, `ToneGenerator`, TTS) y abre `SendingAlertScreen` (secuencia sin eco → `10 s` + botón `w-72 h-72`).<br/>2. Si no se cancela, invoca `POST /api/sos/dispatch`.<br/>3. Envía correo SMTP + Nominatim + Google Maps. | Si presiona `2x Subir Volumen` o cancela antes de 10 s (`POST /api/sos/cancel`), la alerta pasa a `CANCELADA`. | Alerta y notificaciones persistidas y auditadas en PostgreSQL. | `BR-03`, `BR-04` |
 
 [↑ Volver al índice](#toc)
 
@@ -1720,11 +1744,13 @@ flowchart TD
     HOME --> PRAC["/practica-voz (VoicePracticeScreen)"]:::priv
     HOME --> HIST["/historial (HistoryScreen)"]:::priv
 
-    HOME -->|"Caída >= 2.7G o Botón Pánico"| SOS_WAIT["/sos (SendingAlertScreen - 10s)"]:::sos
+    LOGIN -->|"Rol ADMIN (esAdmin.ts, mock)"| ADM["/admin/* (Resumen, Auditoria, Comentarios, Errores, Cuenta)"]:::pub
+
+    HOME -->|"Caída 3 patrones o Tarjeta SOS"| SOS_WAIT["/sos (SendingAlertScreen - w-72 h-72 - 10s)"]:::sos
     SOS_WAIT -->|"Expiran 10s"| SOS_SENT["/alerta-enviada (AlertSentScreen)"]:::sos
-    SOS_WAIT -->|"Cancelar <= 10s"| HOME
+    SOS_WAIT -->|"Cancelar <= 10s o 2x Vol+"| HOME
 ```
-*Leyenda: Topología de rutas públicas (azul), rutas protegidas bajo `AppLayout` (verde) y flujo de emergencia SOS (rojo).*
+*Leyenda: Topología de rutas públicas y administrativas en modo mock (azul), rutas protegidas bajo `AppLayout` sin píldora flotante SOS (verde) y flujo de emergencia SOS (rojo).*
 
 <a id="s14-4"></a>
 ### 14.4 Recorrido de usuario
@@ -1749,7 +1775,7 @@ journey
 <a id="s14-5"></a>
 ### 14.5 Wireframes y capturas
 
-Las vistas implementadas siguen un diseño móvil vertical (`max-w-md mx-auto`) con barra de navegación inferior persistente (`AppLayout.tsx`) y visor de cámara en vivo con indicador de estado (`● Cámara en vivo` en verde cuando usa la nube y `● IA Local Activa` en ámbar cuando opera sin internet).
+Las vistas implementadas siguen un diseño móvil vertical (`max-w-md mx-auto`) con barra de navegación inferior persistente (`AppLayout.tsx`, de la cual se removió el botón flotante tipo píldora `SOS` manteniendo la tarjeta principal en `HomeScreen.tsx`), botón rojo central ampliado (`w-72 h-72`) en `SendingAlertScreen.tsx`, y visor de cámara en vivo con indicador de estado (`● Cámara en vivo` en verde cuando usa la nube y `● IA Local Activa` en ámbar cuando opera sin internet). El módulo administrativo (`/admin/*`) incorpora vistas de escritorio/móvil (`ResumenScreen`, `AuditoriaScreen`, `ComentariosScreen`, `ErroresScreen`, `ErrorDetalleScreen`, `CuentaScreen`) en modo `mock` por defecto (`adminMockData.ts`).
 
 [↑ Volver al índice](#toc)
 
@@ -1772,12 +1798,12 @@ flowchart TD
 
     A["Inicio de Sesión / Apertura de App"]:::start --> B{"¿Existe versión superior en /api/app/latest-version?"}:::dec
     B -->|"Sí (mandatory: true)"| C["Muestra Modal Obligatorio y Descarga APK"]:::proc
-    B -->|"No"| D["Activa InertialFallForegroundService en 2do Plano"]:::proc
+    B -->|"No"| D["Solicita permisos arranque y activa InertialFallForegroundService 24/7"]:::proc
     D --> E{"¿Acción del Usuario o Evento Sensor?"}:::dec
     E -->|"Abre Escáner Visual"| F["Inicia Cámara Trasera + Verifica Conectividad"]:::proc
-    F --> G["Captura con Subir Volumen -> Cloud Gemini o IA Local"]:::ia
+    F --> G["Captura con Subir Volumen -> Cascada 4 Modelos Cloud o SmolVLM2 Local"]:::ia
     G --> H["Normaliza Texto Anti-Deletreo y Habla Resultado"]:::proc
-    E -->|"Impacto >= 2.7G o Botón SOS"| I["Ventana de Cancelación 10s -> Despacho Correo GPS"]:::proc
+    E -->|"Caída (3 patrones + 850ms) o Tarjeta SOS"| I["Alarma Nativa + Secuencia Sin Eco 10s -> SMTP + Nominatim"]:::proc
 ```
 *Leyenda: Flujo operacional integrado desde la apertura de la aplicación hasta la ejecución de visión asistiva y emergencias.*
 
@@ -1788,9 +1814,9 @@ El siguiente diagrama `stateDiagram-v2` modela el ciclo de vida de una entidad `
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDIENTE : Detección de caída (>=2.7G) o Botón de Pánico
-    PENDIENTE --> CANCELADA : POST /api/sos/cancel (elapsedMs <= 10000ms)
-    PENDIENTE --> ENVIADA : Despacho SMTP exitoso a contactos activos
+    [*] --> PENDIENTE : Detección de caída (3 patrones) o Botón de Pánico
+    PENDIENTE --> CANCELADA : POST /api/sos/cancel (elapsedMs <= 10000ms) o 2x Subir Volumen
+    PENDIENTE --> ENVIADA : Despacho SMTP exitoso (javicsoftcode@gmail.com + Nominatim)
     PENDIENTE --> FALLIDA : Sin contactos con correo o error total de transporte
     CANCELADA --> [*]
     ENVIADA --> [*]
@@ -1813,16 +1839,16 @@ sequenceDiagram
     participant SMTP as Servidor Correo SMTP
     actor C as Contacto de Emergencia
 
-    U->>APP: Impacto >= 2.7G detectado (o Botón SOS)
-    APP->>APP: Cuenta regresiva de 10 segundos en SendingAlertScreen
-    alt Usuario no cancela en 10 segundos
-        APP->>API: POST /api/sos/dispatch (JWT + GPS + pico_aceleracion_g)
-        API->>DB: Valida JWT y recupera contactos activos (eliminado_en IS NULL)
+    U->>APP: Caída confirmada (3 patrones + 850ms) o Tarjeta SOS
+    APP->>APP: Alarma STREAM_ALARM 90% + Secuencia sin eco + 10s en SendingAlertScreen
+    alt Usuario no cancela en 10 segundos (ni 2x Subir Volumen)
+        APP->>API: POST /api/sos/dispatch (JWT o correo_usuario + contactos_respaldo + GPS)
+        API->>DB: Valida JWT (o resuelve correo_usuario) y recupera contactos activos
         critical Persistencia y Despacho SOS
             API->>DB: INSERT en alertas (estado = PENDIENTE)
             loop Por cada contacto activo con correo
-                API->>DB: INSERT en notificaciones (canal = EMAIL)
-                API->>SMTP: sendMail(HTML con enlace Google Maps)
+                API->>DB: INSERT en notificaciones (canal = CORREO; WHATSAPP/SMS NO_IMPLEMENTADO_PROD)
+                API->>SMTP: Nominatim reverse geocode + sendMail(HTML Google Maps, hora Ecuador)
                 SMTP-->>C: Recibe Correo de Emergencia SOS
                 API->>DB: INSERT en intentos_notificacion (estado = ENVIADO)
             end
@@ -1832,7 +1858,7 @@ sequenceDiagram
         API-->>APP: 201 Created (estado_alerta: ENVIADA)
     else Usuario intenta cancelar tras el despacho
         U->>APP: Presiona Cancelar Alerta
-        APP->>API: POST /api/sos/cancel (id_alerta)
+        APP->>API: POST /api/sos/cancel (Bearer JWT, id_alerta)
         API->>DB: Consulta fecha_creacion de alerta
         alt elapsedMs <= 10000 ms
             API->>DB: UPDATE alertas SET estado = CANCELADA
@@ -1884,11 +1910,11 @@ Esta sección documenta el modelo de amenazas, los controles de defensa en profu
 
 | Activo | Amenaza (STRIDE) | Vector de ataque | Mitigación implementada en código | Estado |
 | :--- | :--- | :--- | :--- | :--- |
-| **Credenciales de usuario** | *Information Disclosure* | Robo de base de datos o diccionario de contraseñas | Hash criptográfico con **Argon2id** (`argon2.hash` / `argon2.verify` en `auth.service.ts`) y validador de complejidad (`passwordValidator.ts`). | 🟢 Implementado |
-| **Contactos de emergencia y Alertas** | *Tampering* / *Elevation of Privilege* (BOLA) | Un usuario autenticado intenta modificar, borrar o cancelar recursos de otro `id_usuario` | Verificación obligatoria de propiedad (`contacto.id_usuario !== id_usuario` y `alerta.id_usuario !== id_usuario`) antes de cualquier operación en `contacts.service.ts` y `sos.service.ts`. | 🟢 Implementado |
-| **Clave API de Google Gemini** | *Information Disclosure* | Extracción de clave API desde el bundle del APK móvil | La clave `GEMINI_API_KEY` reside exclusivamente en `backend/.env`; la app móvil nunca invoca directamente a Google Cloud, sino a `/api/vision/*` o al motor `.tflite` local. | 🟢 Implementado |
+| **Credenciales de usuario** | *Information Disclosure* | Robo de base de datos, diccionario o login manual con cuenta Google sin password | Hash **Argon2id** (`auth.service.ts`), `passwordValidator.ts` (`PASSWORD_MAX_LENGTH = 64`, rechazo de solo espacios, detección Bloq Mayús) y rechazo `401 GOOGLE_ACCOUNT_NO_PASSWORD` si `password_hash = null`. | 🟢 Implementado |
+| **Contactos de emergencia y Alertas** | *Tampering* / *Elevation of Privilege* (BOLA) | Un usuario autenticado intenta modificar, borrar o cancelar recursos de otro `id_usuario` | Verificación obligatoria de propiedad (`contacto.id_usuario !== id_usuario` y `alerta.id_usuario !== id_usuario`) en `contacts.service.ts` y `sos.service.ts` (`POST /api/sos/cancel` exige `app.authenticate`). | 🟢 Implementado |
+| **Clave API de Google AI Studio** | *Information Disclosure* | Extracción de clave API desde el bundle del APK móvil | La clave `GEMINI_API_KEY` reside exclusivamente en `backend/.env`; la app móvil invoca `/api/vision/*` o el motor local `SmolVLM2-500M GGUF` (`GemmaLocalVisionEngine.kt`). | 🟢 Implementado |
 | **Integridad de evidencia de alertas** | *Repudiation* | Eliminación maliciosa de contactos o historial de emergencias | Política de `soft-delete` (`eliminado_en`) verificada por tests unitarios y registro en `logs_auditoria`. | 🟢 Implementado |
-| **Endpoint de Visión Base64** | *Denial of Service* (DoS) | Envío de payloads gigantes o agotamiento de cuota de IA | Límite `bodyLimit: 10MB` en Fastify, redimensionado en cliente a $960\text{ px}$, timeout de $9\text{ s}$ con `AbortController` y fallback local automático. | 🟢 Implementado |
+| **Endpoint de Visión Base64** | *Denial of Service* (DoS) | Envío de payloads gigantes o agotamiento de cuota de IA | Límite `bodyLimit: 10MB` en Fastify, redimensionado a $960\text{ px}$ en Escáner y $384\text{ px}$ (JPEG `0.52`) cada `6 s` (`10 RPM`) en Detección de Objetos, timeout de `7500 ms` en `GeminiService` y fallback local automático. | 🟢 Implementado |
 
 <a id="s16-2"></a>
 ### 16.2 Defensa en profundidad (Zero-Trust)
@@ -1901,9 +1927,10 @@ Esta sección documenta el modelo de amenazas, los controles de defensa en profu
 <a id="s16-3"></a>
 ### 16.3 Autenticación y autorización
 
-- **Hashing:** `argon2` (`^0.41.1`).
-- **Tokens de sesión:** JWT firmado con `JWT_SECRET` (mínimo 16 caracteres validados por `env.ts`), conteniendo `{ id_usuario, correo, rol }`.
-- **OAuth2 Nativo:** `NativeGoogleAuthPlugin.kt` utiliza `GoogleSignInClient` nativo de Android para validar la identidad del usuario.
+- **Hashing:** `argon2` (`^0.41.1`) contra PostgreSQL real desde `frontend/src/core/api/sosApi.ts` (sin login ficticio).
+- **Tokens de sesión y respaldo SOS:** JWT firmado con `JWT_SECRET` (mínimo 16 caracteres validados por `env.ts`), conteniendo `{ id_usuario, correo, rol }`. `POST /api/sos/cancel` mantiene `app.authenticate`; `POST /api/sos/dispatch` admite JWT o respaldo por `correo_usuario` + `contactos_respaldo` para emergencias si expiró el token.
+- **Cuentas Google y OAuth2 Nativo:** `NativeGoogleAuthPlugin.kt` utiliza `GoogleSignInClient` nativo de Android; si una cuenta registrada con Google (`google_sub`, `password_hash = null`) intenta entrar con contraseña manual, el backend devuelve `HTTP 401` (`code: 'GOOGLE_ACCOUNT_NO_PASSWORD'`).
+- **Permisos nativos al arranque (`HardwareControlsPlugin.requestStartupPermissions`):** Solicita `POST_NOTIFICATIONS`, `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, verifica GPS activo, solicita `SYSTEM_ALERT_WINDOW` (*Mostrar sobre otras apps* por versión de APK) y exención de optimización de batería (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
 
 <a id="s16-4"></a>
 ### 16.4 Datos sensibles, secretos y cifrado
@@ -1922,12 +1949,12 @@ En concordancia con los principios de la **Ley Orgánica de Protección de Datos
 ### 16.6 Cadena de suministro
 
 - Dependencias bloqueadas mediante `package-lock.json` tanto en `backend/` como en `frontend/`.
-- Modelos locales `.tflite` verificados mediante manifiesto en `backend/src/modules/vision/models/model-manifest.json`.
+- Modelo local `SmolVLM2-500M-Video-Instruct-Q8_0.gguf` (`436.8 MB`) + `mmproj` (`108.8 MB`) aprovisionado desde HuggingFace (`ggml-org/SmolVLM2-500M-Video-Instruct-GGUF`) mediante `download-gemma-model.mjs` y metadatos declarados en `backend/public/updates/version.json` (`localModel`) y `backend/src/modules/vision/models/model-manifest.json`.
 
 <a id="s16-7"></a>
 ### 16.7 Seguridad específica de IA
 
-- **Prevención de inyección de prompts visuales y verbosidad:** Los prompts del sistema (`OCR_SYSTEM_PROMPT` y `DESCRIBE_SYSTEM_PROMPT`) restringen la salida a un máximo de 35–40 palabras en español plano sin markdown, y `gemini.service.ts` filtra cualquier bloque de razonamiento interno (`!p?.thought`) con `temperature: 0.2`.
+- **Prevención de inyección de prompts visuales y verbosidad:** Los prompts del sistema (`OCR_SYSTEM_PROMPT`, `DESCRIBE_SYSTEM_PROMPT` y guía peatonal JSON) restringen la salida, `gemini.service.ts` filtra bloques de razonamiento interno (`!p?.thought`) con `temperature: 0.2` (y `thinkingConfig: { thinkingLevel: 'MINIMAL' }` en `gemma-4-*`), y `vision.service.ts` valida y normaliza la respuesta con Zod (`navigationAnalysisSchema`) y parser tolerante a preámbulos de Gemma 4.
 
 <a id="s16-8"></a>
 ### 16.8 Divulgación responsable
@@ -1946,30 +1973,32 @@ Esta sección detalla la pirámide de pruebas automatizadas implementada, los co
 <a id="s17-1"></a>
 ### 17.1 Estrategia de pruebas
 
-El proyecto cuenta con **61 pruebas automatizadas** distribuidas en dos suites ejecutadas con **Vitest**:
+El proyecto cuenta con **32 pruebas automatizadas activas en Backend** y **7 suites / 47 casos declarados en Frontend** con **Vitest**:
 
-| Capa | Suite / Archivo de prueba | Nº de Tests | Qué verifica exactamente | Comando |
+| Capa | Suite / Archivo de prueba | Nº de Tests | Qué verifica exactamente | Comando / Estado |
 | :--- | :--- | :---: | :--- | :--- |
-| **Unidad (Backend)** | `backend/test/unit/schema-integrity.test.ts` | `6` | Existencia y estructura 3FN de los 21 modelos Prisma y sus relaciones. | `cd backend && npm test` |
-| **Unidad (Backend)** | `backend/test/unit/soft-delete.test.ts` | `3` | Garantía de que el borrado de usuarios y contactos ejecuta `UPDATE` (`eliminado_en`) y nunca `DELETE` físico. | `cd backend && npm test` |
-| **Integración / Contratos API** | `backend/test/integration/routes.test.ts` | `17` | Flujos completos de `/health`, `/api/auth/*`, `/api/contacts/*` (anti-BOLA, duplicados), `/api/sos/*` (ventana de 10 s) y `/api/vision/*` (fallback local). | `cd backend && npm test` |
-| **Unidad (Frontend)** | `frontend/src/test/InertialFallDetector.test.ts` | `3` | Detección matemática de picos $\ge 2.7\text{ G}$ y ventana de enfriamiento (`cooldown`). | `cd frontend && npm test` |
-| **Unidad (Frontend)** | `frontend/src/test/voiceBirthDateParser.test.ts` | `11` | Conversión de fechas dictadas por voz en español a `DD/MM/AAAA` y cálculo exacto de edad. | `cd frontend && npm test` |
-| **Unidad (Frontend)** | `frontend/src/test/passwordValidator.test.ts` | `6` | Reglas de complejidad de contraseña y mensajes diagnósticos para lectura por voz. | `cd frontend && npm test` |
-| **Unidad (Frontend)** | `frontend/src/test/VoiceIntentRouter.test.ts` | `7` | Reconocimiento de comandos de voz con palabra de activación configurable. | `cd frontend && npm test` |
-| **Integración Puente Nativo** | `frontend/src/test/HardwareControls.test.ts` | `5` | Detección TalkBack, servicio de caídas, háptica, deduplicación de botones de volumen y ejecución de `analyzeImageOffline` en modos `text` y `object`. | `cd frontend && npm test` |
-| **Componentes UI** | `frontend/src/test/components.test.tsx` | `3` | Renderizado accesible, navegación y estados de pantallas React. | `cd frontend && npm test` |
+| **Unidad (Backend)** | `backend/test/unit/schema-integrity.test.ts` | `6` | Existencia y estructura 3FN de los 21 modelos Prisma y sus relaciones. | `cd backend && npm test` (`PASS`) |
+| **Unidad (Backend)** | `backend/test/unit/soft-delete.test.ts` | `3` | Garantía de que el borrado de usuarios y contactos ejecuta `UPDATE` (`eliminado_en`) y nunca `DELETE` físico. | `cd backend && npm test` (`PASS`) |
+| **Unidad (Backend)** | `backend/test/unit/vision-pipeline.test.ts` | `3` | Pipeline de visión, esquema de navegación (`indicaciones_secuenciales`) y lógica de cascada/fallback. | `cd backend && npm test` (`PASS`) |
+| **Integración / Contratos API** | `backend/test/integration/routes.test.ts` | `20` | Flujos completos de `/health`, `/api/auth/*` (incluyendo `GOOGLE_ACCOUNT_NO_PASSWORD`), `/api/contacts/*`, `/api/sos/*` (ventana 10 s y respaldo) y `/api/vision/*`. | `cd backend && npm test` (`PASS`) |
+| **UI Admin (Frontend)** | `frontend/src/test/admin.test.tsx` | `8` | Panel Administrativo `/admin/*` en modo `mock` y guarda `esAdmin`. | Bloqueado por `TD-TEST-01` |
+| **Unidad (Frontend)** | `frontend/src/test/InertialFallDetector.test.ts` | `6` | Detección inercial multi-patrón y ventana de enfriamiento (`cooldown`). | Bloqueado por `TD-TEST-01` |
+| **Unidad (Frontend)** | `frontend/src/test/voiceBirthDateParser.test.ts` | `11` | Conversión de fechas dictadas por voz en español a `DD/MM/AAAA` y cálculo exacto de edad. | Bloqueado por `TD-TEST-01` |
+| **Unidad (Frontend)** | `frontend/src/test/passwordValidator.test.ts` | `6` | Reglas de complejidad, `PASSWORD_MAX_LENGTH = 64` y mensajes diagnósticos por voz. | Bloqueado por `TD-TEST-01` |
+| **Unidad (Frontend)** | `frontend/src/test/VoiceIntentRouter.test.ts` | `7` | Reconocimiento de comandos de voz con palabra de activación configurable. | Bloqueado por `TD-TEST-01` |
+| **Integración Puente Nativo** | `frontend/src/test/HardwareControls.test.ts` | `6` | Detección TalkBack, servicio de caídas, háptica, deduplicación de volumen y puente local. | Bloqueado por `TD-TEST-01` |
+| **Componentes UI** | `frontend/src/test/components.test.tsx` | `3` | Renderizado accesible, navegación y estados de pantallas React. | Bloqueado por `TD-TEST-01` |
 
 <a id="s17-2"></a>
 ### 17.2 Cobertura y umbrales
 
-- **Tasa de aprobación exigida:** $100\%$ (`26/26 PASS` en backend y `35/35 PASS` en frontend).
-- Tiempo total de ejecución de ambas suites combinadas: $\approx 7.3\text{ segundos}$.
+- **Resultado real verificado (Backend):** **`32/32 passed`** en **`4` archivos** (`schema-integrity.test.ts` 6, `soft-delete.test.ts` 3, `vision-pipeline.test.ts` 3, `routes.test.ts` 20).
+- **Resultado real verificado (Frontend):** **`7` suites / `47` casos declarados** con bloqueo conocido de entorno Vitest/Vite (`TD-TEST-01`: `TypeError: Cannot read properties of undefined (reading 'config')` al cargar `describe(...)`).
 
 <a id="s17-3"></a>
 ### 17.3 Pruebas no funcionales
 
-- **Pruebas en dispositivo físico real:** Verificación funcional, acústica y háptica sobre **Samsung Galaxy S24 Ultra (Android 14 One UI)** validando coexistencia con TalkBack, captura con botón físico de Subir Volumen, conmutación en modo avión y actualización OTA.
+- **Pruebas en dispositivo físico real:** Verificación funcional, acústica y háptica sobre **Samsung Galaxy S24 Ultra** validando coexistencia con TalkBack, captura con botón físico de Subir Volumen, alarma `STREAM_ALARM` + `2x Subir Volumen`, conmutación en modo avión (`SmolVLM2-500M GGUF`) y actualización OTA.
 
 <a id="s17-4"></a>
 ### 17.4 CI/CD y quality gates
@@ -1982,11 +2011,11 @@ flowchart LR
     classDef build fill:#e0f2fe,stroke:#0284c7,color:#0f172a;
     classDef pub fill:#ede9fe,stroke:#7c3aed,color:#0f172a;
 
-    A["1. Pruebas Vitest (Backend 26 + Frontend 35)"]:::gate --> B["2. Verificación TypeScript (tsc -b)"]:::gate
+    A["1. Pruebas Backend (32/32 passed) + Revisión Frontend (47 casos, TD-TEST-01)"]:::gate --> B["2. Verificación TypeScript (tsc -b)"]:::gate
     B -->|"0 errores"| C["3. Bundle Producción (vite build)"]:::build
     C --> D["4. Sincronización Nativa (cap sync android)"]:::build
-    D --> E["5. Compilación Kotlin + ML Kit (gradlew assembleDebug)"]:::build
-    E --> F["6. Publicación OTA (AsistenteVisual.apk + version.json)"]:::pub
+    D --> E["5. Compilación Kotlin + llama.cpp (gradlew assembleDebug)"]:::build
+    E --> F["6. Publicación OTA (AsistenteVisual.apk v1.0.52 + version.json)"]:::pub
 ```
 *Leyenda: Pipeline automatizado de validación, compilación nativa Android y publicación OTA.*
 
@@ -2012,8 +2041,8 @@ Esta sección proporciona las instrucciones detalladas para configurar las varia
 | :--- | :--- | :--- |
 | **Node.js** | `v20.10.0+` (o `v22 LTS`) | Ejecución de backend Fastify, Vite y scripts de empaquetado. |
 | **PostgreSQL** | `v15.0+` | Base de datos relacional principal (`tesis_asistente`). |
-| **Java JDK** | `OpenJDK 17` o `21` | Compilación de proyecto Android Gradle (`compileSdk 34`). |
-| **Android SDK** | API Level `34` (Build-Tools `34.0.0`) | Empaquetado de APK y librerías nativas ML Kit. |
+| **Java JDK** | `OpenJDK 17` o `21` | Compilación de proyecto Android Gradle (`compileSdk 36`, `targetSdk 36`, `minSdk 24`). |
+| **Android SDK** | `minSdk 24` · `compileSdk 36` · `targetSdk 36` (`variables.gradle`) | Empaquetado de APK y librerías nativas Android / `llamacpp-kotlin`. |
 
 <a id="s18-2"></a>
 ### 18.2 Variables de entorno
@@ -2033,11 +2062,11 @@ Crea el archivo `backend/.env` basándote en la siguiente especificación verifi
 | `SMTP_PORT` | No | `587` | Puerto del servidor SMTP. | No |
 | `SMTP_USER` | No | `<TU_USUARIO_SMTP>` | Usuario de autenticación SMTP (si está vacío, opera en modo simulado seguro). | **Sí** |
 | `SMTP_PASS` | No | `<TU_PASSWORD_SMTP>` | Contraseña de aplicación SMTP. | **Sí** |
-| `SMTP_FROM` | No | `alerta-sos@asistente-vision.local` | Dirección remitente de las alertas SOS. | No |
+| `SMTP_FROM` | No | `alerta-sos@asistente-vision.local` (prod: `javicsoftcode@gmail.com`) | Dirección remitente de las alertas SOS. | No |
 | `GEMINI_API_KEY` | Sí (Modo Cloud) | `<TU_GEMINI_API_KEY>` | Clave de API de Google AI Studio enviada por cabecera `x-goog-api-key`. | **Sí** |
-| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Modelo multimodal primario para OCR y descripción de objetos. | No |
-| `GEMINI_FALLBACK_MODELS` | No | `gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-2.5-flash-lite` | Cadena ordenada de modelos de respaldo en la nube. | No |
-| `LOCAL_VISION_MODEL_DIR` | No | `src/modules/vision/models` | Carpeta local donde residen el manifiesto y los modelos `.tflite`. | No |
+| `GEMINI_MODEL` | No | `gemini-3.1-flash-lite` | Modelo multimodal primario para OCR, descripción de objetos y guía peatonal. | No |
+| `GEMINI_FALLBACK_MODELS` | No | `gemini-3.5-flash-lite,gemma-4-26b-a4b-it,gemma-4-31b-it` | Cadena ordenada de 3 modelos de respaldo de alta cuota en la nube. | No |
+| `LOCAL_VISION_MODEL_DIR` | No | `src/modules/vision/models` | Carpeta local donde reside `model-manifest.json` (los GGUF residen en `backend/public/models/`). | No |
 | `GOOGLE_CLIENT_ID` | No | `<TU_GOOGLE_CLIENT_ID>.apps.googleusercontent.com` | ID de cliente OAuth 2.0 de Google Cloud Console. | No |
 
 <a id="s18-3"></a>
@@ -2053,7 +2082,7 @@ npm run dev
 ```
 
 #### Terminal 2 — Túnel Global HTTPS (Cloudflare Tunnel)
-Permite que teléfonos en cualquier red externa (datos móviles 4G/5G o Wi-Fi ajeno) se conecten al backend y consuman Gemini Cloud y actualizaciones OTA sin bloqueos:
+Permite que teléfonos en cualquier red externa (datos móviles 4G/5G o Wi-Fi ajeno) se conecten al backend y consuman la cascada cloud y actualizaciones OTA sin bloqueos (`--protocol http2 --edge-ip-version 4` para evitar problemas con QUIC en Windows):
 ```bash
 cd backend
 npm run tunnel
@@ -2068,12 +2097,12 @@ npm run dev
 ```
 *Abre la aplicación en `http://localhost:5173` para pruebas de navegación y componentes.*
 
-#### Terminal 4 — Descarga del Modelo Local Gemma 3 Multimodal
+#### Terminal 4 — Descarga del Modelo Local SmolVLM2-500M GGUF
 ```bash
 cd backend
 npm run model:download
 ```
-*Aprovisiona el binario `.task` en `backend/public/models/gemma-3-multimodal-int4.task` para servirlo a los dispositivos móviles.*
+*Aprovisiona **`SmolVLM2-500M-Video-Instruct Q8_0 GGUF`** (`436.8 MB`) + proyector visual **`mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`** (`108.8 MB`) en `backend/public/models/` vía `download-gemma-model.mjs` para que los dispositivos móviles los descarguen mediante `ResilientModelDownloaderService`.*
 
 <a id="s18-4"></a>
 ### 18.4 Contenedores
@@ -2092,10 +2121,11 @@ npm run build:apk
 
 Este comando:
 1. Incrementa el parche semántico en `frontend/package.json` y `src/version.ts`.
-2. Compila el bundle web con Vite (`npm run build`) y sincroniza Capacitor (`npx cap sync android`).
-3. Ejecuta Gradle con OpenJDK 21 local (`gradlew.bat assembleDebug`).
-4. Enlaza la URL activa del túnel Cloudflare HTTPS en `backend/public/updates/version.json`.
-5. Deposita el archivo `AsistenteVisual.apk` en la carpeta pública del backend para descarga OTA inmediata.
+2. Sincroniza `frontend/android/app/build.gradle` (`versionCode 10052` y `versionName "1.0.52"`).
+3. Compila el bundle web con Vite (`npm run build`) y sincroniza Capacitor (`npx cap sync android`).
+4. Ejecuta Gradle con OpenJDK 17/21 local (`gradlew.bat assembleDebug`, `compileSdk 36` / `targetSdk 36`).
+5. Enlaza la URL activa del túnel Cloudflare HTTPS en `backend/public/updates/version.json`.
+6. Deposita el archivo `AsistenteVisual.apk` en la carpeta pública del backend para descarga OTA inmediata.
 
 <a id="s18-6"></a>
 ### 18.6 Verificación post-despliegue y rollback
@@ -2121,12 +2151,12 @@ Esta sección compara el comportamiento del sistema entre los entornos de desarr
 <a id="s19-1"></a>
 ### 19.1 Matriz desarrollo / staging / producción
 
-| Dimensión | Entorno de Pruebas (`NODE_ENV=test`) | Desarrollo Web (`npm run dev`) | Dispositivo Físico Android (`APK v1.0.49`) |
+| Dimensión | Entorno de Pruebas (`NODE_ENV=test`) | Desarrollo Web (`npm run dev`) | Dispositivo Físico Android (`APK v1.0.52`) |
 | :--- | :--- | :--- | :--- |
-| **Motor de Visión IA** | Simulado determinista (sin llamadas externas; fuerza respuesta controlada) | Cloud Gemini API + Fallback Web en `HardwareControls.ts` | **Híbrido Completo:** Cloud Gemini (5 modelos) + Google ML Kit `.tflite` On-Device + Análisis HSV |
-| **Síntesis de Voz (TTS)** | Mock / Web Speech API | `window.speechSynthesis` | **Android Nativo `TextToSpeech`** con `UtteranceProgressListener` y normalizador anti-deletreo |
-| **Botón Físico Subir Volumen** | Eventos sintéticos `CustomEvent('volumeKeyPressed')` | Teclado / Botón en pantalla *Capturar* | **Intercepción física `KEYCODE_VOLUME_UP`** en `MainActivity.kt` |
-| **Envío de Correo SOS** | Simulado si `SMTP_USER` está vacío (`simulated: true`) | SMTP / Ethereal | Despacho SMTP real con enlace GPS |
+| **Motor de Visión IA** | Simulado determinista (sin llamadas externas; fuerza respuesta controlada) | Cascada Cloud 4 modelos + Fallback Web en `HardwareControls.ts` | **Híbrido Completo:** Cascada Cloud (`gemini-3.1-flash-lite` .. `gemma-4-31b-it`) + `SmolVLM2-500M Q8_0 GGUF` (`llama.cpp`) On-Device |
+| **Síntesis de Voz (TTS)** | Mock / Web Speech API | `window.speechSynthesis` | **Android Nativo `TextToSpeech`** con `UtteranceProgressListener`, cola doble búfer y normalizador anti-deletreo |
+| **Botón Físico Subir Volumen** | Eventos sintéticos `CustomEvent('volumeKeyPressed')` | Teclado / Botón en pantalla *Capturar* | **Intercepción física `KEYCODE_VOLUME_UP`** (`MainActivity.kt`) y `2x Subir Volumen` en alarma de caída (`MediaSession` + `VolumeProvider`) |
+| **Envío de Correo SOS** | Simulado si `SMTP_USER` está vacío (`simulated: true`) | SMTP / Ethereal | Despacho SMTP real desde `javicsoftcode@gmail.com` con geocodificación Nominatim y enlace Google Maps |
 
 <a id="s19-2"></a>
 ### 19.2 Modo simulación y datos sintéticos
@@ -2161,23 +2191,23 @@ Esta sección describe los mecanismos de registro de eventos, métricas operativ
 <a id="s20-3"></a>
 ### 20.3 Rendimiento y escalabilidad
 
-- **Optimización de ancho de banda móvil:** Antes de transmitir cualquier imagen al backend, `captureVideoFrameBase64` en `VisualScannerScreen.tsx` escala proporcionalmente el fotograma a un máximo de $960\text{ px}$ y lo comprime en JPEG al $82\%$, reduciendo el peso de ~4 MB a ~95 KB por captura.
+- **Optimización de ancho de banda móvil:** Antes de transmitir cualquier imagen al backend, `captureVideoFrameBase64` en `VisualScannerScreen.tsx` escala proporcionalmente el fotograma a un máximo de $960\text{ px}$ y lo comprime en JPEG al $82\%$, mientras `ObjectDetectionScreen.tsx` captura **2 frames** de `384 px` en JPEG `0.52` separados `600 ms` cada `6 s` (`CAPTURE_INTERVAL_MS = 6000`, máx `10 RPM`).
 - **Concurrencia y anti-rebote:** El cerrojo `isProcessingRef.current` y `isAnnouncingToastRef.current` junto con la deduplicación de `350 ms` en `subscribeToVolumeKeys` impiden ejecuciones paralelas accidentales cuando el usuario presiona repetidamente el botón de volumen.
 
 <a id="s20-4"></a>
 ### 20.4 Respaldo y recuperación ante desastres
 
 - **Base de datos PostgreSQL:** Se recomienda respaldo diario mediante `pg_dump -Fc tesis_asistente > backup.dump`.
-- **Continuidad en el dispositivo móvil:** Gracias al diseño híbrido y al almacenamiento en `localStorage` + modelos `.tflite` internos, el teléfono conserva la sesión del usuario y la capacidad de lectura de textos y descripción de objetos incluso ante una caída total del servidor backend.
+- **Continuidad en el dispositivo móvil:** Gracias al diseño híbrido y al almacenamiento en `localStorage` + `SmolVLM2-500M Q8_0 GGUF` descargado localmente, el teléfono conserva la sesión del usuario y la capacidad de lectura de textos y descripción de objetos en el Escáner Visual incluso ante una caída total del servidor backend.
 
 <a id="s20-5"></a>
 ### 20.5 Runbooks
 
-1. **Incidente: Saturación o bloqueo de cuota en el modelo principal de Gemini (`429 Too Many Requests`):**
-   - *Acción automática:* `GeminiService` rota automáticamente por los 4 modelos de `GEMINI_FALLBACK_MODELS`.
+1. **Incidente: Saturación o bloqueo de cuota en el modelo principal (`429 Too Many Requests`):**
+   - *Acción automática:* `GeminiService` rota automáticamente por los 3 modelos de respaldo en `GEMINI_FALLBACK_MODELS` (`gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`), aplicando *circuit breaker* en RAM y backoff `QUOTA_BACKOFF_MS = 6500 ms` en `ObjectDetectionScreen.tsx`.
    - *Acción del operador:* Si se desea cambiar el modelo primario sin recompilar el código, editar `GEMINI_MODEL` en `backend/.env` y reiniciar el proceso backend.
 2. **Incidente: El teléfono no descarga la actualización OTA:**
-   - *Verificación:* Comprobar que el teléfono y la laptop estén en la misma subred (`10.39.207.111`) y que el permiso *"Instalar aplicaciones desconocidas"* esté concedido para **Asistente Visual**.
+   - *Verificación:* Comprobar que el teléfono y la laptop estén en la misma subred (`192.168.1.3`) o con túnel activo (`npm run tunnel` con `--protocol http2 --edge-ip-version 4`) y que el permiso *"Instalar aplicaciones desconocidas"* esté concedido para **Asistente Visual**.
 
 [↑ Volver al índice](#toc)
 
@@ -2208,9 +2238,9 @@ Esta sección sirve como guía operativa directa para los usuarios del sistema y
 6. Puedes usar los botones inferiores **Leer**, **Pausar** y **Repetir** cuantas veces necesites.
 
 #### Procedimiento 2: Activación y Cancelación de Alerta SOS
-1. Ante una caída fuerte o al pulsar el botón de emergencia **SOS**, se abrirá una ventana de **10 segundos** con vibración intensa.
-2. Si fue un tropiezo sin gravedad, presiona el botón **Cancelar Alerta** antes de que terminen los 10 segundos.
-3. Si no se cancela, la aplicación enviará automáticamente un correo electrónico de emergencia con tu ubicación GPS exacta a tus contactos registrados.
+1. Ante una caída detectada por los 3 patrones biomecánicos (o al pulsar la tarjeta **SOS** en `HomeScreen.tsx`), sonará la alarma nativa (`STREAM_ALARM` al 90% + pitido + `"¡Ayuda, me caí! Presiona dos veces subir volumen."`) y se abrirá `SendingAlertScreen` (`w-72 h-72`): primero habla el aviso con micrófono apagado, luego emite pitido `880 Hz` + vibración `140 ms` y recién enciende micrófono e inicia los **10 segundos** reales.
+2. Si fue un tropiezo sin gravedad, presiona **2x Subir Volumen** (dentro o fuera de la app) o el botón **Cancelar Alerta** (o di *"Cancelar"*) antes de que terminen los 10 segundos.
+3. Si no se cancela, la aplicación despachará automáticamente un correo electrónico de emergencia (SMTP desde `javicsoftcode@gmail.com`) con tu ubicación GPS y dirección geocodificada vía Nominatim a tus contactos registrados.
 
 <a id="s21-3"></a>
 ### 21.3 Mensajes del sistema y acciones recomendadas
@@ -2218,7 +2248,9 @@ Esta sección sirve como guía operativa directa para los usuarios del sistema y
 | Mensaje hablado por el sistema (Toast / Voz) | Significado | Acción recomendada para el usuario |
 | :--- | :--- | :--- |
 | *"Si quieres capturar lo que está enfrente de ti, presiona el botón de subir volumen."* | La cámara en tiempo real ya está lista y enfocada. | Apuntar al objeto o texto y presionar el botón físico de Subir Volumen. |
-| *"Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto."* | El teléfono no tiene salida a internet y activó el motor neuronal interno `.tflite`. | Esperar a que termine de hablar el aviso (1 segundo) y presionar Subir Volumen para capturar. |
+| *"Sin conexión a internet. Se entrará en ejecución modelo de IA local. Presiona el botón de subir volumen para tomar la foto."* | El teléfono no tiene salida a internet y activó el motor VLM local (`SmolVLM2-500M Q8_0 GGUF` vía `llama.cpp`). | Esperar a que termine de hablar el aviso (1 segundo) y presionar Subir Volumen para capturar. |
+| *"Mantén precaución, actualizando vista."* | En Guía Peatonal (`/deteccion`), ocurrió un corte momentáneo de red o cuota cloud. | Mantener precaución al caminar mientras la app reintenta automáticamente el siguiente ciclo (`6 s`). |
+| *"¡Ayuda, me caí! Presiona dos veces subir volumen."* | El servicio inercial 24/7 confirmó una caída y activó la alarma nativa (`STREAM_ALARM`). | Si estás bien, presiona dos veces seguidas **Subir Volumen** o cancela en pantalla dentro de `10 s`. |
 | *"No se detectó ningún texto frente a la cámara."* | El fotograma capturado no contiene palabras legibles. | Acercar o centrar el documento/envase a unos 20–30 cm de la cámara y volver a presionar Subir Volumen. |
 | *"Actualización obligatoria disponible..."* | Se publicó una nueva versión del APK en el servidor. | Presionar el botón **Actualizar e Instalar Ahora** y confirmar la instalación en Android. |
 
@@ -2234,21 +2266,21 @@ Esta sección analiza la factibilidad técnica, operativa y económica del proye
 <a id="s22-1"></a>
 ### 22.1 Técnica
 
-El sistema es **100% viable técnicamente**: todas las integraciones críticas (puente nativo Kotlin en Android API 34, intercepción de botones físicos, síntesis de voz con `UtteranceProgressListener`, modelos `.tflite` empaquetados en APK, cascada Gemini en Fastify y persistencia 3FN en PostgreSQL) se encuentran implementadas, compiladas y verificadas mediante pruebas automatizadas y pruebas en hardware físico.
+El sistema es **100% viable técnicamente**: todas las integraciones críticas (puente nativo Kotlin en Android `minSdk 24` / `compileSdk 36` / `targetSdk 36`, intercepción de botones físicos incluyendo `2x Subir Volumen` vía `MediaSession`, síntesis de voz con `UtteranceProgressListener` y cola doble búfer, `SmolVLM2-500M Q8_0 GGUF` ejecutado con `llama.cpp`, cascada de 4 modelos cloud de alta cuota en Fastify y persistencia 3FN en PostgreSQL) se encuentran implementadas, compiladas y verificadas en código y hardware físico.
 
 <a id="s22-2"></a>
 ### 22.2 Operativa
 
-Diseñado bajo criterios de ergonomía no visual: la sustitución de disparos táctiles por el botón físico de volumen, la coexistencia con TalkBack y la persistencia de formularios eliminan las principales causas de abandono en usuarios con discapacidad visual.
+Diseñado bajo criterios de ergonomía no visual: la sustitución de disparos táctiles por el botón físico de volumen, la coexistencia con TalkBack, la secuencia sin eco en SOS y la persistencia de formularios eliminan las principales causas de abandono en usuarios con discapacidad visual.
 
 <a id="s22-3"></a>
 ### 22.3 Económica (TCO)
 
 | Rubro | Proveedor / Recurso | Costo mensual estimado (MVP / Académico) | Observación |
 | :--- | :--- | :---: | :--- |
-| **Inferencia IA en la Nube** | Google AI Studio (`gemini-3.5-flash-lite` + respaldos) | $\$0.00\text{ USD}$ | Cubierto por la cuota institucional de hasta 1,000+ peticiones diarias combinadas. |
-| **Inferencia IA Local** | Google ML Kit Bundled `.tflite` en el dispositivo | $\$0.00\text{ USD}$ | Se ejecuta en el procesador del teléfono del usuario sin costo por petición. |
-| **Notificaciones SOS** | Correo Electrónico SMTP (`EMAIL`) | $\$0.00\text{ USD}$ | Canal gratuito implementado en producción (WhatsApp/SMS marcados como no disponibles para evitar costos por mensaje). |
+| **Inferencia IA en la Nube** | Google AI Studio (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`) | $\$0.00\text{ USD}$ | Cubierto por las cuotas gratuitas combinadas de los 4 modelos cloud de alta cuota. |
+| **Inferencia IA Local** | `SmolVLM2-500M-Video-Instruct Q8_0 GGUF` (`436.8 MB` + `mmproj` `108.8 MB`) vía `llama.cpp` | $\$0.00\text{ USD}$ | Se ejecuta en el procesador/RAM del teléfono del usuario sin costo por petición. |
+| **Notificaciones SOS** | Correo Electrónico SMTP (`CORREO` vía Nodemailer + Nominatim OSM) | $\$0.00\text{ USD}$ | Canal gratuito implementado en producción (WhatsApp y SMS permanecen como `Futura actualización` / `NO_IMPLEMENTADO_PROD`). |
 | **Base de Datos y Backend** | PostgreSQL + Node.js Fastify | $\$0.00\text{ USD}$ (Host local) | Desplegable en VPS económico ($\approx \$5 - \$10\text{ USD/mes}$) para salida a internet pública. |
 
 <a id="s22-4"></a>
@@ -2256,8 +2288,8 @@ Diseñado bajo criterios de ergonomía no visual: la sustitución de disparos t�
 
 | ID | Riesgo identificado | Probabilidad | Impacto | Exposición | Estrategia de mitigación implementada | Responsable | Estado |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- | :--- |
-| **RK-01** | Pérdida total de internet móvil durante el uso del Escáner Visual | Alta | Alto | Alta | Detección proactiva (`checkInternetStatus`) y conmutación automática a los modelos `.tflite` locales empaquetados en el APK. | Arquitecto / Dev | 🟢 Mitigado |
-| **RK-02** | Agotamiento de cuota RPM/RPD en el modelo principal de Gemini | Media | Medio | Media | Cadena de 4 modelos de respaldo adicionales en `GEMINI_FALLBACK_MODELS` con rotación automática en `GeminiService`. | Backend Dev | 🟢 Mitigado |
+| **RK-01** | Pérdida total de internet móvil durante el uso del Escáner Visual | Alta | Alto | Alta | Detección proactiva (`checkInternetStatus`) y conmutación automática a `SmolVLM2-500M Q8_0 GGUF` descargado mediante `ResilientModelDownloaderService`. | Arquitecto / Dev | 🟢 Mitigado |
+| **RK-02** | Agotamiento de cuota RPM/RPD/TPM en el modelo principal cloud | Media | Medio | Media | Cascada de 4 modelos de alta cuota en `GEMINI_FALLBACK_MODELS`, *circuit breaker* en RAM y límite `10 RPM` (`6 s`) en Detección de Objetos. | Backend Dev | 🟢 Mitigado |
 | **RK-03** | Interrupción del mensaje hablado del Toast por doble disparo del botón de volumen | Media | Alto | Media | Deduplicación de $350\text{ ms}$ en `subscribeToVolumeKeys`, cerrojo `isAnnouncingToastRef` y espera de `UtteranceProgressListener.onDone` + pausa de $1.2\text{ s}$. | Mobile Dev | 🟢 Mitigado |
 | **RK-04** | Lectura robótica o deletreo letra por letra de etiquetas en mayúsculas | Alta | Medio | Alta | Normalizador fonético `normalizeTextForFluentSpeech` en `HardwareControlsPlugin.kt` que convierte mayúsculas a minúsculas naturales y expande abreviaturas. | Mobile Dev | 🟢 Mitigado |
 | **RK-05** | Rechazo de `git push` en GitHub por archivos binarios mayores a 100 MB | Baja | Medio | Baja | Exclusión de `android-tools/` y `*.apk` en `.gitignore` y limpieza de historial de commits. | DevOps | 🟢 Mitigado |
@@ -2274,7 +2306,7 @@ Esta sección documenta la metodología de ingeniería aplicada, el flujo de tra
 <a id="s23-1"></a>
 ### 23.1 Metodología
 
-El desarrollo sigue una metodología **Iterativa e Incremental guiada por Especificaciones y Pruebas (Spec-Driven & Test-Verified Engineering)** con ciclos cortos de entrega continua de versiones OTA (`v1.0.1` → `v1.0.49`) validadas directamente sobre el dispositivo físico objetivo.
+El desarrollo sigue una metodología **Iterativa e Incremental guiada por Especificaciones y Pruebas (Spec-Driven & Test-Verified Engineering)** con ciclos cortos de entrega continua de versiones OTA (`v1.0.1` → `v1.0.52`) validadas directamente sobre el dispositivo físico objetivo.
 
 <a id="s23-2"></a>
 ### 23.2 Gobernanza y roles
@@ -2291,11 +2323,14 @@ gitGraph
     commit id: "v1.0.21: Registro 2 Pasos + Persistencia Bidireccional"
     commit id: "v1.0.25: Escáner Visual Vivo + Cascada Gemini .env"
     commit id: "b24c377: Limpieza Git y Sincronización GitHub"
-    commit id: "v1.0.27: Modelos IA Locales .tflite en APK"
+    commit id: "v1.0.27: Modelos IA Locales"
     commit id: "v1.0.28: Red Proactiva + Voz Fluida + Visión HSV"
     commit id: "v1.0.40: IA Local SmolVLM2 GGUF + Fix fdsan SIGABRT"
     commit id: "v1.0.45: Guía Peatonal /navigate + Fallback Túnel"
     commit id: "v1.0.49: Cadena Cuotas Gemini + Circuit Breaker + Prefetch"
+    commit id: "v1.0.50: Auth Real + Validadores + Panel Admin Mock + Migración"
+    commit id: "v1.0.51: Caídas 3 Patrones 24/7 + Alarma STREAM_ALARM + SMTP Nominatim"
+    commit id: "v1.0.52: Cascada 4 Modelos Gemma 4 + 2 Frames 6s + Doble Búfer TTS"
 ```
 *Leyenda: Historial de evolución de versiones sobre la rama principal `master`.*
 
@@ -2304,9 +2339,9 @@ gitGraph
 
 Un incremento funcional se considera **Terminado (Done)** únicamente cuando cumple:
 1. Código compilando sin errores en TypeScript (`tsc -b`) y Kotlin (`gradlew assembleDebug`).
-2. $100\%$ de las pruebas automatizadas pasando (`26/26` en Backend y `35/35` en Frontend).
+2. Pruebas de Backend pasando al $100\%$ (`32/32 passed` en 4 archivos) y suites de Frontend revisadas (`7` suites / `47` casos declarados, pendiente resolución de `TD-TEST-01` en runner Vitest/Vite).
 3. Sin exposición de secretos ni archivos $> 100\text{ MB}$ en el árbol de Git.
-4. APK generado y publicado en `backend/public/updates/version.json` para verificación en el teléfono físico.
+4. APK generado (`versionCode 10052`, `versionName "1.0.52"`) y publicado en `backend/public/updates/version.json` para verificación en el teléfono físico.
 
 <a id="s23-5"></a>
 ### 23.5 Cronograma (Gantt)
@@ -2316,24 +2351,25 @@ gantt
     title Cronograma de Ejecución de Incrementos del Proyecto (2026)
     dateFormat YYYY-MM-DD
     section Fase 1 Base y BD 3FN
-    Modelado PostgreSQL 21 tablas y Seeds       :done, f1, 2026-10-01, 10d
-    API Fastify Auth Contacts SOS y Tests       :done, f2, after f1, 10d
+    Modelado PostgreSQL 21 tablas y Migración :done, f1, 2026-10-01, 10d
+    API Fastify Auth Contacts SOS y Tests     :done, f2, after f1, 10d
     section Fase 2 Accesibilidad y Móvil
-    Puente Nativo Kotlin TTS FallService OAuth  :done, f3, after f2, 8d
-    Registro 2 Pasos con Persistencia y Voz     :done, f4, after f3, 5d
-    section Fase 3 Visión IA Híbrida
-    Escáner Cámara en Vivo y Cascada Gemini     :done, f5, 2026-11-03, 3d
-    IA Local .tflite Multi-Escala HSV y OTA     :active, f6, 2026-11-06, 4d
+    Puente Nativo Kotlin TTS FallService OAuth :done, f3, after f2, 8d
+    Registro 2 Pasos Persistencia y Validadores:done, f4, after f3, 5d
+    section Fase 3 Visión IA Híbrida y SOS 24/7
+    Escáner Vivo y SmolVLM2 GGUF llama.cpp    :done, f5, 2026-11-03, 9d
+    Caídas 24/7 Nominatim y Cascada 4 Modelos :done, f6, 2026-11-12, 7d
 ```
-*Leyenda: Cronograma de hitos de ingeniería completados hasta la versión `1.0.28`.*
+*Leyenda: Cronograma de hitos de ingeniería completados hasta la versión `1.0.52` (`2026-11-18`).*
 
 <a id="s23-6"></a>
 ### 23.6 Roadmap y deuda técnica
 
-- **Completado (`v1.0.49`):** Escáner visual híbrido (Cloud Gemini + Local SmolVLM2-500M GGUF con llama.cpp y descarga resiliente), guía peatonal en tiempo real (`/navigate`) con prefetch y frame ligero, cadena de modelos Gemini ordenada por cuotas de AI Studio con circuit breaker en RAM, túnel global Cloudflare con fallback automático a `localhost.run`, y despacho SOS por correo electrónico.
-- **Trabajo futuro (Post-Tesis):**
-  - Integración comercial con proveedores de **WhatsApp Business Cloud API** y **SMS Gateway** (actualmente catalogados en BD con `implementado_produccion: false`).
-  - Incorporación opcional de modelos VLM cuantizados en 4 bits sobre NPU (`Android AICore` / `MediaPipe LiteRT`) conforme los fabricantes estandaricen su distribución en el sistema operativo.
+- **Completado (`v1.0.52`):** Autenticación real contra PostgreSQL (`GOOGLE_ACCOUNT_NO_PASSWORD`), validadores estrictos (`frontend/utils/*` + `passwordValidator.ts`), Panel Admin frontend (`/admin/*` en modo `mock`), migración inicial Prisma (`20261115001256_init`), detección de caídas 24/7 con 3 patrones + alarma `STREAM_ALARM` + `2x Subir Volumen`, envío SMTP real con Nominatim, guía peatonal de 2 frames cada `6 s` con cola doble búfer TTS, cascada de 4 modelos cloud (`gemini-3.1-flash-lite` .. `gemma-4-31b-it`), túnel HTTP/2 IPv4 y modelo local `SmolVLM2-500M Q8_0 GGUF`.
+- **Deuda técnica conocida y trabajo futuro:**
+  - `TD-TEST-01`: Resolver incompatibilidad del entorno Vitest 5.1.0 / Vite en Frontend (`TypeError: Cannot read properties of undefined (reading 'config')` al cargar `describe(...)`) para ejecutar las 7 suites (47 casos).
+  - Endpoints backend `/api/admin/*` en `backend/src/app.ts` para conectar el Panel Administrativo sin modo `mock`.
+  - Integración comercial con proveedores de **WhatsApp Business Cloud API** y **SMS Gateway** (actualmente marcados como `Futura actualización` / `NO_IMPLEMENTADO_PROD`).
 
 [↑ Volver al índice](#toc)
 
@@ -2353,21 +2389,21 @@ Esta sección reúne las soluciones verificadas a los problemas técnicos más c
 | **`Can't push refs to remote` / Archivo supera 100 MB en GitHub** | Inclusión accidental de `android-tools/*.zip` o binarios `.apk` en un commit previo. | Asegurar que `/android-tools/` y `*.apk` estén en `.gitignore`. Si ya fueron commiteados, limpiar el historial con `git filter-branch --index-filter`. |
 | **El Toast de "Se entrará en ejecución modelo de IA local" se cortaba antes de terminar de hablar** | El botón físico de volumen disparaba dos eventos seguidos y `speak()` resolvía antes de que Android TTS terminara la locución. | Resuelto en `v1.0.28` mediante deduplicación de `350 ms` en `subscribeToVolumeKeys`, `UtteranceProgressListener` en `HardwareControlsPlugin.kt` y verificación proactiva de red. |
 | **La voz del teléfono deletrea palabras letra por letra al leer un envase** | El texto impreso en el envase está en MAYÚSCULAS y Android TTS lo interpreta como siglas. | Resuelto en `v1.0.28` mediante el normalizador fonético `normalizeTextForFluentSpeech` en `HardwareControlsPlugin.kt`. |
-| **El teléfono no conecta con `http://10.39.207.111:3000`** | La dirección IP local de la computadora en la red Wi-Fi / Hotspot cambió o el Firewall de Windows bloquea el puerto `3000`. | Verificar la IP actual con `ipconfig`, confirmar que el backend escucha en `HOST=0.0.0.0` y permitir el puerto TCP `3000` en la red local. |
+| **El teléfono no conecta con `http://192.168.1.3:3000`** | La dirección IP local de la computadora en la red Wi-Fi / Hotspot cambió o el Firewall de Windows bloquea el puerto `3000`. | Verificar la IP actual con `ipconfig`, actualizar `FALLBACK_LAN_URL` en `frontend/src/config/api.ts`, confirmar `HOST=0.0.0.0` y permitir TCP `3000` en el Firewall. |
 
 <a id="s24-2"></a>
 ### 24.2 Preguntas frecuentes (FAQ)
 
 - **¿Por qué no se empaqueta un modelo gigante como Gemma 4 de 26B o 31B parámetros dentro del APK del teléfono?**
-  Porque un modelo de 26 o 31 mil millones de parámetros pesa entre 16 GB y 22 GB en disco, exige más de 24 GB de memoria de video dedicada (VRAM) y en un procesador móvil tarda varios minutos o provoca el cierre inmediato de la aplicación por falta de memoria (`OutOfMemoryError`). En su lugar, el APK empaqueta redes `.tflite` cuantizadas (~3.8 MB) combinadas con un pipeline multi-escala y análisis cromático HSV que responden en menos de 0.3 segundos sin internet.
+  Porque un modelo de 26 o 31 mil millones de parámetros pesa entre 16 GB y 22 GB en disco, exige más de 24 GB de memoria de video dedicada (VRAM) y en un procesador móvil tarda varios minutos o provoca el cierre inmediato de la aplicación por falta de memoria (`OutOfMemoryError`). En su lugar, la aplicación utiliza **`SmolVLM2-500M-Video-Instruct Q8_0 GGUF`** (`436.8 MB` + `mmproj` `108.8 MB`) ejecutado con `llama.cpp` (`GemmaLocalVisionEngine.kt`), descargado de forma resiliente tras la instalación mediante `ResilientModelDownloaderService` (desde el backend aprovisionado con `download-gemma-model.mjs`, HuggingFace o LAN).
 - **¿Cuando actualizo el APK desde la aplicación, el modelo de IA local también se instala en el teléfono?**
-  **Sí.** Los archivos `.tflite` y `.fb` van empaquetados dentro de la carpeta `assets/` del archivo `AsistenteVisual.apk`, por lo que quedan instalados automáticamente dentro del teléfono en cada actualización.
+  **No viene empaquetado dentro del APK**, sino que tras instalar o actualizar el APK el servicio `ResilientModelDownloaderService` descarga y verifica automáticamente los archivos **`SmolVLM2-500M-Video-Instruct-Q8_0.gguf`** (`436.8 MB`) y **`mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`** (`108.8 MB`) desde el túnel activo, HuggingFace Hub o la red LAN (previamente aprovisionados en el servidor con `backend/scripts/download-gemma-model.mjs`).
 
 <a id="s24-3"></a>
 ### 24.3 Cómo reportar un problema
 
 Abre un *Issue* en `https://github.com/JavicSoftCode-01/tesis_asistente/issues` adjuntando:
-1. Versión del APK instalada (visible en `version.json`, p. ej. `1.0.49`).
+1. Versión del APK instalada (visible en `version.json`, p. ej. `1.0.52`).
 2. Modelo del teléfono y versión de Android.
 3. Si el fallo ocurrió con internet activo (Modo Cloud) o sin internet (Modo IA Local).
 4. Salida del log de consola o registro correspondiente en la tabla `logs_auditoria`.
@@ -2395,6 +2431,23 @@ El proyecto utiliza **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `tes
 
 <a id="s25-3"></a>
 ### 25.3 Changelog
+
+#### `[1.0.52]` — 2026-11-18
+- **Changed:** Reestructurada la cascada cloud en `backend/src/config/env.ts` y `gemini.service.ts` a **4 modelos de alta cuota**: `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` (con `thinkingConfig: { thinkingLevel: 'MINIMAL' }` y `maxOutputTokens >= 380`) → `gemma-4-31b-it`, con timeout por intento de `7500 ms` y reporte de `latencyMs`.
+- **Changed:** Optimizado `ObjectDetectionScreen.tsx` a captura de **2 frames** (`384 px`, JPEG `0.52`, separados `600 ms`) cada `6 s` (`CAPTURE_INTERVAL_MS = 6000`, máx `10 RPM`), enviando `imagenes_base64` e `imagen_base64`, timeout `14000 ms`, `QUOTA_BACKOFF_MS = 6500 ms`, y **cola doble búfer TTS** (`runSpeechBatch`, `enqueueSpeechBatch`, `PHRASE_GAP_MS = 250 ms`) con interrupción inmediata ante `riesgo === 'ALTO'` o `DETENERSE` y frase de respaldo (`"Mantén precaución, actualizando vista."`).
+- **Added:** Generación de `indicaciones_secuenciales` (2 oraciones breves) con respaldo `buildSequentialGuidance()` y parser JSON tolerante a preámbulos de Gemma 4 en `vision.service.ts` / `vision.schema.ts` (cubierto en `vision-pipeline.test.ts`; suite backend `32/32 passed` en 4 archivos).
+- **Changed:** Actualizado `backend/scripts/start-tunnel.mjs` a `--protocol http2 --edge-ip-version 4` (evita QUIC por defecto en Windows), sincronizada IP LAN de referencia a `192.168.1.3` en `frontend/src/config/api.ts`, y sincronizado `frontend/android/app/build.gradle` a `versionCode 10052` / `versionName "1.0.52"` (`build-apk.mjs`).
+
+#### `[1.0.51]` — 2026-11-18
+- **Added:** Detección de caídas 24/7 en `InertialFallForegroundService.kt` e `InertialFallDetector.ts` con **3 patrones biomecánicos** (caída libre `<0.55G` + impacto `>=2.25G`; choque directo `>=2.65G` + inclinación `>=25°`; sacudida/giro repetido `>=3` picos `>=2.20G` o `>=4.0 rad/s` en `1.4 s`), fallback angular sin giroscopio hardware y pausa tolerante a pulso en mano (`850 ms`, `linearG < 0.45G`).
+- **Added:** Alarma nativa en segundo plano (`STREAM_ALARM` al 90% + pitido `ToneGenerator` + TTS sin solapamiento vía `UtteranceProgressListener` diciendo `"¡Ayuda, me caí! Presiona dos veces subir volumen."`), detención con **2x Subir Volumen** dentro y fuera de la app (`MediaSession` + `VolumeProvider` + `AudioTrack` silencioso), `FullScreenIntent` sobre pantalla bloqueada y despacho HTTP autónomo tras `10 s`.
+- **Added:** Despacho SOS real exclusivo por **Correo Electrónico (SMTP Nodemailer)** desde `javicsoftcode@gmail.com` (`mailer.service.ts`) con geocodificación inversa **OpenStreetMap Nominatim**, coordenadas reales, precisión GPS, hora Ecuador y enlace Google Maps; `POST /api/sos/dispatch` admite JWT o respaldo (`correo_usuario` + `contactos_respaldo`), mientras `POST /api/sos/cancel` mantiene `app.authenticate`.
+- **Added:** En `SendingAlertScreen.tsx`, secuencia sin eco acústico (habla aviso con micrófono apagado → pitido `880 Hz` + vibración `140 ms` → enciende micrófono + `10 s` reales) con botón rojo central ampliado (`w-72 h-72`); en `HardwareControlsPlugin.requestStartupPermissions`, solicitud de permisos `POST_NOTIFICATIONS`, `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, GPS activo, `SYSTEM_ALERT_WINDOW` y exención de batería.
+
+#### `[1.0.50]` — 2026-11-18
+- **Added:** Autenticación real contra PostgreSQL + Argon2id + JWT en `sosApi.ts`, `LoginScreen.tsx`, `RegisterStep1Screen.tsx` y `AppContext.tsx` (sin login ficticio), con rechazo `HTTP 401` (`code: 'GOOGLE_ACCOUNT_NO_PASSWORD'`) cuando cuentas Google (`google_sub`, `password_hash = null`) intentan ingresar manualmente.
+- **Added:** Validadores estrictos en `frontend/utils/` (`emailValidator`, `nameValidator`, `phoneValidator`, `birthDateValidator`, `relationshipValidator`, `contactValidator`, `primaryContact`) y `passwordValidator.ts` (`PASSWORD_MAX_LENGTH = 64`, sin solo espacios, detección Bloq Mayús en Login/Registro), más migración inicial Prisma `backend/prisma/migrations/20261115001256_init/migration.sql` (21 tablas).
+- **Changed:** Contactos sincronizados con PostgreSQL (`/api/contacts`), etiquetas en `RegisterStep2EmergencyScreen.tsx` (`Correo electrónico`: `Disponible`; `WhatsApp` y `SMS`: `Futura actualización`), remoción del botón flotante píldora `SOS` en `AppLayout.tsx`, e incorporación del módulo **Panel Administrativo frontend (`/admin/*`)** (`ResumenScreen`, `AuditoriaScreen`, `ComentariosScreen`, `ErroresScreen`, `ErrorDetalleScreen`, `CuentaScreen`, `esAdmin.ts`) en modo `mock` por defecto (`adminMockData.ts`).
 
 #### `[1.0.49]` — 2026-11-12
 - **Added:** Reorganización óptima de modelos de IA en la nube por cuota Free Tier de Google AI Studio (`gemini-3.1-flash-lite` y `gemini-3.5-flash-lite` con 15 RPM / 500 RPD) e incorporación de **Circuit Breaker en RAM** en `gemini.service.ts` para saltar en $0\text{ ms}$ modelos que agoten su cuota diaria (`HTTP 429`).
@@ -2466,8 +2519,8 @@ authors:
   - family-names: "Bermeo"
     given-names: "M."
     affiliation: "Universidad Estatal de Milagro (UNEMI)"
-version: "1.0.49"
-date-released: "2026-11-12"
+version: "1.0.52"
+date-released: "2026-11-18"
 license: "ISC"
 repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
 ```
@@ -2487,17 +2540,17 @@ repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
 | **APK** | *Android Application Package*: Archivo binario instalable para el sistema operativo Android (`AsistenteVisual.apk`). |
 | **Argon2id** | Algoritmo criptográfico de derivación y hash de contraseñas resistente a ataques de canal lateral y fuerza bruta por GPU. |
 | **BOLA** | *Broken Object Level Authorization*: Vulnerabilidad crítica (OWASP API1) mitigada verificando siempre que `recurso.id_usuario === usuarioAutenticado.id_usuario`. |
+| **GGUF / `llama.cpp`** | Formato de pesos cuantizados y motor de inferencia C++ (`llamacpp-kotlin`) usado en Android para ejecutar `SmolVLM2-500M-Video-Instruct Q8_0` (`436.8 MB` + `mmproj` `108.8 MB`) sin internet. |
 | **HSV** | *Hue, Saturation, Value* (Matiz, Saturación, Valor): Espacio de color cilíndrico utilizado por `HardwareControlsPlugin.kt` para extraer el color real de los objetos en español. |
 | **JWT** | *JSON Web Token*: Estándar de token firmado criptográficamente utilizado para autenticar peticiones hacia la API Fastify. |
-| **ML Kit** | SDK de aprendizaje automático en el dispositivo (*On-Device*) de Google cuyas redes `.tflite` se empaquetan dentro del APK. |
+| **Nominatim (OSM)** | Servicio de geocodificación inversa de OpenStreetMap utilizado en `mailer.service.ts` para resolver calle/sector, cantón/ciudad, provincia y país en las alertas SOS. |
 | **OCR** | *Optical Character Recognition*: Reconocimiento óptico de caracteres para convertir texto impreso en imágenes a texto digital hablado. |
 | **OTA** | *Over-The-Air*: Mecanismo de distribución e instalación inalámbrica de nuevas versiones del APK desde `/public/updates/`. |
 | **RPD / RPM / TPM** | *Requests Per Day*, *Requests Per Minute* y *Tokens Per Minute*: Límites de tasa y cuota de los modelos en la nube de Google AI Studio. |
 | **Soft-Delete** | Borrado lógico de registros mediante las columnas `activo = false` y `eliminado_en = NOW()` sin destruir filas físicas en la base de datos. |
-| **SOS** | Señal y protocolo de auxilio inmediato disparado por detección inercial de caída ($\ge 2.7\text{ G}$) o botón de pánico. |
+| **SOS** | Señal y protocolo de auxilio inmediato disparado por detección inercial 24/7 (3 patrones biomecánicos) o tarjeta SOS, con alarma `STREAM_ALARM` y despacho SMTP. |
 | **TalkBack** | Lector de pantalla nativo de accesibilidad de Android para personas ciegas y con baja visión. |
-| **TFLite (`.tflite`)** | Formato de modelo neuronal ligero de TensorFlow Lite optimizado para inferencia local en procesadores móviles ARM64. |
-| **TTS** | *Text-To-Speech*: Motor de síntesis de voz que convierte texto en locuciones habladas. |
+| **TTS** | *Text-To-Speech*: Motor de síntesis de voz que convierte texto en locuciones habladas (cola doble búfer en guía peatonal y `UtteranceProgressListener`). |
 | **VLM / VQA** | *Vision-Language Model* / *Visual Question Answering*: Modelo multimodal capaz de recibir una imagen y una instrucción de texto para describir objetos y escenas. |
 
 [↑ Volver al índice](#toc)
@@ -2523,17 +2576,17 @@ repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
 | Objetivo | Requisito Funcional | Historia de Usuario | Caso de Uso | Módulo | Endpoint / Componente Clave | Prueba Automatizada Verificada |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **OBJ-01** | `RF-01` | `HU-01` | `CU-01` | `MOD-01` | `POST /api/auth/register` · `RegisterStep1Screen.tsx` · `RegisterStep2EmergencyScreen.tsx` | `routes.test.ts` · `voiceBirthDateParser.test.ts` |
-| **OBJ-01** | `RF-02` | `HU-01` | `CU-01` | `MOD-01` | `POST /api/auth/login` · `GET /api/auth/me` · `NativeGoogleAuthPlugin.kt` | `routes.test.ts` |
-| **OBJ-01** | `RF-03` | `HU-01` | `CU-01` | `MOD-01` | `frontend/src/utils/passwordValidator.ts` | `passwordValidator.test.ts` |
+| **OBJ-01** | `RF-02` | `HU-01` | `CU-01` | `MOD-01` | `POST /api/auth/login` (`GOOGLE_ACCOUNT_NO_PASSWORD`) · `GET /api/auth/me` · `sosApi.ts` · `NativeGoogleAuthPlugin.kt` | `routes.test.ts` |
+| **OBJ-01** | `RF-03` | `HU-01` | `CU-01` | `MOD-01` | `frontend/src/core/utils/passwordValidator.ts` · `frontend/utils/*` | `passwordValidator.test.ts` |
 | **OBJ-02** | `RF-04` | `HU-02` | `CU-02` | `MOD-02` | `MainActivity.kt` (`KEYCODE_VOLUME_UP`) · `HardwareControls.ts` | `HardwareControls.test.ts` |
-| **OBJ-02** | `RF-05` | `HU-02` | `CU-02` | `MOD-02` | `POST /api/vision/ocr-scan` · `GeminiService` | `routes.test.ts` |
-| **OBJ-02** | `RF-06` | `HU-02` | `CU-02` | `MOD-02` | `POST /api/vision/describe` · `GeminiService` | `routes.test.ts` |
-| **OBJ-02**, **OBJ-05** | `RF-07`, `RF-12` | `HU-03` | `CU-03` | `MOD-02`, `MOD-05` | `GET /api/vision/status` · `HardwareControlsPlugin.kt` (`analyzeImageOffline`, `checkInternetStatus`, `normalizeTextForFluentSpeech`) | `HardwareControls.test.ts` · `routes.test.ts` |
-| **OBJ-02** | `RF-08` | — | — | `MOD-03` | `ObjectDetectionScreen.tsx` · `EventoDeteccion` | `schema-integrity.test.ts` |
+| **OBJ-02** | `RF-05` | `HU-02` | `CU-02` | `MOD-02` | `POST /api/vision/ocr-scan` · `GeminiService` | `routes.test.ts` · `vision-pipeline.test.ts` |
+| **OBJ-02** | `RF-06` | `HU-02` | `CU-02` | `MOD-02` | `POST /api/vision/describe` · `GeminiService` | `routes.test.ts` · `vision-pipeline.test.ts` |
+| **OBJ-02**, **OBJ-05** | `RF-07`, `RF-12` | `HU-03` | `CU-03` | `MOD-02`, `MOD-05` | `GET /api/vision/status` · `GemmaLocalVisionEngine.kt` (`SmolVLM2-500M GGUF`) · `HardwareControlsPlugin.kt` | `HardwareControls.test.ts` · `routes.test.ts` |
+| **OBJ-02** | `RF-08` | — | — | `MOD-03` | `POST /api/vision/navigate` · `ObjectDetectionScreen.tsx` (`2 frames / 6s`, doble búfer TTS) | `vision-pipeline.test.ts` · `schema-integrity.test.ts` |
 | **OBJ-04** | `RF-09` | — | `CU-04` | `MOD-04` | `GET/POST/PUT/DELETE /api/contacts` · `ContactoRepository` | `soft-delete.test.ts` · `routes.test.ts` |
-| **OBJ-03** | `RF-10` | `HU-04` | `CU-05` | `MOD-04` | `InertialFallForegroundService.kt` · `InertialFallDetector.ts` | `InertialFallDetector.test.ts` |
-| **OBJ-03** | `RF-11` | `HU-04` | `CU-05` | `MOD-04` | `POST /api/sos/dispatch` · `POST /api/sos/cancel` · `email.adapter.ts` | `routes.test.ts` |
-| **OBJ-05** | `RF-13` | — | — | `MOD-05` | `GET /api/app/latest-version` · `UpdateNotificationModal.tsx` · `build-apk.mjs` | `components.test.tsx` |
+| **OBJ-03** | `RF-10` | `HU-04` | `CU-05` | `MOD-04` | `InertialFallForegroundService.kt` (3 patrones + alarma `STREAM_ALARM` + `2x Vol+`) · `InertialFallDetector.ts` | `InertialFallDetector.test.ts` |
+| **OBJ-03** | `RF-11` | `HU-04` | `CU-05` | `MOD-04` | `POST /api/sos/dispatch` · `POST /api/sos/cancel` · `mailer.service.ts` (SMTP + Nominatim) · `SendingAlertScreen.tsx` | `routes.test.ts` |
+| **OBJ-05** | `RF-13` | — | — | `MOD-05` | `GET /api/app/latest-version` · `UpdateNotificationModal.tsx` · `HardwareControlsPlugin.requestStartupPermissions` · `build-apk.mjs` | `components.test.tsx` |
 
 [↑ Volver al índice](#toc)
 
@@ -2542,13 +2595,13 @@ repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
 <a id="sB"></a>
 ## Anexo B. Registro de decisiones de arquitectura (ADR)
 
-### ADR-001: Arquitectura de Visión Híbrida (Cascada Gemini Cloud + Pipeline Multi-Escala `.tflite` y HSV en el Dispositivo)
-- **Estado:** Aceptada
-- **Fecha:** `2026-11-08`
-- **Contexto:** El escáner visual requiere descripciones semánticas ricas y lectura de texto en superficies complejas, pero también debe operar sin internet cuando el usuario sale de cobertura Wi-Fi/datos. Al mismo tiempo, un teléfono móvil no puede alojar modelos de 26B o 31B parámetros (~18 GB) en memoria local.
-- **Decisión:** Utilizar en modo online una cascada de 5 modelos ligeros de alta velocidad de Google AI Studio (`gemini-3.5-flash-lite` + 4 modelos de respaldo configurados en `.env`), y empaquetar dentro del APK los modelos oficiales `.tflite` de Google ML Kit (`text-recognition` + `image-labeling`) potenciados por un pipeline local en 3 etapas (escena completa + recorte central 62% + analizador cromático HSV en píxeles + reconstructor espacial de texto con normalizador anti-deletreo).
-- **Alternativas consideradas:** (A) Depender 100% de la nube (descartado por dejar ciego al sistema sin red); (B) Descargar un modelo de 26B/31B en el teléfono (descartado por desbordamiento de RAM y tiempos de 2–3 minutos por foto).
-- **Consecuencias:** Disponibilidad del 100% con y sin internet, instalación automática de los modelos locales al actualizar el APK y tiempos de respuesta de $\approx 1.8\text{ s}$ en nube y $< 0.3\text{ s}$ en modo local.
+### ADR-001: Arquitectura de Visión Híbrida (Cascada Gemini/Gemma Cloud + SmolVLM2-500M GGUF Local vía llama.cpp)
+- **Estado:** Aceptada y actualizada (`v1.0.52`)
+- **Fecha:** `2026-11-18` (original `2026-11-08`)
+- **Contexto:** El escáner visual requiere descripciones semánticas ricas y lectura de texto en superficies complejas, pero también debe operar sin internet cuando el usuario sale de cobertura Wi-Fi/datos. Al mismo tiempo, empaquetar modelos de 26B/31B dentro del APK (~18 GB) es inviable en RAM móvil, y las etiquetas simples de ML Kit `.tflite` resultaron insuficientes para descripciones naturales en español.
+- **Decisión:** Utilizar en modo online una cascada de **4 modelos cloud de alta cuota** (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` con `thinkingConfig: { thinkingLevel: 'MINIMAL' }` y `maxOutputTokens >= 380` → `gemma-4-31b-it`, timeout `7500 ms` por intento, *circuit breaker* en RAM y parser JSON tolerante a preámbulos de Gemma 4). Para el modo offline en el Escáner Visual, aprovisionar **`SmolVLM2-500M-Video-Instruct Q8_0 GGUF`** (`436.8 MB` + `mmproj` `108.8 MB`) mediante `backend/scripts/download-gemma-model.mjs` y descargarlo tras la instalación con `ResilientModelDownloaderService.kt` para su ejecución local vía `llama.cpp` (`GemmaLocalVisionEngine.kt`).
+- **Alternativas consideradas:** (A) Depender 100% de la nube (descartado por dejar ciego al sistema sin red); (B) Empaquetar modelos `.task` / 26B-31B en el APK (descartado por tamaño y OOM); (C) Usar solo etiquetas `.tflite` de ML Kit + HSV (descartado por carecer de comprensión semántica VQA).
+- **Consecuencias:** Instalador APK liviano, continuidad 100% offline en el Escáner Visual tras la descarga resiliente de `SmolVLM2-500M Q8_0 GGUF`, y alta resiliencia ante límites RPM/TPM/RPD en la nube.
 
 ### ADR-002: Política Estricta de Borrado Lógico (`Soft-Delete`) en Entidades Críticas
 - **Estado:** Aceptada
