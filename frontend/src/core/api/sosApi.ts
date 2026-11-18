@@ -60,6 +60,18 @@ export function setStoredJwtToken(token: string): void {
   }
 }
 
+export function sanitizeUiError(rawMessage: unknown, fallback: string): string {
+  const text = String(rawMessage || '').trim();
+  if (
+    !text ||
+    text.length > 140 ||
+    /prisma|invocation in|authentication failed|econnrefused|c:\\|\/src\//i.test(text)
+  ) {
+    return fallback;
+  }
+  return text;
+}
+
 async function performAuthLogin(payload: {
   correo?: string;
   password?: string;
@@ -74,10 +86,14 @@ async function performAuthLogin(payload: {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.token) {
+      const fallbackMsg =
+        res.status >= 500
+          ? 'Servicio no disponible en este momento. Intenta más tarde.'
+          : 'Correo o contraseña incorrectos.';
       return {
         ok: false,
         code: data?.code,
-        error: data?.message || 'Correo o contraseña incorrectos.',
+        error: sanitizeUiError(data?.message, fallbackMsg),
       };
     }
 
@@ -137,7 +153,10 @@ export async function registerUserAccount(params: {
       const diag = Array.isArray(regData?.diagnostics) ? regData.diagnostics[0] : null;
       return {
         ok: false,
-        error: diag || regData?.message || 'No se pudo completar el registro.',
+        error: sanitizeUiError(
+          diag || regData?.message,
+          'No se pudo completar el registro. Intenta más tarde.'
+        ),
       };
     }
 
@@ -387,7 +406,7 @@ export async function dispatchRealSos(params: {
     if (!res.ok) {
       return {
         success: false,
-        error: data?.message || `Error HTTP ${res.status}`,
+        error: sanitizeUiError(data?.message, 'No se pudo enviar la alerta en este momento.'),
       };
     }
     return data as SosDispatchResponse;

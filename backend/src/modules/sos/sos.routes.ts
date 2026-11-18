@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import { sendSafeRouteError } from '../../config/httpErrors.js';
 import { cancelSosSchema, dispatchSosSchema } from './sos.schema.js';
 import { SosService } from './sos.service.js';
 
@@ -33,12 +34,7 @@ export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         ...result,
       });
     } catch (err: any) {
-      const status = err.statusCode || 500;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 500);
     }
   });
 
@@ -62,12 +58,7 @@ export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         ...result,
       });
     } catch (err: any) {
-      const status = err.statusCode || 400;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.code || err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 400);
     }
   });
 };

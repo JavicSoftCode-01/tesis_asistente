@@ -1,16 +1,16 @@
 {
-  "version": "1.0.53",
-  "apkUrl": "https://freedom-blocking-thats-gore.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.53",
-  "updatedAt": "2026-11-18T05:56:04.502Z",
+  "version": "1.0.54",
+  "apkUrl": "https://cited-republicans-ringtone-hopefully.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.54",
+  "updatedAt": "2026-11-18T06:11:15.710Z",
   "mandatory": true,
   "localModel": {
     "modelId": "smolvlm2-500m-q8",
     "version": "6.0.0",
     "fileName": "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "mmprojFileName": "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-    "downloadUrl": "https://freedom-blocking-thats-gore.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-    "mmprojUrl": "https://freedom-blocking-thats-gore.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "downloadUrl": "https://cited-republicans-ringtone-hopefully.trycloudflare.com/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+    "mmprojUrl": "https://cited-republicans-ringtone-hopefully.trycloudflare.com/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "directDownloadUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "directMmprojUrl": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
     "sizeBytes": 436808704

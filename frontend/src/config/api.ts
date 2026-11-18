@@ -4,7 +4,7 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://freedom-blocking-thats-gore.trycloudflare.com';
+const FALLBACK_GLOBAL_URL = 'https://cited-republicans-ringtone-hopefully.trycloudflare.com';
 export const FALLBACK_LAN_URL = 'http://192.168.1.3:3000';
 
 export const API_BASE_URL: string =
