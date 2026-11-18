@@ -83,13 +83,6 @@
                 android:value="Monitoreo inercial continuo para detección de caídas en personas con discapacidad visual" />
         </service>
 
-        <!-- Foreground Service para descarga resiliente HTTP Range (reanuda siempre desde el byte exacto) -->
-        <service
-            android:name=".ResilientModelDownloaderService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

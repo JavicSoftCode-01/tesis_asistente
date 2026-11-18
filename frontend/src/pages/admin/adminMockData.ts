@@ -237,11 +237,11 @@ export const REGISTROS: RegistroError[] = [
   }),
   reg({
     nivel: 'INFO', origen: 'SERVIDOR', fecha: en(1, 20, 0),
-    mensaje: 'Modelo local actualizado a la versión 6.0.0', modelo: 'smolvlm2-500m-q8',
+    mensaje: 'Motor local ML Kit + EfficientNet-Lite2 inicializado (v7.0.0)', modelo: 'mlkit-dual-bundled-v2',
   }),
   reg({
     nivel: 'ADVERTENCIA', origen: 'SERVIDOR', fecha: en(1, 19, 20, 44),
-    mensaje: 'Respuesta lenta del modelo local (4,2 s)', modelo: 'smolvlm2-500m-q8',
+    mensaje: 'Sin conexión: Escáner visual procesado localmente (<180 ms)', modelo: 'mlkit-dual-bundled-v2',
     metodo: 'POST', ruta: '/api/vision/ocr-scan',
   }),
   reg({

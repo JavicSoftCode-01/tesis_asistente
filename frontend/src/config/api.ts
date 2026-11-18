@@ -58,21 +58,11 @@ export const ENDPOINTS = {
   },
 };
 
-export const LOCAL_GEMMA3_MODEL_CONFIG = {
-  modelId: 'smolvlm2-500m-q8',
-  version: '6.0.0',
-  fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-  mmprojFileName: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-  // Prioridad de espejos globales (funciona en Guayaquil, datos móviles o Wi-Fi) + respaldo LAN
-  downloadUrls: [
-    `${API_BASE_URL}/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-    'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-    `${FALLBACK_LAN_URL}/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-  ],
-  mmprojUrls: [
-    `${API_BASE_URL}/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-    'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-    `${FALLBACK_LAN_URL}/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-  ],
+export const LOCAL_VISION_MODEL_CONFIG = {
+  modelId: 'mlkit-dual-bundled-v2',
+  version: '7.0.0',
+  bundled: true,
+  downloadUrls: [] as string[],
+  mmprojUrls: [] as string[],
 };
 

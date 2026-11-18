@@ -157,17 +157,9 @@ if (fs.existsSync(sourceApk)) {
       updatedAt: new Date().toISOString(),
       mandatory: true,
       localModel: {
-        modelId: 'smolvlm2-500m-q8',
-        version: '6.0.0',
-        fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        mmprojFileName: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        downloadUrl: `${activeBaseUrl}/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-        mmprojUrl: `${activeBaseUrl}/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-        directDownloadUrl:
-          'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        directMmprojUrl:
-          'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        sizeBytes: 436808704,
+        modelId: 'mlkit-dual-bundled-v2',
+        version: '7.0.0',
+        bundled: true,
       },
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));

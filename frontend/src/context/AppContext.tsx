@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { globalFallDetector } from '../core/sensors/InertialFallDetector';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
-import { LOCAL_GEMMA3_MODEL_CONFIG } from '../config/api';
+import { LOCAL_VISION_MODEL_CONFIG } from '../config/api';
 import {
   buildContactsFallbackPayload,
   createBackendContact,
@@ -190,7 +190,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // 5. Inicialización global al abrir la app (desde Login / Registro / Inicio):
   // - Solicita permisos nativos (Notificaciones, Cámara, Sensores)
-  // - Limpia modelos viejos (Gemma 3 / antiguos) y descarga Gemma 4 26B-A4B globalmente
+  // - Limpia residuos .gguf heredados y confirma disponibilidad del motor ML Kit embebido
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) {
       setLocalModelStatus('ready');
@@ -198,65 +198,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    let progressInterval: ReturnType<typeof setInterval> | null = null;
-    let syncSub: any = null;
-
     const bootstrapStartupModelAndPermissions = async () => {
       try {
         await HardwareControls.requestStartupPermissions().catch(() => {});
 
-        syncSub = await HardwareControls.addListener('localModelSyncComplete', (evt) => {
-          if (evt.success) {
-            setLocalModelStatus('ready');
-            setLocalModelProgress(100);
-          }
-        });
-
         const syncRes = await HardwareControls.checkOrSyncLocalModel({
-          modelId: LOCAL_GEMMA3_MODEL_CONFIG.modelId,
-          version: LOCAL_GEMMA3_MODEL_CONFIG.version,
-          fileName: LOCAL_GEMMA3_MODEL_CONFIG.fileName,
-          mmprojFileName: LOCAL_GEMMA3_MODEL_CONFIG.mmprojFileName,
-          downloadUrls: LOCAL_GEMMA3_MODEL_CONFIG.downloadUrls,
-          mmprojUrls: LOCAL_GEMMA3_MODEL_CONFIG.mmprojUrls,
+          modelId: LOCAL_VISION_MODEL_CONFIG.modelId,
+          version: LOCAL_VISION_MODEL_CONFIG.version,
         });
 
         setLocalModelStatus(syncRes.status);
-        if (syncRes.status === 'ready') {
-          setLocalModelProgress(100);
-        } else if (syncRes.status === 'downloading') {
-          setLocalModelProgress(syncRes.progressPercent || 1);
-          progressInterval = setInterval(async () => {
-            try {
-              const prog = await HardwareControls.getLocalModelDownloadProgress();
-              setLocalModelProgress(prog.progressPercent || 0);
-              if (prog.status === 'ready') {
-                setLocalModelStatus('ready');
-                setLocalModelProgress(100);
-                if (progressInterval) clearInterval(progressInterval);
-              } else if (prog.status === 'missing') {
-                setLocalModelStatus('missing');
-                if (progressInterval) clearInterval(progressInterval);
-              }
-            } catch {}
-          }, 3000);
-        }
+        setLocalModelProgress(syncRes.status === 'ready' ? 100 : syncRes.progressPercent || 0);
       } catch (err) {
-        console.warn('[Startup Model Sync] Error verificando modelo local:', err);
+        console.warn('[Startup Model Sync] Error verificando motor local:', err);
       }
     };
 
     const startupTimer = setTimeout(bootstrapStartupModelAndPermissions, 1200);
-    const handleOnlineRetry = () => {
-      bootstrapStartupModelAndPermissions();
-    };
-    window.addEventListener('online', handleOnlineRetry);
-
     return () => {
       clearTimeout(startupTimer);
-      window.removeEventListener('online', handleOnlineRetry);
-      if (progressInterval) clearInterval(progressInterval);
-      if (syncSub && syncSub.remove) syncSub.remove();
     };
   }, []);
 
