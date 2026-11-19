@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Volume2, CheckCircle2, Mic, AlertTriangle, Square, Home, MapPin } from 'lucide-react';
+import { Volume2, CheckCircle2, Mic, AlertTriangle, Square, Home } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { useSessionTracker } from '../core/history/useSessionTracker';
-import { getCurrentGpsCoordinates } from '../core/api/sosApi';
 import {
   hablar,
   detenerVoz,
@@ -259,51 +258,28 @@ export const VoicePracticeScreen: React.FC = () => {
     await hablar(texto);
   };
 
-  const leerUbicacion = async () => {
-    if (enCursoRef.current) return;
-    await detenerVoz();
-    const gps = await getCurrentGpsCoordinates();
-    if (enCursoRef.current || !montadoRef.current) return;
-    await hablar(
-      gps.hasFix
-        ? `Tengo tu ubicación GPS, con una precisión de ${gps.precision_gps_m} metros.`
-        : 'No pude obtener tu ubicación. Revisa que el GPS esté activado.'
-    );
-  };
-
   const botonIcono =
     'w-12 h-12 rounded-xl bg-[#E3EFFB] flex items-center justify-center text-[#2B5784] hover:bg-[#D4E6F8] active:scale-95 transition-all touch-target disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
 
   return (
     <div className="px-5 py-6 space-y-5">
-      {/* Barra superior: inicio + ubicación | ASISTENTE | leer instrucciones */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div className="flex items-center gap-2">
+      {/* Barra superior: inicio + ASISTENTE | leer instrucciones (mismo fondo y letra que Inicio) */}
+      <div className="bg-[#F6F4EC] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
           <button type="button" onClick={() => navigate('/inicio')} className={botonIcono} aria-label="Ir al inicio">
             <Home className="w-6 h-6" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={leerUbicacion}
-            disabled={enProceso}
-            className={botonIcono}
-            aria-label="Ubicación"
-          >
-            <MapPin className="w-6 h-6" aria-hidden="true" />
-          </button>
+          <span className="text-xs font-black tracking-widest text-[#2B5784] uppercase">ASISTENTE</span>
         </div>
-        <span className="text-xs font-black tracking-[0.3em] text-[#1E3E5F] uppercase">ASISTENTE</span>
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => hablarDesdeCabecera(INSTRUCCIONES)}
-            disabled={enProceso}
-            className={`${botonIcono} rounded-full`}
-            aria-label="Leer instrucciones"
-          >
-            <Volume2 className="w-6 h-6" aria-hidden="true" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => hablarDesdeCabecera(INSTRUCCIONES)}
+          disabled={enProceso}
+          className={`${botonIcono} rounded-full`}
+          aria-label="Leer instrucciones"
+        >
+          <Volume2 className="w-6 h-6" aria-hidden="true" />
+        </button>
       </div>
 
       <div>
