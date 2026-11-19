@@ -259,14 +259,19 @@ export const VoicePracticeScreen: React.FC = () => {
   };
 
   const botonIcono =
-    'w-12 h-12 rounded-xl bg-[#E3EFFB] flex items-center justify-center text-[#2B5784] hover:bg-[#D4E6F8] active:scale-95 transition-all touch-target disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
+    'w-12 h-12 rounded-xl flex items-center justify-center text-[#2B5784] active:scale-95 transition-all touch-target disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
 
   return (
     <div className="px-5 py-6 space-y-5">
       {/* Barra superior: inicio + ASISTENTE | leer instrucciones (mismo fondo y letra que Inicio) */}
-      <div className="bg-[#F6F4EC] flex items-center justify-between gap-3">
+      <div className="-mx-5 -mt-6 px-5 py-2.5 bg-white flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => navigate('/inicio')} className={botonIcono} aria-label="Ir al inicio">
+          <button
+            type="button"
+            onClick={() => navigate('/inicio')}
+            className={`${botonIcono} bg-[#F1E9E3] hover:bg-[#E8DED6]`}
+            aria-label="Ir al inicio"
+          >
             <Home className="w-6 h-6" aria-hidden="true" />
           </button>
           <span className="text-xs font-black tracking-widest text-[#2B5784] uppercase">ASISTENTE</span>
@@ -275,7 +280,7 @@ export const VoicePracticeScreen: React.FC = () => {
           type="button"
           onClick={() => hablarDesdeCabecera(INSTRUCCIONES)}
           disabled={enProceso}
-          className={`${botonIcono} rounded-full`}
+          className={`${botonIcono} rounded-full bg-[#E6EBF6] hover:bg-[#DCE3F1]`}
           aria-label="Leer instrucciones"
         >
           <Volume2 className="w-6 h-6" aria-hidden="true" />
