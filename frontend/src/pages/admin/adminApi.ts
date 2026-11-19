@@ -203,7 +203,7 @@ export async function marcarRevisado(
 ): Promise<{ comentario: Comentario; contadores: ContadoresComentarios }> {
   const r = await api<{ comentario: ComentarioApi; contadores: ContadoresComentarios }>(
     `/comentarios/${encodeURIComponent(idComentario)}/revisado`,
-    { method: 'PATCH' }
+    { method: 'PATCH', body: '{}' }
   );
   return { comentario: comentario(r.comentario), contadores: r.contadores };
 }
