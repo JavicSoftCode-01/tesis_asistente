@@ -421,7 +421,7 @@ export const ObjectDetectionScreen: React.FC = () => {
 
     const controller = new AbortController();
     inFlightAbortRef.current = controller;
-    const timeoutId = setTimeout(() => controller.abort(), 14000);
+    const timeoutId = setTimeout(() => controller.abort(), 24000);
     setIsAnalyzing(true);
 
     try {

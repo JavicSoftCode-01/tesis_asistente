@@ -552,7 +552,7 @@ export const VisualScannerScreen: React.FC = () => {
       currentMode === 'text' ? '/api/vision/ocr-scan' : '/api/vision/describe';
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 14000);
+    const timeoutId = setTimeout(() => controller.abort(), 24000);
 
     try {
       await globalVoiceEngine.speak('Analizando imagen...');

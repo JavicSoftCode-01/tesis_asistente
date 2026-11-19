@@ -229,7 +229,6 @@ export class GeminiService {
     });
 
     const modelChain = this.getModelChain();
-    const totalAttempts = Math.max(maxAttempts, modelChain.length);
     const requestStartedAt = Date.now();
 
     let lastError = '';
@@ -237,12 +236,15 @@ export class GeminiService {
     let lastErrorCode: VisionErrorCode = 'API_ERROR';
     let lastUserMessage =
       'No se pudo procesar la imagen tras probar los modelos de respaldo. Verifica tu conexión.';
+    let totalAttemptsExecuted = 0;
 
-    for (let attempt = 1; attempt <= totalAttempts; attempt++) {
-      const targetModel = modelChain[(attempt - 1) % modelChain.length];
+    for (let idx = 0; idx < modelChain.length; idx++) {
+      const targetModel = modelChain[idx];
       ultimoModelo = targetModel;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
       const isGemma4 = targetModel.startsWith('gemma-4');
+      const perAttemptTimeoutMs = isGemma4 ? 6000 : 10000;
+      const maxModelTries = isGemma4 ? 1 : 2;
       const disableThinking =
         !isGemma4 &&
         !targetModel.includes('lite') &&
@@ -273,89 +275,98 @@ export class GeminiService {
         },
       };
 
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 7500);
+      for (let subTry = 1; subTry <= maxModelTries; subTry++) {
+        totalAttemptsExecuted++;
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), perAttemptTimeoutMs);
 
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': this.apiKey,
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': this.apiKey,
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
 
-        clearTimeout(timeoutId);
+          clearTimeout(timeoutId);
 
-        if (!res.ok) {
-          const errText = await res.text();
-          this.markModelCooldown(targetModel, res.status, errText);
-          const classified = this.classifyError(errText, res.status);
-          lastErrorCode = classified.code;
-          lastUserMessage = classified.userMessage;
-          throw new Error(`[${targetModel}] HTTP ${res.status}: ${errText.substring(0, 200)}`);
-        }
+          if (!res.ok) {
+            const errText = await res.text();
+            this.markModelCooldown(targetModel, res.status, errText);
+            const classified = this.classifyError(errText, res.status);
+            lastErrorCode = classified.code;
+            lastUserMessage = classified.userMessage;
+            throw new Error(`[${targetModel}] HTTP ${res.status}: ${errText.substring(0, 200)}`);
+          }
 
-        const dataJson: any = await res.json();
-        const parts: any[] = dataJson?.candidates?.[0]?.content?.parts || [];
-        const textParts = parts.filter((p) => typeof p?.text === 'string' && !p?.thought);
-        const generatedText =
-          (textParts.length > 0 ? textParts[textParts.length - 1].text : parts[0]?.text) || '';
+          const dataJson: any = await res.json();
+          const parts: any[] = dataJson?.candidates?.[0]?.content?.parts || [];
+          const textParts = parts.filter((p) => typeof p?.text === 'string' && !p?.thought);
+          const generatedText =
+            (textParts.length > 0 ? textParts[textParts.length - 1].text : parts[0]?.text) || '';
 
-        if (!generatedText.trim()) {
-          throw new Error(`[${targetModel}] Respuesta vacía del modelo`);
-        }
+          if (!generatedText.trim()) {
+            throw new Error(`[${targetModel}] Respuesta vacía del modelo`);
+          }
 
-        if (attempt > 1) {
-          // CU20: advertencia por cambio a modelo de respaldo (no bloquea la respuesta)
-          registrar({
-            nivel: 'ADVERTENCIA',
-            origen: 'SERVIDOR',
-            mensaje: `Se usó el modelo de respaldo ${targetModel} tras ${attempt - 1} intento(s) fallido(s): ${lastError}`,
+          if (totalAttemptsExecuted > 1) {
+            // CU20: advertencia por cambio a modelo de respaldo (no bloquea la respuesta)
+            registrar({
+              nivel: 'ADVERTENCIA',
+              origen: 'SERVIDOR',
+              mensaje: `Se usó el modelo de respaldo ${targetModel} tras ${totalAttemptsExecuted - 1} intento(s) fallido(s): ${lastError}`,
+              modelo: targetModel,
+              codigo: lastErrorCode,
+            });
+          }
+
+          return {
+            success: true,
+            text: generatedText.trim(),
+            modelUsed: targetModel,
+            usedFallbackModel: idx > 0,
+            attempts: totalAttemptsExecuted,
+            latencyMs: Date.now() - requestStartedAt,
+          };
+        } catch (err: any) {
+          lastError = err.message || 'Error de conexión con Gemini API';
+          if (!lastError.startsWith('[')) {
+            const classified = this.classifyError(err);
+            lastErrorCode = classified.code;
+            lastUserMessage = classified.userMessage;
+          }
+          // Cada intento fallido queda en terminal/archivo; a la BD va el resumen (respaldo o fallo total)
+          logger.warn(`[GeminiService] Intento ${idx + 1}.${subTry}/${modelChain.length} falló en ${targetModel}: ${lastError}`, {
             modelo: targetModel,
             codigo: lastErrorCode,
+            soloArchivo: true,
           });
-        }
 
-        return {
-          success: true,
-          text: generatedText.trim(),
-          modelUsed: targetModel,
-          usedFallbackModel: attempt > 1,
-          attempts: attempt,
-          latencyMs: Date.now() - requestStartedAt,
-        };
-      } catch (err: any) {
-        lastError = err.message || 'Error de conexión con Gemini API';
-        if (!lastError.startsWith('[')) {
-          const classified = this.classifyError(err);
-          lastErrorCode = classified.code;
-          lastUserMessage = classified.userMessage;
-        }
-        // Cada intento fallido queda en terminal/archivo; a la BD va el resumen (respaldo o fallo total)
-        logger.warn(`[GeminiService] Intento ${attempt}/${totalAttempts} falló en ${targetModel}: ${lastError}`, {
-          modelo: targetModel,
-          codigo: lastErrorCode,
-          soloArchivo: true,
-        });
-
-        if (attempt < totalAttempts) {
-          await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+          const canRetrySameModel =
+            subTry < maxModelTries &&
+            lastErrorCode !== 'TIMEOUT' &&
+            lastErrorCode !== 'QUOTA_EXCEEDED';
+          if (canRetrySameModel) {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            continue;
+          }
+          break;
         }
       }
     }
 
     // CU20: fallaron todos los modelos en la nube (la app pasa a IA local)
-    logger.error(`Fallaron los ${totalAttempts} intentos con los modelos de Gemini: ${lastError}`, {
+    logger.error(`Fallaron los ${totalAttemptsExecuted} intentos con los modelos de Gemini: ${lastError}`, {
       modelo: ultimoModelo,
       codigo: lastErrorCode,
     });
 
     return {
       success: false,
-      attempts: totalAttempts,
+      attempts: totalAttemptsExecuted,
       error: lastError,
       errorCode: lastErrorCode,
       userFriendlyError: lastUserMessage,
