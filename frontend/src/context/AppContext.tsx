@@ -332,8 +332,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const login = (email: string, name?: string, credenciales?: CredencialesBackend) => {
     const finalName = name || email.split('@')[0] || 'Usuario';
-    // Sin credenciales (sin conexión) no se conserva un token de otra cuenta
-    guardarCredenciales(credenciales?.token ?? null, credenciales?.rol ?? null);
+    const effectiveToken = credenciales?.token || getStoredJwtToken() || null;
+    guardarCredenciales(effectiveToken, credenciales?.rol ?? null);
     setUserRole(credenciales?.rol ?? null);
     setUserEmail(email);
     setUserName(finalName);
