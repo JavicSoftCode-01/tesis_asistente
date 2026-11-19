@@ -56,7 +56,7 @@ async function api<T>(ruta: string, init?: RequestInit): Promise<T> {
   const res = await fetchWithApiFallback(`/api/admin${ruta}`, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
