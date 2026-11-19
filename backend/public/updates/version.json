@@ -1,8 +1,8 @@
 {
-  "version": "1.0.59",
+  "version": "1.0.60",
   "apkUrl": "https://electrical-review-wrestling-separated.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.59",
-  "updatedAt": "2026-11-19T04:43:41.377Z",
+  "changelog": "Actualización requerida v1.0.60",
+  "updatedAt": "2026-11-19T06:38:33.420Z",
   "mandatory": true,
   "localModel": {
     "modelId": "mlkit-dual-bundled-v2",
