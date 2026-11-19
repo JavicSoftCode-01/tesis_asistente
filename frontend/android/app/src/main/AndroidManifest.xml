@@ -17,6 +17,9 @@
     <!-- Camera & Visual Scanner -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Micrófono: reconocimiento de voz (Práctica de voz) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Geolocation & Emergency SMS / Tracking -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -41,6 +44,13 @@
     <uses-feature
         android:name="android.hardware.sensor.gyroscope"
         android:required="false" />
+
+    <!-- Android 11+: necesario para encontrar el servicio de reconocimiento de voz -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
