@@ -59,13 +59,13 @@ export class InertialFallDetector {
   private motionListener: ((e: DeviceMotionEvent) => void) | null = null;
 
   constructor(config?: InertialFallDetectorConfig) {
-    this.freeFallThresholdG = config?.freeFallThresholdG ?? 0.55;
-    this.freeFallMinDurationMs = config?.freeFallMinDurationMs ?? 60;
-    this.accelThresholdG = config?.accelThresholdG ?? 2.25;
-    this.directCrashThresholdG = config?.directCrashThresholdG ?? 2.65;
-    this.rotRateThresholdRad = config?.rotRateThresholdRad ?? 2.0;
+    this.freeFallThresholdG = config?.freeFallThresholdG ?? 0.38;
+    this.freeFallMinDurationMs = config?.freeFallMinDurationMs ?? 100;
+    this.accelThresholdG = config?.accelThresholdG ?? 3.40;
+    this.directCrashThresholdG = config?.directCrashThresholdG ?? 4.00;
+    this.rotRateThresholdRad = config?.rotRateThresholdRad ?? 3.00;
     this.impactWindowMs = config?.impactWindowMs ?? 500;
-    this.inactivityDurationMs = config?.inactivityDurationMs ?? 850;
+    this.inactivityDurationMs = config?.inactivityDurationMs ?? 1300;
     this.cooldownMs = config?.cooldownMs ?? 10000;
     this.onFallDetected = config?.onFallDetected;
   }
@@ -167,7 +167,7 @@ export class InertialFallDetector {
           this.preImpactGravity = { ...this.gravity };
         }
         this.violentPeakTimestamps = this.violentPeakTimestamps.filter((t) => now - t <= 1400);
-        if (totalAccelG >= 2.2 || effectiveGyroPeak >= 4.0) {
+        if (totalAccelG >= 3.3 || effectiveGyroPeak >= 6.0) {
           const lastPeak = this.violentPeakTimestamps[this.violentPeakTimestamps.length - 1] ?? 0;
           if (now - lastPeak >= 120) {
             this.violentPeakTimestamps.push(now);
@@ -180,7 +180,7 @@ export class InertialFallDetector {
           this.freeFallStartTime = now;
         } else if (
           totalAccelG >= this.directCrashThresholdG &&
-          effectiveGyroPeak >= Math.max(this.rotRateThresholdRad, 2.2)
+          effectiveGyroPeak >= Math.max(this.rotRateThresholdRad, 3.3)
         ) {
           this.directCrashCandidate = true;
           this.impactPeakG = totalAccelG;
@@ -189,10 +189,10 @@ export class InertialFallDetector {
           this.inactivityStartTime = 0;
           this.violentPeakTimestamps = [];
           this.phase = 'VERIFYING_INACTIVITY';
-        } else if (this.violentPeakTimestamps.length >= 3) {
+        } else if (this.violentPeakTimestamps.length >= 4) {
           this.directCrashCandidate = false;
-          this.impactPeakG = Math.max(totalAccelG, 2.5);
-          this.impactPeakRotRad = Math.max(effectiveGyroPeak, 4.0);
+          this.impactPeakG = Math.max(totalAccelG, 3.3);
+          this.impactPeakRotRad = Math.max(effectiveGyroPeak, 6.0);
           this.impactTime = now;
           this.inactivityStartTime = 0;
           this.violentPeakTimestamps = [];
@@ -249,7 +249,7 @@ export class InertialFallDetector {
           return false;
         }
 
-        if (this.directCrashCandidate && this.computeTiltDeltaDeg() < 25 && this.impactPeakG < 3.4) {
+        if (this.directCrashCandidate && this.computeTiltDeltaDeg() < 38 && this.impactPeakG < 5.0) {
           this.phase = 'IDLE';
           this.directCrashCandidate = false;
           return false;

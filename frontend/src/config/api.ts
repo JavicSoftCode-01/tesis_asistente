@@ -4,7 +4,7 @@
  */
 
 // Por defecto usamos la URL activa del túnel de Cloudflare o variable VITE_API_URL
-const FALLBACK_GLOBAL_URL = 'https://electrical-review-wrestling-separated.trycloudflare.com';
+const FALLBACK_GLOBAL_URL = 'https://efficiency-calvin-lyric-stones.trycloudflare.com';
 export const FALLBACK_LAN_URL = 'http://192.168.1.5:3000';
 
 export const API_BASE_URL: string =
