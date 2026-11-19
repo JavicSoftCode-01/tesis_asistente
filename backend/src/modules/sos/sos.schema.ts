@@ -8,6 +8,20 @@ export const dispatchSosSchema = z.object({
   pico_aceleracion_g: z.number().optional(),
   pico_giroscopio_rad_s: z.number().optional(),
   id_sesion: z.union([z.string().regex(/^\d+$/), z.number(), z.bigint()]).optional(),
+  correo_usuario: z.string().email().max(150).optional(),
+  nombre_usuario: z.string().max(150).optional(),
+  contactos_respaldo: z
+    .array(
+      z.object({
+        nombre: z.string().min(1).max(120),
+        correo: z.string().email().max(150),
+        telefono: z.string().max(30).optional().default(''),
+        relacion: z.string().max(60).optional().default('Familiar'),
+        es_principal: z.boolean().optional().default(false),
+      })
+    )
+    .max(10)
+    .optional(),
 });
 
 export const cancelSosSchema = z.object({

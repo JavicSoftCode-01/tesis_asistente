@@ -76,6 +76,17 @@ fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 const versionTsPath = path.resolve(frontendDir, 'src', 'version.ts');
 fs.writeFileSync(versionTsPath, `export const APP_VERSION = '${version}';\n`);
 
+// Sincronizar versionCode y versionName nativos en Android build.gradle
+const buildGradlePath = path.resolve(androidDir, 'app', 'build.gradle');
+if (fs.existsSync(buildGradlePath)) {
+  const [maj = 1, min = 0, pat = 0] = version.split('.').map(Number);
+  const numericVersionCode = maj * 10000 + min * 100 + pat;
+  let gradleContent = fs.readFileSync(buildGradlePath, 'utf8');
+  gradleContent = gradleContent.replace(/versionCode\s+\d+/, `versionCode ${numericVersionCode}`);
+  gradleContent = gradleContent.replace(/versionName\s+"[^"]*"/, `versionName "${version}"`);
+  fs.writeFileSync(buildGradlePath, gradleContent);
+}
+
 console.log(`\n========================================`);
 console.log(`Compilando APK Versionada: v${version}`);
 console.log(`========================================\n`);
@@ -146,17 +157,9 @@ if (fs.existsSync(sourceApk)) {
       updatedAt: new Date().toISOString(),
       mandatory: true,
       localModel: {
-        modelId: 'smolvlm2-500m-q8',
-        version: '6.0.0',
-        fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        mmprojFileName: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        downloadUrl: `${activeBaseUrl}/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-        mmprojUrl: `${activeBaseUrl}/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf`,
-        directDownloadUrl:
-          'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        directMmprojUrl:
-          'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-        sizeBytes: 436808704,
+        modelId: 'mlkit-dual-bundled-v2',
+        version: '7.0.0',
+        bundled: true,
       },
     };
     fs.writeFileSync(versionJsonPath, JSON.stringify(versionPayload, null, 2));

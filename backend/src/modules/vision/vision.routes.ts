@@ -14,32 +14,20 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     });
   });
 
-  // GET /api/vision/local-model-info - Información y manifiesto del modelo multimodal local
+  // GET /api/vision/local-model-info - Información del motor de visión local embebido (ML Kit + EfficientNet-Lite2)
   app.get('/local-model-info', async (_request, reply) => {
     return reply.send({
       statusCode: 200,
-      modelId: 'smolvlm2-500m-q8',
-      version: '6.0.0',
-      files: [
-        {
-          fileName: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-          downloadUrl: '/public/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-          directUrl:
-            'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-          sizeBytes: 108785184,
-        },
-        {
-          fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-          downloadUrl: '/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-          directUrl:
-            'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-          sizeBytes: 436808704,
-        },
+      modelId: 'mlkit-dual-bundled-v2',
+      version: '7.0.0',
+      bundled: true,
+      engines: [
+        'mlkit-text-recognition',
+        'mlkit-image-labeling',
+        'efficientnet-lite2-tflite',
+        'mlkit-object-detection',
       ],
-      fileName: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-      downloadUrl: '/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-      sizeBytes: 436808704,
-      sha256: 'smolvlm2-500m-q8-2026',
+      files: [],
     });
   });
 

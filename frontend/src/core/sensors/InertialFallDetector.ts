@@ -6,19 +6,21 @@ export interface FallEvent {
 }
 
 export interface InertialFallDetectorConfig {
-  /** Umbral de caída libre (ingravidez): aceleración total < 0.32g (default 0.32g) */
+  /** Umbral de caída libre (ingravidez): aceleración total < 0.45g (default 0.45g) */
   freeFallThresholdG?: number;
-  /** Duración mínima de caída libre en ms (default 120ms) */
+  /** Duración mínima de caída libre en ms (default 80ms) */
   freeFallMinDurationMs?: number;
-  /** Umbral de impacto violento contra el suelo (default 4.8g) */
+  /** Umbral de impacto tras caída libre (default 2.8g) */
   accelThresholdG?: number;
-  /** Umbral de velocidad angular caótica durante impacto (default 5.2 rad/s ≈ 298°/s) */
+  /** Umbral de choque directo sin ingravidez prolongada (default 3.6g) */
+  directCrashThresholdG?: number;
+  /** Umbral de velocidad angular caótica durante impacto (default 2.5 rad/s) */
   rotRateThresholdRad?: number;
   /** Ventana máxima tras caída libre donde debe ocurrir el impacto (default 450ms) */
   impactWindowMs?: number;
-  /** Ventana de quietud/inmovilidad post-impacto requerida (default 1800ms) */
+  /** Ventana de quietud/inmovilidad post-impacto requerida (default 1500ms) */
   inactivityDurationMs?: number;
-  /** Cooldown entre alertas (default 10000ms) */
+  /** Cooldown entre alertas (default 12000ms) */
   cooldownMs?: number;
   onFallDetected?: (event: FallEvent) => void;
 }
@@ -29,6 +31,7 @@ export class InertialFallDetector {
   private freeFallThresholdG: number;
   private freeFallMinDurationMs: number;
   private accelThresholdG: number;
+  private directCrashThresholdG: number;
   private rotRateThresholdRad: number;
   private impactWindowMs: number;
   private inactivityDurationMs: number;
@@ -44,21 +47,44 @@ export class InertialFallDetector {
   private impactTime = 0;
   private inactivityStartTime = 0;
   private lastTriggerTime = 0;
+  private directCrashCandidate = false;
+  private recentGyroPeak = 0;
+  private recentGyroPeakTime = 0;
+  private violentPeakTimestamps: number[] = [];
 
   // Filtro paso bajo para separar gravedad constante (~1G) de aceleración dinámica del movimiento
   private gravity = { x: 0, y: 9.80665, z: 0 };
+  private preImpactGravity = { x: 0, y: 9.80665, z: 0 };
   private gravityInitialized = false;
   private motionListener: ((e: DeviceMotionEvent) => void) | null = null;
 
   constructor(config?: InertialFallDetectorConfig) {
-    this.freeFallThresholdG = config?.freeFallThresholdG ?? 0.32;
-    this.freeFallMinDurationMs = config?.freeFallMinDurationMs ?? 120;
-    this.accelThresholdG = config?.accelThresholdG ?? 4.8;
-    this.rotRateThresholdRad = config?.rotRateThresholdRad ?? 5.2;
-    this.impactWindowMs = config?.impactWindowMs ?? 450;
-    this.inactivityDurationMs = config?.inactivityDurationMs ?? 1800;
+    this.freeFallThresholdG = config?.freeFallThresholdG ?? 0.55;
+    this.freeFallMinDurationMs = config?.freeFallMinDurationMs ?? 60;
+    this.accelThresholdG = config?.accelThresholdG ?? 2.25;
+    this.directCrashThresholdG = config?.directCrashThresholdG ?? 2.65;
+    this.rotRateThresholdRad = config?.rotRateThresholdRad ?? 2.0;
+    this.impactWindowMs = config?.impactWindowMs ?? 500;
+    this.inactivityDurationMs = config?.inactivityDurationMs ?? 850;
     this.cooldownMs = config?.cooldownMs ?? 10000;
     this.onFallDetected = config?.onFallDetected;
+  }
+
+  private computeTiltDeltaDeg(): number {
+    const normPre = Math.hypot(
+      this.preImpactGravity.x,
+      this.preImpactGravity.y,
+      this.preImpactGravity.z
+    );
+    const normNow = Math.hypot(this.gravity.x, this.gravity.y, this.gravity.z);
+    if (normPre < 0.5 || normNow < 0.5) return 0;
+    const dot =
+      (this.preImpactGravity.x * this.gravity.x +
+        this.preImpactGravity.y * this.gravity.y +
+        this.preImpactGravity.z * this.gravity.z) /
+      (normPre * normNow);
+    const clamped = Math.max(-1, Math.min(1, dot));
+    return (Math.acos(clamped) * 180) / Math.PI;
   }
 
   public async requestPermissions(): Promise<boolean> {
@@ -101,6 +127,7 @@ export class InertialFallDetector {
     const alpha = 0.8;
     if (!this.gravityInitialized) {
       this.gravity = { x: accel.x, y: accel.y, z: accel.z };
+      this.preImpactGravity = { x: accel.x, y: accel.y, z: accel.z };
       this.gravityInitialized = true;
     } else {
       this.gravity.x = alpha * this.gravity.x + (1 - alpha) * accel.x;
@@ -127,19 +154,56 @@ export class InertialFallDetector {
       rotRadS = (totalDegS * Math.PI) / 180;
     }
 
+    if (now - this.recentGyroPeakTime > 250 || rotRadS >= this.recentGyroPeak) {
+      this.recentGyroPeak = rotRadS;
+      this.recentGyroPeakTime = now;
+    }
+    const effectiveGyroPeak =
+      now - this.recentGyroPeakTime <= 250 ? Math.max(rotRadS, this.recentGyroPeak) : rotRadS;
+
     switch (this.phase) {
       case 'IDLE': {
+        if (totalAccelG >= 0.65 && totalAccelG <= 1.55) {
+          this.preImpactGravity = { ...this.gravity };
+        }
+        this.violentPeakTimestamps = this.violentPeakTimestamps.filter((t) => now - t <= 1400);
+        if (totalAccelG >= 2.2 || effectiveGyroPeak >= 4.0) {
+          const lastPeak = this.violentPeakTimestamps[this.violentPeakTimestamps.length - 1] ?? 0;
+          if (now - lastPeak >= 120) {
+            this.violentPeakTimestamps.push(now);
+          }
+        }
+
         if (totalAccelG < this.freeFallThresholdG) {
+          this.directCrashCandidate = false;
           this.phase = 'FREE_FALL';
           this.freeFallStartTime = now;
+        } else if (
+          totalAccelG >= this.directCrashThresholdG &&
+          effectiveGyroPeak >= Math.max(this.rotRateThresholdRad, 2.2)
+        ) {
+          this.directCrashCandidate = true;
+          this.impactPeakG = totalAccelG;
+          this.impactPeakRotRad = effectiveGyroPeak;
+          this.impactTime = now;
+          this.inactivityStartTime = 0;
+          this.violentPeakTimestamps = [];
+          this.phase = 'VERIFYING_INACTIVITY';
+        } else if (this.violentPeakTimestamps.length >= 3) {
+          this.directCrashCandidate = false;
+          this.impactPeakG = Math.max(totalAccelG, 2.5);
+          this.impactPeakRotRad = Math.max(effectiveGyroPeak, 4.0);
+          this.impactTime = now;
+          this.inactivityStartTime = 0;
+          this.violentPeakTimestamps = [];
+          this.phase = 'VERIFYING_INACTIVITY';
         }
         return false;
       }
 
       case 'FREE_FALL': {
         if (totalAccelG < this.freeFallThresholdG) {
-          if (now - this.freeFallStartTime > 900) {
-            // Caída demasiado larga -> descartar anomalía
+          if (now - this.freeFallStartTime > 950) {
             this.phase = 'IDLE';
           }
           return false;
@@ -149,16 +213,14 @@ export class InertialFallDetector {
         if (ffDuration >= this.freeFallMinDurationMs) {
           this.freeFallEndTime = now;
           this.phase = 'IMPACT_DETECTED';
-          // Evaluar inmediatamente si esta misma muestra ya es el impacto
-          if (totalAccelG >= this.accelThresholdG && rotRadS >= this.rotRateThresholdRad) {
+          if (totalAccelG >= this.accelThresholdG && effectiveGyroPeak >= this.rotRateThresholdRad) {
             this.impactPeakG = totalAccelG;
-            this.impactPeakRotRad = rotRadS;
+            this.impactPeakRotRad = effectiveGyroPeak;
             this.impactTime = now;
             this.inactivityStartTime = 0;
             this.phase = 'VERIFYING_INACTIVITY';
           }
         } else {
-          // Micro-bache de menos de 120ms (caminar / mover brazo) -> ignorar
           this.phase = 'IDLE';
         }
         return false;
@@ -169,9 +231,9 @@ export class InertialFallDetector {
           this.phase = 'IDLE';
           return false;
         }
-        if (totalAccelG >= this.accelThresholdG && rotRadS >= this.rotRateThresholdRad) {
+        if (totalAccelG >= this.accelThresholdG && effectiveGyroPeak >= this.rotRateThresholdRad) {
           this.impactPeakG = totalAccelG;
-          this.impactPeakRotRad = rotRadS;
+          this.impactPeakRotRad = effectiveGyroPeak;
           this.impactTime = now;
           this.inactivityStartTime = 0;
           this.phase = 'VERIFYING_INACTIVITY';
@@ -181,19 +243,23 @@ export class InertialFallDetector {
 
       case 'VERIFYING_INACTIVITY': {
         const sinceImpact = now - this.impactTime;
-        // Primeros 500ms son de rebote/asentamiento en el suelo
-        if (sinceImpact < 500) {
+        if (sinceImpact < 400) {
           if (totalAccelG > this.impactPeakG) this.impactPeakG = totalAccelG;
-          if (rotRadS > this.impactPeakRotRad) this.impactPeakRotRad = rotRadS;
+          if (effectiveGyroPeak > this.impactPeakRotRad) this.impactPeakRotRad = effectiveGyroPeak;
           return false;
         }
 
-        // Tras los 500ms, si el usuario sigue caminando o manipulando el teléfono en la mano -> cancelar
-        const isStill = linearG < 0.25 && rotRadS < 0.65;
+        if (this.directCrashCandidate && this.computeTiltDeltaDeg() < 25 && this.impactPeakG < 3.4) {
+          this.phase = 'IDLE';
+          this.directCrashCandidate = false;
+          return false;
+        }
+
+        const isStill = linearG < 0.45 && rotRadS < 1.15;
         if (!isStill) {
           if (sinceImpact > this.inactivityDurationMs + 1500) {
-            // Se descartó porque hubo movimiento continuo cotidiano
             this.phase = 'IDLE';
+            this.directCrashCandidate = false;
           } else {
             this.inactivityStartTime = 0;
           }
@@ -207,6 +273,7 @@ export class InertialFallDetector {
         if (now - this.inactivityStartTime >= this.inactivityDurationMs) {
           this.lastTriggerTime = now;
           this.phase = 'IDLE';
+          this.directCrashCandidate = false;
           if (this.onFallDetected) {
             this.onFallDetected({
               timestamp: now,

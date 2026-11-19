@@ -4,10 +4,13 @@ import { Volume2, Pause, Play, AlertOctagon, ArrowLeft, WifiOff } from 'lucide-r
 import { Capacitor } from '@capacitor/core';
 import { Camera } from '@capacitor/camera';
 import { useApp } from '../context/AppContext';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
+import { reportarErrorCamara } from '../core/backend/sesionBackend';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { fetchWithApiFallback } from '../config/api';
+import { useSessionTracker } from '../core/history/useSessionTracker';
 
 type SectorStatus = 'libre' | 'ocupado' | 'peligro';
 type RiskLevel = 'BAJO' | 'MEDIO' | 'ALTO';
@@ -27,6 +30,7 @@ interface NavigationResult {
   riesgo: RiskLevel;
   accion_recomendada: RecommendedAction;
   indicacion_hablada: string;
+  indicaciones_secuenciales?: string[];
 }
 
 const DEFAULT_NAVIGATION: NavigationResult = {
@@ -54,9 +58,11 @@ const DEFAULT_NAVIGATION: NavigationResult = {
     'Presiona el botón de subir volumen para iniciar la guía peatonal en tiempo real.',
 };
 
-const FRAME_COOLDOWN_MS = 1400; // Reducido para permitir pipeline fluido
-const QUOTA_BACKOFF_MS = 5000;
-const SPEECH_REPEAT_COOLDOWN_MS = 2600; // Permite actualización dinámica cuando cambia la trayectoria
+const CAPTURE_INTERVAL_MS = 6000; // 10 RPM máx: margen seguro bajo 15 RPM (Flash Lite) y 16K TPM (Gemma 4)
+const SECOND_FRAME_DELAY_MS = 600; // 2 frames por ciclo para inferir dirección/acercamiento
+const QUOTA_BACKOFF_MS = 6500;
+const PHRASE_GAP_MS = 250;
+const OFFLINE_FALLBACK_PHRASE = 'Mantén precaución, actualizando vista.';
 
 function formatMeters(distancia: number | null): string | null {
   if (distancia === null || Number.isNaN(distancia)) return null;
@@ -79,7 +85,10 @@ function getSectorCardStyle(estado: SectorStatus, isRecommended: boolean): strin
 export const ObjectDetectionScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  useRegistroSeccion('DETECCION'); // CU16: duración de uso de la sección
   const { showToast } = useToast();
+  // Historial: una sesión mientras esta pantalla está abierta (solo cantidades, nunca imágenes)
+  const { countOperation, markOffline } = useSessionTracker('GUIA_CAMINO');
 
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [isGuiding, setIsGuiding] = useState<boolean>(false);
@@ -102,9 +111,11 @@ export const ObjectDetectionScreen: React.FC = () => {
   const inFlightAbortRef = useRef<AbortController | null>(null);
   const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loopActiveRef = useRef<boolean>(false);
-  const lastSpokenTextRef = useRef<string>('');
-  const lastSpokenAtRef = useRef<number>(0);
   const lastActionRef = useRef<RecommendedAction | null>(null);
+  const speechGenRef = useRef<number>(0);
+  const isSpeakingSequenceRef = useRef<boolean>(false);
+  const pendingBatchRef = useRef<{ phrases: string[] } | null>(null);
+  const lastFallbackSpokenAtRef = useRef<number>(0);
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -126,6 +137,10 @@ export const ObjectDetectionScreen: React.FC = () => {
     isGuidingRef.current = false;
     setIsGuiding(false);
     setIsAnalyzing(false);
+
+    speechGenRef.current += 1;
+    pendingBatchRef.current = null;
+    isSpeakingSequenceRef.current = false;
 
     if (loopTimerRef.current) {
       clearTimeout(loopTimerRef.current);
@@ -257,6 +272,7 @@ export const ObjectDetectionScreen: React.FC = () => {
       setCameraReady(true);
     } catch (err) {
       console.error('Error al abrir cámara en Detección de objetos:', err);
+      reportarErrorCamara('Detección de objetos', err);
       if (isMountedRef.current) {
         setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
       }
@@ -271,7 +287,7 @@ export const ObjectDetectionScreen: React.FC = () => {
       return null;
     }
 
-    const maxDim = 448; // Resolución optimizada para subida ultra-rápida por túnel y red móvil
+    const maxDim = 384; // Resolución optimizada para 2 frames ligeros (~15 KB c/u) y <16K TPM en Gemma 4
     const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
     const width = Math.max(1, Math.round(video.videoWidth * scale));
     const height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -283,8 +299,90 @@ export const ObjectDetectionScreen: React.FC = () => {
     if (!ctx) return null;
 
     ctx.drawImage(video, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.58);
+    return canvas.toDataURL('image/jpeg', 0.52);
   }, []);
+
+  const runSpeechBatch = useCallback(async (batch: { phrases: string[] }) => {
+    const gen = speechGenRef.current;
+    isSpeakingSequenceRef.current = true;
+
+    for (let i = 0; i < batch.phrases.length; i++) {
+      if (
+        !isMountedRef.current ||
+        !loopActiveRef.current ||
+        !isGuidingRef.current ||
+        isPausedRef.current ||
+        speechGenRef.current !== gen
+      ) {
+        break;
+      }
+
+      const phrase = batch.phrases[i]?.trim();
+      if (!phrase) continue;
+
+      await globalVoiceEngine.speak(phrase);
+
+      if (
+        i < batch.phrases.length - 1 &&
+        speechGenRef.current === gen &&
+        loopActiveRef.current &&
+        isGuidingRef.current &&
+        !isPausedRef.current
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, PHRASE_GAP_MS));
+      }
+    }
+
+    if (speechGenRef.current !== gen) return;
+
+    const next = pendingBatchRef.current;
+    pendingBatchRef.current = null;
+
+    if (
+      next &&
+      isMountedRef.current &&
+      loopActiveRef.current &&
+      isGuidingRef.current &&
+      !isPausedRef.current
+    ) {
+      void runSpeechBatch(next);
+    } else {
+      isSpeakingSequenceRef.current = false;
+    }
+  }, []);
+
+  const enqueueSpeechBatch = useCallback(
+    (phrases: string[], interrupt: boolean) => {
+      const cleanPhrases = phrases.map((p) => p.trim()).filter(Boolean).slice(0, 2);
+      if (cleanPhrases.length === 0) return;
+
+      if (interrupt) {
+        speechGenRef.current += 1;
+        pendingBatchRef.current = null;
+        globalVoiceEngine.stopSpeaking();
+        void runSpeechBatch({ phrases: cleanPhrases });
+        return;
+      }
+
+      if (isSpeakingSequenceRef.current) {
+        pendingBatchRef.current = { phrases: cleanPhrases };
+      } else {
+        void runSpeechBatch({ phrases: cleanPhrases });
+      }
+    },
+    [runSpeechBatch]
+  );
+
+  const speakTransientFallback = useCallback(() => {
+    const now = Date.now();
+    if (
+      !isSpeakingSequenceRef.current &&
+      now - lastFallbackSpokenAtRef.current >= 8000
+    ) {
+      lastFallbackSpokenAtRef.current = now;
+      enqueueSpeechBatch([OFFLINE_FALLBACK_PHRASE], false);
+    }
+  }, [enqueueSpeechBatch]);
 
   const runNavigationCycle = useCallback(async () => {
     if (
@@ -299,26 +397,41 @@ export const ObjectDetectionScreen: React.FC = () => {
     }
 
     const cycleStartedAt = Date.now();
-    let nextDelayMs = FRAME_COOLDOWN_MS;
+    let nextDelayMs = CAPTURE_INTERVAL_MS;
 
-    const frameBase64 = captureFrameBase64();
-    if (!frameBase64) {
+    const frame1 = captureFrameBase64();
+    if (!frame1) {
       loopTimerRef.current = setTimeout(() => {
         void runNavigationCycle();
       }, 600);
       return;
     }
 
+    await new Promise((resolve) => setTimeout(resolve, SECOND_FRAME_DELAY_MS));
+    if (
+      !isMountedRef.current ||
+      !loopActiveRef.current ||
+      !isGuidingRef.current ||
+      isPausedRef.current
+    ) {
+      return;
+    }
+
+    const frame2 = captureFrameBase64() || frame1;
+
     const controller = new AbortController();
     inFlightAbortRef.current = controller;
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
     setIsAnalyzing(true);
 
     try {
       const res = await fetchWithApiFallback('/api/vision/navigate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imagen_base64: frameBase64 }),
+        body: JSON.stringify({
+          imagen_base64: frame2,
+          imagenes_base64: [frame1, frame2],
+        }),
         signal: controller.signal,
       });
 
@@ -331,6 +444,11 @@ export const ObjectDetectionScreen: React.FC = () => {
         const nav: NavigationResult = data.navigate;
         setNavigation(nav);
 
+        const isUrgentHazard =
+          nav.riesgo === 'ALTO' ||
+          (nav.accion_recomendada === 'DETENERSE' &&
+            lastActionRef.current !== 'DETENERSE');
+
         if (nav.riesgo === 'ALTO') {
           setHighRiskAlertText(nav.indicacion_hablada);
           void HardwareControls.triggerEmergencyHaptics().catch(() => {});
@@ -338,27 +456,27 @@ export const ObjectDetectionScreen: React.FC = () => {
           setHighRiskAlertText(null);
         }
 
-        const now = Date.now();
-        const changedAction = lastActionRef.current !== nav.accion_recomendada;
-        const changedText = lastSpokenTextRef.current !== nav.indicacion_hablada;
-        const cooldownExpired = now - lastSpokenAtRef.current >= SPEECH_REPEAT_COOLDOWN_MS;
+        lastActionRef.current = nav.accion_recomendada;
+        const phrases =
+          nav.indicaciones_secuenciales && nav.indicaciones_secuenciales.length > 0
+            ? nav.indicaciones_secuenciales
+            : [nav.indicacion_hablada];
 
-        if (
-          nav.riesgo === 'ALTO' ||
-          changedAction ||
-          (changedText && cooldownExpired) ||
-          cooldownExpired
-        ) {
-          lastActionRef.current = nav.accion_recomendada;
-          lastSpokenTextRef.current = nav.indicacion_hablada;
-          lastSpokenAtRef.current = now;
-          // Locución no bloqueante en pipeline: emitir voz sin congelar la captura del siguiente frame
-          void globalVoiceEngine.speak(nav.indicacion_hablada);
-        }
+        // Historial: cuenta como detección si hay algún sector ocupado o en peligro
+        const hasObstacle = [nav.sector_izquierdo, nav.sector_centro, nav.sector_derecho].some(
+          (sector) => sector?.estado === 'ocupado' || sector?.estado === 'peligro'
+        );
+        if (hasObstacle) countOperation();
+
+        // Doble búfer: interrumpe al instante si hay riesgo ALTO; de lo contrario encadena sin silencios
+        enqueueSpeechBatch(phrases, isUrgentHazard);
       } else if (data?.codigo_error_cloud === 'QUOTA_EXCEEDED' || data?.cloud_available === false) {
         const stillOnline = await checkConnectivity(true);
         if (!stillOnline) return;
-        nextDelayMs = data?.codigo_error_cloud === 'QUOTA_EXCEEDED' ? QUOTA_BACKOFF_MS : 4000;
+        speakTransientFallback();
+        nextDelayMs = data?.codigo_error_cloud === 'QUOTA_EXCEEDED' ? QUOTA_BACKOFF_MS : CAPTURE_INTERVAL_MS;
+      } else {
+        speakTransientFallback();
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
@@ -367,6 +485,7 @@ export const ObjectDetectionScreen: React.FC = () => {
       }
       const stillOnline = await checkConnectivity(true);
       if (!stillOnline) return;
+      speakTransientFallback();
     } finally {
       if (inFlightAbortRef.current === controller) {
         inFlightAbortRef.current = null;
@@ -384,15 +503,15 @@ export const ObjectDetectionScreen: React.FC = () => {
       isOnlineRef.current
     ) {
       const elapsed = Date.now() - cycleStartedAt;
-      const waitMs = Math.max(400, nextDelayMs - elapsed);
+      const waitMs = Math.max(250, nextDelayMs - elapsed);
       loopTimerRef.current = setTimeout(() => {
         void runNavigationCycle();
       }, waitMs);
     }
-  }, [captureFrameBase64, checkConnectivity]);
+  }, [captureFrameBase64, checkConnectivity, enqueueSpeechBatch, speakTransientFallback, countOperation]);
 
   const startGuidanceLoop = useCallback(
-    async (announceMsg: string = 'Guía iniciada') => {
+    async (announceMsg: string = 'Guía iniciada, analizando camino.') => {
       const online = await checkConnectivity(true);
       if (!online) return;
 
@@ -419,6 +538,11 @@ export const ObjectDetectionScreen: React.FC = () => {
     },
     [checkConnectivity, runNavigationCycle, showToast]
   );
+
+  // Historial: si en algún momento no hubo internet, la sesión queda "Sin conexión"
+  useEffect(() => {
+    if (!isOnline) markOffline();
+  }, [isOnline, markOffline]);
 
   // Cronómetro de sesión solo mientras la guía está enviando frames activamente
   useEffect(() => {

@@ -15,24 +15,25 @@ export const OCR_SYSTEM_PROMPT =
 export const DESCRIBE_SYSTEM_PROMPT =
   'Asistente visual para personas ciegas. Describe en máximo 35 palabras el objeto principal frente a la cámara: qué es, marca si se ve, de qué material o envase está hecho (ej. vidrio retornable, plástico, lata, papel) y su color o detalle clave. Sé directo, en español natural sin markdown ni introducciones.';
 
-export const NAVIGATION_SYSTEM_PROMPT = `Eres un guía peatonal en tiempo real para una persona ciega que camina con la cámara trasera del teléfono apuntando al frente.
-Divide la escena frente a la cámara en 3 sectores horizontales: izquierdo, centro y derecho.
-Reglas estrictas de seguridad y precisión:
-1. Estima distancias aproximadas de forma conservadora usando perspectiva visual, tamaño aparente y suelo (en metros, ej. 1.0, 1.5, 2.5; usa null si un sector está totalmente libre y despejado). Si dudas de la distancia y el obstáculo está cerca, asume riesgo mayor para proteger al usuario.
-2. Evalúa situaciones reales estándar:
-   - Pared, muro, puerta cerrada, reja o bloqueo total en los 3 sectores -> riesgo "ALTO", accion_recomendada "DETENERSE", indicacion_hablada "Pared o bloqueo justo al frente. Detente." (o indica girar si un costado abre paso).
-   - Escalones hacia abajo, gradas, hueco, zanja, bordillo o desnivel peligroso -> riesgo "ALTO", accion_recomendada "DETENERSE", indicacion_hablada "¡Detente! Escalón o desnivel justo al frente."
-   - Obstáculo en un lado (silla, mesa, poste, vehículo, maceta, caja, persona) y otro lado despejado -> indica el obstáculo con distancia aproximada y el lado libre: ej. "Silla a la izquierda a 1,5 metros. Camina hacia la derecha."
-   - Camino libre en los 3 sectores o centro despejado -> riesgo "BAJO", accion_recomendada "RECTO", indicacion_hablada "Camino libre al frente. Sigue recto."
-   - Imagen muy oscura, tapada o borrosa -> riesgo "MEDIO", accion_recomendada "DETENERSE", indicacion_hablada "No se distingue el camino con claridad. Detente y enfoca mejor."
-3. Responde ÚNICAMENTE un JSON válido con esta estructura exacta (sin markdown ni texto extra):
+export const NAVIGATION_SYSTEM_PROMPT = `Guía peatonal para persona ciega. Divide la vista frontal en 3 sectores: izquierdo, centro, derecho. Si hay 2 imágenes, la 1ª es previa (t-0.6s) y la 2ª actual: detecta acercamiento o despeje.
+Reglas de seguridad:
+- Estima distancias conservadoras en metros (ej. 1.0, 2.0; null si está libre). Ante duda, prioriza seguridad.
+- Pared/bloqueo total o escalón/hueco/desnivel al frente -> riesgo "ALTO", accion_recomendada "DETENERSE".
+- Obstáculo lateral con otro lado libre -> indica lado ocupado, distancia y lado libre.
+- Camino despejado -> riesgo "BAJO", accion_recomendada "RECTO".
+- Imagen oscura/tapada/borrosa -> riesgo "MEDIO", accion_recomendada "DETENERSE".
+Responde SOLO JSON válido sin markdown:
 {
-  "sector_izquierdo": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "ej. Camino libre | Riesgo medio | Distancia segura | Peligro" },
+  "sector_izquierdo": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
   "sector_centro": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
   "sector_derecho": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
   "riesgo": "BAJO"|"MEDIO"|"ALTO",
   "accion_recomendada": "RECTO"|"IZQUIERDA"|"DERECHA"|"DETENERSE",
-  "indicacion_hablada": "Oración corta y precisa en español natural (máx 18 palabras, sin símbolos ni markdown)."
+  "indicacion_hablada": "Oración breve y directa (máx 14 palabras, sin símbolos).",
+  "indicaciones_secuenciales": [
+    "Oración 1: directriz inmediata clara (6-11 palabras).",
+    "Oración 2: parafraseo prudente de continuidad acorde al riesgo; si riesgo ALTO, reiterar detención segura."
+  ]
 }`;
 
 export class VisionService {
@@ -83,7 +84,7 @@ export class VisionService {
         userPrompt,
         imageBase64: input.imagen_base64,
       },
-      3
+      4
     );
 
     return this.handleVisionResult({
@@ -121,7 +122,7 @@ export class VisionService {
         userPrompt,
         imageBase64: input.imagen_base64,
       },
-      3
+      4
     );
 
     return this.handleVisionResult({
@@ -133,32 +134,73 @@ export class VisionService {
     });
   }
 
+  private buildSequentialGuidance(nav: NavigationAnalysis): [string, string] {
+    const existing = (nav.indicaciones_secuenciales || [])
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 3);
+    const primary = existing[0] || nav.indicacion_hablada;
+    if (existing.length >= 2) {
+      return [primary, existing[1]];
+    }
+
+    const followUpByAction: Record<NavigationAnalysis['accion_recomendada'], string> = {
+      DETENERSE: 'Permanece detenido y verifica el frente antes de moverte.',
+      IZQUIERDA: 'Mantén precaución al desplazarte ligeramente hacia la izquierda.',
+      DERECHA: 'Mantén precaución al desplazarte ligeramente hacia la derecha.',
+      RECTO:
+        nav.riesgo === 'BAJO'
+          ? 'Mantén la línea central, el frente continúa despejado.'
+          : 'Avanza despacio por el centro vigilando los costados.',
+    };
+
+    return [primary, followUpByAction[nav.accion_recomendada]];
+  }
+
   private parseNavigationResponse(rawText: string): NavigationAnalysis | null {
     try {
-      const cleaned = rawText
+      let cleaned = rawText
         .replace(/^```json\s*/i, '')
         .replace(/^```\s*/i, '')
         .replace(/```$/i, '')
         .trim();
+
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+      }
+
       const parsed = JSON.parse(cleaned);
       const validated = navigationAnalysisSchema.safeParse(parsed);
-      return validated.success ? validated.data : null;
+      if (!validated.success) return null;
+
+      return {
+        ...validated.data,
+        indicaciones_secuenciales: this.buildSequentialGuidance(validated.data),
+      };
     } catch {
       return null;
     }
   }
 
   async analyzeNavigationScene(id_usuario: bigint | null, input: NavigateInput) {
+    const frames =
+      input.imagenes_base64 && input.imagenes_base64.length > 0
+        ? input.imagenes_base64
+        : [input.imagen_base64];
+
     const result = await this.geminiService.generateVisionContent(
       {
         systemPrompt: NAVIGATION_SYSTEM_PROMPT,
         userPrompt:
-          'Analiza esta imagen frontal de trayectoria peatonal y devuelve el JSON estructurado de sectores, riesgo e indicación hablada.',
-        imageBase64: input.imagen_base64,
+          frames.length > 1
+            ? 'Analiza estos 2 frames consecutivos de trayectoria peatonal y devuelve el JSON con sectores, riesgo e indicaciones_secuenciales.'
+            : 'Analiza esta imagen frontal de trayectoria peatonal y devuelve el JSON con sectores, riesgo e indicaciones_secuenciales.',
+        imagesBase64: frames,
         jsonMode: true,
-        maxOutputTokens: 280,
+        maxOutputTokens: 320,
       },
-      3
+      4
     );
 
     if (!result.success || !result.text) {
@@ -227,6 +269,7 @@ export class VisionService {
       modelo_usado: result.modelUsed,
       uso_modelo_respaldo: Boolean(result.usedFallbackModel),
       intentos_api_cloud: result.attempts,
+      latencia_ms: result.latencyMs ?? null,
       navigate: parsed,
     };
   }

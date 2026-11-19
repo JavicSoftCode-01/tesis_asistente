@@ -1,28 +1,14 @@
 import React from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Home, History, Users, Settings, AlertTriangle } from 'lucide-react';
+import { NavLink, Outlet } from 'react-router-dom';
+import { Home, History, Users, Settings } from 'lucide-react';
 
 export const AppLayout: React.FC = () => {
-  const navigate = useNavigate();
-
   return (
     <div className="min-h-screen bg-[#F6F4EC] text-[#1C2B38] flex flex-col justify-between max-w-md mx-auto shadow-xl relative border-x border-[#D8D2C2]">
       {/* Top Main Content Area */}
       <main className="flex-1 pb-24 overflow-y-auto">
         <Outlet />
       </main>
-
-      {/* Floating Emergency Shortcut for visual & quick accessibility */}
-      <div className="fixed bottom-20 right-4 z-40 max-w-md">
-        <button
-          onClick={() => navigate('/sos')}
-          aria-label="Botón de emergencia SOS"
-          className="touch-target px-4 py-3 bg-[#F1A68E] hover:bg-[#E59379] text-[#1C2B38] font-bold rounded-full shadow-lg border-2 border-[#D94834] flex items-center gap-2 active:scale-95 transition-transform"
-        >
-          <AlertTriangle className="w-6 h-6 text-[#D94834]" />
-          <span className="text-sm font-extrabold tracking-wide">SOS</span>
-        </button>
-      </div>
 
       {/* Persistent Accessible Bottom Navigation Bar */}
       <nav

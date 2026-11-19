@@ -427,6 +427,22 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(body.user.google_sub).toBe('google-oauth2-108239129031');
     });
 
+    it('POST /api/auth/login debe rechazar login manual con contraseña en cuenta Google indicando Continuar con Google', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: {
+          correo: 'usuario.google@gmail.com',
+          password: 'CualquierPassword1',
+        },
+      });
+
+      expect(res.statusCode).toBe(401);
+      const body = res.json();
+      expect(body.code).toBe('GOOGLE_ACCOUNT_NO_PASSWORD');
+      expect(body.message).toContain('Continuar con Google');
+    });
+
     it('GET /api/auth/me debe retornar perfil y configuración con token válido', async () => {
       const res = await app.inject({
         method: 'GET',
@@ -631,7 +647,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.fallback_local_required).toBe(true);
-      expect(body.intentos_api_cloud).toBe(3);
+      expect(body.intentos_api_cloud).toBe(4);
       expect(body.mensaje).toContain('Fallback local requerido');
 
       // Verificar que se registró el evento en LogAuditoria
@@ -653,7 +669,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.fallback_local_required).toBe(true);
-      expect(body.intentos_api_cloud).toBe(3);
+      expect(body.intentos_api_cloud).toBe(4);
     });
 
     it('POST /api/vision/navigate debe rechazar payload inválido con 400', async () => {
@@ -680,7 +696,7 @@ describe('Pruebas de Integración L4 - Endpoints REST & Servicios Fastify', () =
       const body = res.json();
       expect(body.cloud_available).toBe(false);
       expect(body.navigate).toBeNull();
-      expect(body.intentos_api_cloud).toBe(3);
+      expect(body.intentos_api_cloud).toBe(4);
     });
   });
 });

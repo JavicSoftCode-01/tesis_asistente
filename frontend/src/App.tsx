@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
 import { AppLayout } from './components/AppLayout';
@@ -40,9 +40,46 @@ const RootRedirect: React.FC = () => {
   return <Navigate to={isLoggedIn ? '/inicio' : '/login'} replace />;
 };
 
+const FallEventNavigator: React.FC = () => {
+  const navigate = useNavigate();
+  const { isLoggedIn } = useApp();
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const onNativeFall = (e: Event) => {
+      const detail = (e as CustomEvent<{ accelG?: number; gyroRad?: number }>).detail;
+      const params = new URLSearchParams({
+        motivo: 'CAIDA_GIROSCOPIO',
+        nativeAlarm: '1',
+        accelG: String(detail?.accelG ?? 3.5),
+        gyroRad: String(detail?.gyroRad ?? 3.0),
+      });
+      navigate(`/sos?${params.toString()}`);
+    };
+    const onWebFall = (e: Event) => {
+      const detail = (e as CustomEvent<{ accelG?: number; gyroRad?: number }>).detail;
+      const params = new URLSearchParams({
+        motivo: 'CAIDA_GIROSCOPIO',
+        accelG: String(detail?.accelG ?? 3.5),
+        gyroRad: String(detail?.gyroRad ?? 3.0),
+      });
+      navigate(`/sos?${params.toString()}`);
+    };
+    window.addEventListener('nativeFallDetected', onNativeFall);
+    window.addEventListener('webFallDetected', onWebFall);
+    return () => {
+      window.removeEventListener('nativeFallDetected', onNativeFall);
+      window.removeEventListener('webFallDetected', onWebFall);
+    };
+  }, [isLoggedIn, navigate]);
+
+  return null;
+};
+
 const AppRoutes: React.FC = () => {
   return (
     <BrowserRouter>
+      <FallEventNavigator />
       <Routes>
         {/* Raíz redirige según estado de sesión */}
         <Route path="/" element={<RootRedirect />} />

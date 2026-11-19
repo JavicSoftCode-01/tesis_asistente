@@ -39,16 +39,12 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private val pendingSpeechCalls = ConcurrentHashMap<String, PluginCall>()
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var localVisionEngine: GemmaLocalVisionEngine? = null
+    private var localVisionEngine: LocalVisionEngine? = null
 
     companion object {
         private var instance: HardwareControlsPlugin? = null
-        private const val DEFAULT_MODEL_ID = "smolvlm2-500m-q8"
-        private const val DEFAULT_MODEL_VERSION = "6.0.0"
-        private const val DEFAULT_MODEL_FILE = "SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
-        private const val DEFAULT_MMPROJ_FILE = "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
-        private const val MIN_MODEL_BYTES = 420L * 1000L * 1000L
-        private const val MIN_MMPROJ_BYTES = 100L * 1000L * 1000L
+        private const val DEFAULT_MODEL_ID = "mlkit-dual-bundled-v2"
+        private const val DEFAULT_MODEL_VERSION = "7.0.0"
 
         fun notifyVolumeKey(key: String) {
             instance?.let { plugin ->
@@ -60,14 +56,33 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             }
         }
 
-        fun notifyFallDetected(accelG: Float) {
+        fun notifyFallDetected(accelG: Float, gyroRad: Float = 0f) {
             instance?.let { plugin ->
                 val data = JSObject().apply {
                     put("accelG", accelG)
+                    put("gyroRad", gyroRad)
                     put("timestamp", System.currentTimeMillis())
                     put("source", "native-inertial-service")
                 }
                 plugin.notifyListeners("fallDetected", data)
+            }
+        }
+
+        fun notifyFallDispatched(jsonResponse: String) {
+            instance?.let { plugin ->
+                val data = JSObject().apply {
+                    put("payload", jsonResponse)
+                }
+                plugin.notifyListeners("fallDispatched", data)
+            }
+        }
+
+        fun notifyFallAlarmStopped(alreadyDispatched: Boolean) {
+            instance?.let { plugin ->
+                val data = JSObject().apply {
+                    put("alreadyDispatched", alreadyDispatched)
+                }
+                plugin.notifyListeners("fallAlarmStopped", data)
             }
         }
     }
@@ -79,7 +94,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             val appCtx = context?.applicationContext ?: context
             tts = TextToSpeech(appCtx, this)
             if (appCtx != null) {
-                localVisionEngine = GemmaLocalVisionEngine(appCtx)
+                localVisionEngine = LocalVisionEngine(appCtx)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -285,11 +300,7 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         try {
             tts?.stop()
             tts?.shutdown()
-            localVisionEngine?.let { engine ->
-                CoroutineScope(Dispatchers.IO).launch {
-                    try { engine.release() } catch (_: Throwable) {}
-                }
-            }
+            localVisionEngine?.release()
         } catch (_: Exception) {}
         super.handleOnDestroy()
     }
@@ -485,9 +496,75 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
         }
     }
 
+    @PluginMethod
+    fun syncSosNativeConfig(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        val prefs = ctx.applicationContext.getSharedPreferences(
+            InertialFallForegroundService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        prefs.edit().apply {
+            call.getString("apiBaseUrl")?.let { putString("apiBaseUrl", it) }
+            call.getString("jwtToken")?.let { putString("jwtToken", it) }
+            call.getString("userEmail")?.let { putString("userEmail", it) }
+            call.getString("userName")?.let { putString("userName", it) }
+            call.getString("contactsJson")?.let { putString("contactsJson", it) }
+            apply()
+        }
+        call.resolve(JSObject().put("synced", true))
+    }
+
+    @PluginMethod
+    fun stopFallAlarm(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        InertialFallForegroundService.stopAlarmFromExternal(ctx)
+        call.resolve(JSObject().put("stopped", true))
+    }
+
+    @PluginMethod
+    fun triggerTestFallAlarm(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        InertialFallForegroundService.triggerTestAlarm(ctx)
+        call.resolve(JSObject().put("triggered", true))
+    }
+
+    @PluginMethod
+    fun getFallSensorDiagnostics(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+        val hasAccel = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) != null
+        val hasGyro = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val ignoringBattery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            pm.isIgnoringBatteryOptimizations(ctx.packageName)
+        } else {
+            true
+        }
+        val canDrawOverlays = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            android.provider.Settings.canDrawOverlays(ctx)
+        } else {
+            true
+        }
+        val prefs = ctx.applicationContext.getSharedPreferences(
+            InertialFallForegroundService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        val hasSosToken = !prefs.getString("jwtToken", "").isNullOrBlank()
+
+        call.resolve(JSObject().apply {
+            put("serviceRunning", InertialFallForegroundService.isRunning)
+            put("hasAccelerometer", hasAccel)
+            put("hasGyroscope", hasGyro)
+            put("ignoringBattery", ignoringBattery)
+            put("canDrawOverlays", canDrawOverlays)
+            put("hasSosToken", hasSosToken)
+        })
+    }
+
     /**
-     * Solicita al arrancar la aplicación (Login / Registro / Inicio) los permisos necesarios
-     * para notificaciones visibles de descarga del modelo de IA y cámara.
+     * Solicita al arrancar la aplicación (al instalar / abrir) todos los permisos críticos:
+     * Notificaciones, Cámara, Micrófono (Voz "Cancelar") y Ubicación GPS exacta para SOS,
+     * además de exención de ahorro de batería para mantener sensores 24/7 en segundo plano.
      */
     @PluginMethod
     fun requestStartupPermissions(call: PluginCall) {
@@ -501,73 +578,111 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 permsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (ContextCompat.checkSelfPermission(currentActivity, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permsToRequest.add(Manifest.permission.CAMERA)
+        val requiredPerms = listOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        for (perm in requiredPerms) {
+            if (ContextCompat.checkSelfPermission(currentActivity, perm) != PackageManager.PERMISSION_GRANTED) {
+                permsToRequest.add(perm)
+            }
         }
 
         if (permsToRequest.isNotEmpty()) {
             ActivityCompat.requestPermissions(currentActivity, permsToRequest.toTypedArray(), 901)
+        } else {
+            var openedSettingsScreen = false
+            // 1. Verificar que el GPS/Ubicación del teléfono esté encendido al instalar o actualizar
+            try {
+                val lm = currentActivity.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                val isGpsOn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    lm.isLocationEnabled
+                } else {
+                    lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
+                        lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+                }
+                if (!isGpsOn) {
+                    openedSettingsScreen = true
+                    currentActivity.runOnUiThread {
+                        android.widget.Toast.makeText(
+                            currentActivity,
+                            "Activa la ubicación GPS para alertas de emergencia SOS",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    val locIntent = Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    currentActivity.startActivity(locIntent)
+                }
+            } catch (_: Exception) {}
+
+            val prefs = currentActivity.getSharedPreferences(
+                InertialFallForegroundService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val appVersion = try {
+                @Suppress("DEPRECATION")
+                currentActivity.packageManager.getPackageInfo(currentActivity.packageName, 0).versionName ?: "1.0"
+            } catch (_: Exception) {
+                "1.0"
+            }
+
+            // 2. Pedir SIEMPRE en cada instalación/actualización el permiso "Mostrar sobre otras apps" si aún no se otorga
+            if (!openedSettingsScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                !android.provider.Settings.canDrawOverlays(currentActivity) &&
+                prefs.getString("askedOverlayVersion", "") != appVersion
+            ) {
+                openedSettingsScreen = true
+                prefs.edit().putString("askedOverlayVersion", appVersion).apply()
+                currentActivity.runOnUiThread {
+                    android.widget.Toast.makeText(
+                        currentActivity,
+                        "Permite 'Mostrar sobre otras apps' para alertas SOS en segundo plano",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+                try {
+                    val overlayIntent = Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:${currentActivity.packageName}")
+                    )
+                    currentActivity.startActivity(overlayIntent)
+                } catch (_: Exception) {}
+            }
+
+            // 3. Solicitar exención de batería para mantener sensores 24/7 sin que Android duerma el servicio
+            if (!openedSettingsScreen) {
+                try {
+                    val pm = currentActivity.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        !pm.isIgnoringBatteryOptimizations(currentActivity.packageName) &&
+                        prefs.getString("askedBatteryVersion", "") != appVersion
+                    ) {
+                        prefs.edit().putString("askedBatteryVersion", appVersion).apply()
+                        val batteryIntent = Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            android.net.Uri.parse("package:${currentActivity.packageName}")
+                        )
+                        currentActivity.startActivity(batteryIntent)
+                    }
+                } catch (_: Exception) {}
+            }
         }
         call.resolve(JSObject().put("granted", permsToRequest.isEmpty()))
     }
 
     /**
-     * Limpia los modelos obsoletos (Gemma 4, Gemma 3 12B/4B o .part viejos) en cualquier Android.
-     * Solo conserva los archivos y .part vigentes del modelo multimodal actual.
+     * Purga archivos .gguf/.part heredados de versiones anteriores para liberar >545 MB en el teléfono.
      */
-    private fun cleanupObsoleteModels(modelsDir: File, keepModelName: String, keepMmprojName: String) {
-        if (!modelsDir.exists()) return
-        modelsDir.listFiles()?.forEach { file ->
-            val name = file.name
-            val isCurrent = name == keepModelName ||
-                name == "$keepModelName.part" ||
-                name == keepMmprojName ||
-                name == "$keepMmprojName.part" ||
-                name == "current_model.json"
-            if (!isCurrent) {
-                try {
-                    file.delete()
-                } catch (_: Exception) {}
-            }
-        }
-    }
-
-    /**
-     * Sincroniza Qwen3-VL 2B Multimodal usando el descargador resiliente HTTP Range:
-     * - Purga Gemma 3 / Gemma 4 anteriores automáticamente en S24 Ultra, A15 y cualquier Android.
-     * - Reanuda SIEMPRE desde el byte exacto guardado en .part aunque se corte internet.
-     */
-    @PluginMethod
-    fun checkOrSyncLocalModel(call: PluginCall) {
-        val targetModelId = call.getString("modelId") ?: DEFAULT_MODEL_ID
-        val targetVersion = call.getString("version") ?: DEFAULT_MODEL_VERSION
-        val targetFileName = call.getString("fileName") ?: DEFAULT_MODEL_FILE
-        val targetMmprojName = call.getString("mmprojFileName") ?: DEFAULT_MMPROJ_FILE
-
-        val downloadUrls = ArrayList<String>()
-        call.getArray("downloadUrls")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                arr.optString(i)?.takeIf { it.isNotBlank() }?.let { downloadUrls.add(it) }
-            }
-        }
-        call.getString("downloadUrl")?.takeIf { it.isNotBlank() }?.let { downloadUrls.add(it) }
-
-        val mmprojUrls = ArrayList<String>()
-        call.getArray("mmprojUrls")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                arr.optString(i)?.takeIf { it.isNotBlank() }?.let { mmprojUrls.add(it) }
-            }
-        }
-
-        val ctx = context ?: return call.reject("Context is null")
+    private fun cleanupLegacyExternalModels(ctx: Context) {
         val modelsDir = File(ctx.getExternalFilesDir(null), "models")
-        if (!modelsDir.exists()) {
-            modelsDir.mkdirs()
+        if (modelsDir.exists()) {
+            modelsDir.listFiles()?.forEach { file ->
+                try { file.delete() } catch (_: Exception) {}
+            }
+            try { modelsDir.delete() } catch (_: Exception) {}
         }
-
-        // Cancelar cualquier descarga vieja pendiente en DownloadManager del sistema
         try {
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
             val cursor = dm.query(android.app.DownloadManager.Query())
@@ -586,137 +701,49 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 }
             }
         } catch (_: Exception) {}
+    }
 
-        // Limpiar automáticamente modelos anteriores (Qwen3-VL / Gemma 4 / Gemma 3) en todos los dispositivos
-        cleanupObsoleteModels(modelsDir, targetFileName, targetMmprojName)
+    /**
+     * Los modelos locales (ML Kit Text Recognition v2 + Image Labeling + EfficientNet-Lite2 TFLite + Object Detection)
+     * ya vienen empaquetados dentro del APK. Limpia residuos previos y reporta "ready" de inmediato.
+     */
+    @PluginMethod
+    fun checkOrSyncLocalModel(call: PluginCall) {
+        val ctx = context ?: return call.reject("Context is null")
+        val targetModelId = call.getString("modelId") ?: DEFAULT_MODEL_ID
+        val targetVersion = call.getString("version") ?: DEFAULT_MODEL_VERSION
 
-        val versionMetaFile = File(modelsDir, "current_model.json")
-        val modelFile = File(modelsDir, targetFileName)
-        val mmprojFile = File(modelsDir, targetMmprojName)
-
-        // Validar archivos completos de SmolVLM2 500M (>420 MB modelo + >100 MB proyector Q8_0)
-        val hasFullFiles = modelFile.exists() && modelFile.length() > MIN_MODEL_BYTES &&
-            mmprojFile.exists() && mmprojFile.length() > MIN_MMPROJ_BYTES
-
-        if (!hasFullFiles && versionMetaFile.exists()) {
-            try { versionMetaFile.delete() } catch (_: Exception) {}
+        pluginScope.launch {
+            cleanupLegacyExternalModels(ctx)
         }
 
-        if (hasFullFiles) {
-            try {
-                val meta = org.json.JSONObject().apply {
-                    put("modelId", targetModelId)
-                    put("version", targetVersion)
-                    put("fileName", targetFileName)
-                    put("mmprojFileName", targetMmprojName)
-                    put("installedAt", System.currentTimeMillis())
-                }
-                versionMetaFile.writeText(meta.toString())
-            } catch (_: Exception) {}
-
-            return call.resolve(JSObject().apply {
-                put("status", "ready")
-                put("modelId", targetModelId)
-                put("version", targetVersion)
-                put("filePath", modelFile.absolutePath)
-                put("mmprojPath", mmprojFile.absolutePath)
-                put("fileSizeBytes", modelFile.length())
-                put("progressPercent", 100)
-            })
-        }
-
-        if (ResilientModelDownloaderService.isDownloading) {
-            return call.resolve(JSObject().apply {
-                put("status", "downloading")
-                put("modelId", targetModelId)
-                put("version", targetVersion)
-                put("progressPercent", ResilientModelDownloaderService.currentProgressPercent)
-            })
-        }
-
-        if (downloadUrls.isEmpty()) {
-            return call.resolve(JSObject().apply {
-                put("status", "missing")
-                put("message", "No hay URLs configuradas para descargar el modelo visual local")
-            })
-        }
-
-        ResilientModelDownloaderService.onSyncCompletedCallback = {
-            notifyListeners("localModelSyncComplete", JSObject().apply {
-                put("success", true)
-                put("modelId", targetModelId)
-                put("version", targetVersion)
-            })
-        }
-
-        val serviceIntent = Intent(ctx, ResilientModelDownloaderService::class.java).apply {
-            action = ResilientModelDownloaderService.ACTION_START_DOWNLOAD
-            putStringArrayListExtra("modelUrls", downloadUrls)
-            putStringArrayListExtra("mmprojUrls", mmprojUrls)
-            putExtra("modelFileName", targetFileName)
-            putExtra("mmprojFileName", targetMmprojName)
-            putExtra("modelId", targetModelId)
-            putExtra("version", targetVersion)
-        }
-        ContextCompat.startForegroundService(ctx, serviceIntent)
-
-        call.resolve(JSObject().apply {
-            put("status", "downloading")
+        notifyListeners("localModelSyncComplete", JSObject().apply {
+            put("success", true)
             put("modelId", targetModelId)
             put("version", targetVersion)
-            put("progressPercent", ResilientModelDownloaderService.currentProgressPercent)
+        })
+
+        call.resolve(JSObject().apply {
+            put("status", "ready")
+            put("modelId", targetModelId)
+            put("version", targetVersion)
+            put("filePath", "android_asset/models/efficientnet_lite2.tflite")
+            put("fileSizeBytes", 0)
+            put("progressPercent", 100)
         })
     }
 
     @PluginMethod
     fun getLocalModelDownloadProgress(call: PluginCall) {
-        val ctx = context ?: return call.reject("Context is null")
-        val modelsDir = File(ctx.getExternalFilesDir(null), "models")
-        val metaFile = File(modelsDir, "current_model.json")
-        val modelFile = File(modelsDir, DEFAULT_MODEL_FILE)
-        val mmprojFile = File(modelsDir, DEFAULT_MMPROJ_FILE)
-
-        val hasFullFiles = modelFile.exists() && modelFile.length() > MIN_MODEL_BYTES &&
-            mmprojFile.exists() && mmprojFile.length() > MIN_MMPROJ_BYTES
-
-        if (hasFullFiles) {
-            if (!metaFile.exists()) {
-                try {
-                    metaFile.writeText(org.json.JSONObject().apply {
-                        put("modelId", DEFAULT_MODEL_ID)
-                        put("version", DEFAULT_MODEL_VERSION)
-                        put("fileName", modelFile.name)
-                        put("mmprojFileName", mmprojFile.name)
-                        put("installedAt", System.currentTimeMillis())
-                    }.toString())
-                } catch (_: Exception) {}
-            }
-            return call.resolve(JSObject().apply {
-                put("status", "ready")
-                put("progressPercent", 100)
-                put("downloadedBytes", modelFile.length() + mmprojFile.length())
-                put("totalBytes", modelFile.length() + mmprojFile.length())
-            })
-        }
-
-        if (ResilientModelDownloaderService.isDownloading) {
-            return call.resolve(JSObject().apply {
-                put("status", "downloading")
-                put("progressPercent", ResilientModelDownloaderService.currentProgressPercent)
-                put("downloadedBytes", ResilientModelDownloaderService.currentDownloadedBytes)
-                put("totalBytes", ResilientModelDownloaderService.currentTotalBytes)
-            })
-        }
-
         call.resolve(JSObject().apply {
-            put("status", "missing")
-            put("progressPercent", 0)
+            put("status", "ready")
+            put("progressPercent", 100)
             put("downloadedBytes", 0)
             put("totalBytes", 0)
         })
     }
 
-    private fun scaleBitmapForEdgeVision(source: Bitmap, maxDimension: Int = 384): Bitmap {
+    private fun scaleBitmapForEdgeVision(source: Bitmap, maxDimension: Int = 640): Bitmap {
         val width = source.width
         val height = source.height
         if (width <= maxDimension && height <= maxDimension) {
@@ -736,8 +763,9 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Pipeline de Visión Multimodal Real On-Device con SmolVLM2 500M (llama.cpp + mmproj Q8_0).
-     * Escala la imagen a <=384px para procesarla en 1 solo tile visual rápido sin saturar RAM.
+     * Pipeline de Visión Local On-Device embebido exclusivamente para el módulo Escáner Visual:
+     * - mode = "text": Google ML Kit Text Recognition v2
+     * - mode = "object": ML Kit Image Labeling + EfficientNet-Lite2 TFLite + Object Detection espacial
      */
     @PluginMethod
     fun analyzeImageOffline(call: PluginCall) {
@@ -756,70 +784,18 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
             return call.reject("Imagen base64 inválida: ${e.message}", e)
         }
 
-        val modelsDir = File(ctx.getExternalFilesDir(null), "models")
-        val metaFile = File(modelsDir, "current_model.json")
-        var modelFile = File(modelsDir, DEFAULT_MODEL_FILE)
-        var mmprojFile = File(modelsDir, DEFAULT_MMPROJ_FILE)
-
-        if (metaFile.exists()) {
-            try {
-                val meta = org.json.JSONObject(metaFile.readText())
-                if (meta.optString("modelId") == DEFAULT_MODEL_ID) {
-                    meta.optString("fileName").takeIf { it.isNotBlank() }?.let {
-                        modelFile = File(modelsDir, it)
-                    }
-                    meta.optString("mmprojFileName").takeIf { it.isNotBlank() }?.let {
-                        mmprojFile = File(modelsDir, it)
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-
-        if (!modelFile.exists() || modelFile.length() < MIN_MODEL_BYTES ||
-            !mmprojFile.exists() || mmprojFile.length() < MIN_MMPROJ_BYTES
-        ) {
-            rawBitmap.recycle()
-            val msg = if (ResilientModelDownloaderService.isDownloading) {
-                "El modelo visual local aún se está descargando (${ResilientModelDownloaderService.currentProgressPercent}%). Espera a que termine o conéctate a internet."
-            } else {
-                "Los archivos del modelo visual local aún no terminan de descargarse en este dispositivo. Conéctate a Wi-Fi para completar la descarga."
-            }
-            return call.resolve(JSObject().apply {
-                put("success", false)
-                put("text", msg)
-                put("modelUsed", "smolvlm2-pending-download")
-            })
-        }
-
-        val tempImg = File.createTempFile("smolvlm2_", ".jpg", ctx.cacheDir)
-        val scaledBitmap = scaleBitmapForEdgeVision(rawBitmap, 384)
-        try {
-            tempImg.outputStream().use { out ->
-                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            }
-        } catch (e: Throwable) {
-            try { tempImg.delete() } catch (_: Exception) {}
-            return call.reject("No se pudo guardar imagen temporal para visión local: ${e.message}", e as? Exception)
-        } finally {
-            if (scaledBitmap !== rawBitmap) {
-                scaledBitmap.recycle()
-            }
+        val scaledBitmap = scaleBitmapForEdgeVision(rawBitmap, 640)
+        if (scaledBitmap !== rawBitmap) {
             rawBitmap.recycle()
         }
 
-        val engine = localVisionEngine ?: GemmaLocalVisionEngine(ctx.applicationContext).also {
+        val engine = localVisionEngine ?: LocalVisionEngine(ctx.applicationContext).also {
             localVisionEngine = it
         }
 
         pluginScope.launch {
             try {
-                val answer = engine.analyzeImage(
-                    modelFile = modelFile,
-                    mmprojFile = mmprojFile,
-                    imageFile = tempImg,
-                    mode = mode
-                )
-
+                val answer = engine.analyzeBitmap(scaledBitmap, mode)
                 val cleanAnswer = if (answer.isNotBlank()) {
                     answer
                 } else if (mode == "text") {
@@ -831,25 +807,20 @@ class HardwareControlsPlugin : Plugin(), TextToSpeech.OnInitListener {
                 call.resolve(JSObject().apply {
                     put("success", true)
                     put("text", cleanAnswer)
-                    put("modelUsed", "smolvlm2-500m-llamacpp")
+                    put("modelUsed", DEFAULT_MODEL_ID)
                 })
             } catch (err: Throwable) {
-                val errMsg = err.message ?: "Error desconocido"
-                val userMsg = when {
-                    errMsg.contains("DEVICE_32BIT_UNSUPPORTED") ->
-                        "Este teléfono es de 32 bits y no soporta modelos locales sin internet. Conéctate a internet para usar la nube."
-                    errMsg.contains("LLAMA_INIT_FAILED") || err is OutOfMemoryError ->
-                        "La memoria disponible del teléfono no alcanzó para cargar el modelo local. Cierra otras aplicaciones o usa conexión a internet."
-                    else ->
-                        "No se pudo procesar la imagen en modo local. Intenta de nuevo."
-                }
                 call.resolve(JSObject().apply {
                     put("success", false)
-                    put("text", userMsg)
-                    put("modelUsed", "smolvlm2-error")
+                    put("text", "No se pudo procesar la imagen en modo local. Intenta de nuevo.")
+                    put("modelUsed", "mlkit-error")
                 })
             } finally {
-                try { tempImg.delete() } catch (_: Exception) {}
+                try {
+                    if (!scaledBitmap.isRecycled) {
+                        scaledBitmap.recycle()
+                    }
+                } catch (_: Exception) {}
             }
         }
     }

@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import { sendSafeRouteError } from '../../config/httpErrors.js';
 import { loginSchema, registerSchema } from './auth.schema.js';
 import { AuthService } from './auth.service.js';
 
@@ -32,12 +33,7 @@ export const authRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         token,
       });
     } catch (err: any) {
-      const status = err.statusCode || 500;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 500);
     }
   });
 
@@ -68,12 +64,7 @@ export const authRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         token,
       });
     } catch (err: any) {
-      const status = err.statusCode || 401;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Unauthorized',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 401);
     }
   });
 
@@ -92,12 +83,7 @@ export const authRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
           user,
         });
       } catch (err: any) {
-        const status = err.statusCode || 500;
-        return reply.status(status).send({
-          statusCode: status,
-          error: err.name || 'Error',
-          message: err.message,
-        });
+        return sendSafeRouteError(reply, err, 500);
       }
     }
   );

@@ -17,6 +17,7 @@ export interface VolumeKeyEvent {
 
 export interface NativeFallEvent {
   accelG: number;
+  gyroRad?: number;
   timestamp: number;
   source?: string;
 }
@@ -46,11 +47,30 @@ export interface LocalModelSyncResult {
   message?: string;
 }
 
+export interface FallSensorDiagnostics {
+  serviceRunning: boolean;
+  hasAccelerometer: boolean;
+  hasGyroscope: boolean;
+  ignoringBattery: boolean;
+  canDrawOverlays: boolean;
+  hasSosToken: boolean;
+}
+
 export interface HardwareControlsPluginInterface {
   isTalkBackActive(): Promise<TalkBackStatusResult>;
   requestStartupPermissions(): Promise<{ granted: boolean }>;
   startBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
   stopBackgroundFallService(): Promise<{ success: boolean; running: boolean }>;
+  syncSosNativeConfig(options: {
+    apiBaseUrl?: string;
+    jwtToken?: string;
+    userEmail?: string;
+    userName?: string;
+    contactsJson?: string;
+  }): Promise<{ synced: boolean }>;
+  stopFallAlarm(): Promise<{ stopped: boolean }>;
+  triggerTestFallAlarm(): Promise<{ triggered: boolean }>;
+  getFallSensorDiagnostics(): Promise<FallSensorDiagnostics>;
   getServiceStatus(): Promise<ServiceStatusResult>;
   triggerEmergencyHaptics(): Promise<{ vibrating: boolean }>;
   installApkFromUrl(options: { url: string }): Promise<{ status: string; downloadId: number }>;
@@ -92,6 +112,14 @@ export interface HardwareControlsPluginInterface {
     eventName: 'localModelSyncComplete',
     listenerFunc: (event: { success: boolean; modelId: string; version: string }) => void
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'fallDispatched',
+    listenerFunc: (event: { payload: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'fallAlarmStopped',
+    listenerFunc: (event: { alreadyDispatched: boolean }) => void
+  ): Promise<PluginListenerHandle>;
 }
 
 // Register native plugin with web fallback
@@ -110,6 +138,17 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
     stopBackgroundFallService: async () => ({
       success: false,
       running: false,
+    }),
+    syncSosNativeConfig: async () => ({ synced: true }),
+    stopFallAlarm: async () => ({ stopped: true }),
+    triggerTestFallAlarm: async () => ({ triggered: true }),
+    getFallSensorDiagnostics: async () => ({
+      serviceRunning: false,
+      hasAccelerometer: typeof window !== 'undefined' && 'DeviceMotionEvent' in window,
+      hasGyroscope: typeof window !== 'undefined' && 'DeviceMotionEvent' in window,
+      ignoringBattery: true,
+      canDrawOverlays: true,
+      hasSosToken: Boolean(typeof localStorage !== 'undefined' && localStorage.getItem('asistente_jwt_token')),
     }),
     getServiceStatus: async () => ({
       running: false,
@@ -135,18 +174,17 @@ export const HardwareControls = registerPlugin<HardwareControlsPluginInterface>(
       downloadUrl?: string;
     }) => ({
       status: 'ready' as const,
-      modelId: options.modelId || 'smolvlm2-500m-q8',
-      version: options.version || '6.0.0',
-      filePath: '/storage/emulated/0/Android/data/com.tesis.asistente/files/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-      mmprojPath: '/storage/emulated/0/Android/data/com.tesis.asistente/files/models/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
-      fileSizeBytes: 436808704,
+      modelId: options.modelId || 'mlkit-dual-bundled-v2',
+      version: options.version || '7.0.0',
+      filePath: 'android_asset/models/efficientnet_lite2.tflite',
+      fileSizeBytes: 0,
       progressPercent: 100,
     }),
     getLocalModelDownloadProgress: async () => ({
       status: 'ready' as const,
       progressPercent: 100,
-      downloadedBytes: 436808704,
-      totalBytes: 436808704,
+      downloadedBytes: 0,
+      totalBytes: 0,
     }),
     speak: async (_options: { text: string; rate?: number }) => ({ success: true }),
     stopSpeaking: async () => ({ success: true }),
@@ -180,7 +218,8 @@ export function subscribeToVolumeKeys(onKeyPress: (key: 'UP' | 'DOWN') => void):
 
   const emitOnce = (key: 'UP' | 'DOWN') => {
     const now = Date.now();
-    if (lastKey === key && now - lastDispatchedAt < 350) {
+    // 90ms deduplica el eco simultáneo window+plugin de una misma pulsación sin bloquear doble toque rápido
+    if (lastKey === key && now - lastDispatchedAt < 90) {
       return;
     }
     lastKey = key;

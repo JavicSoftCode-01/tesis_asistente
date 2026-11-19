@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import { sendSafeRouteError } from '../../config/httpErrors.js';
 import {
   contactParamsSchema,
   createContactSchema,
@@ -22,12 +23,7 @@ export const contactsRoutes: FastifyPluginAsync = async (app: FastifyInstance) =
         contacts,
       });
     } catch (err: any) {
-      const status = err.statusCode || 500;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 500);
     }
   });
 
@@ -52,12 +48,7 @@ export const contactsRoutes: FastifyPluginAsync = async (app: FastifyInstance) =
         contact,
       });
     } catch (err: any) {
-      const status = err.statusCode || 500;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 500);
     }
   });
 
@@ -92,12 +83,7 @@ export const contactsRoutes: FastifyPluginAsync = async (app: FastifyInstance) =
         contact,
       });
     } catch (err: any) {
-      const status = err.statusCode || 500;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 500);
     }
   });
 
@@ -121,12 +107,7 @@ export const contactsRoutes: FastifyPluginAsync = async (app: FastifyInstance) =
         message: 'Contacto eliminado exitosamente (soft delete)',
       });
     } catch (err: any) {
-      const status = err.statusCode || 500;
-      return reply.status(status).send({
-        statusCode: status,
-        error: err.name || 'Error',
-        message: err.message,
-      });
+      return sendSafeRouteError(reply, err, 500);
     }
   });
 };

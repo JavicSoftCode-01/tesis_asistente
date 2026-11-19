@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -16,6 +16,7 @@ import { normalizeEmail } from '../../utils/emailValidator';
 import type { ContactFieldKey } from '../../utils/contactValidator';
 import { useContactForm } from '../components/contactForm/useContactForm';
 import { ContactFieldFeedback } from '../components/contactForm/ContactFieldFeedback';
+import { olvidarClaveRegistro, registrarBackend } from '../core/backend/sesionBackend';
 
 // Estilos compartidos (mismos colores y forma que antes)
 const inputBase =
@@ -58,6 +59,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
   // Contactos agregados en ESTE registro (para no repetir teléfono ni correo).
   // El primero que se agregue es el principal; los demás, alternativos.
   const [addedThisSession, setAddedThisSession] = useState<{ phone: string; email: string }[]>([]);
+  const creandoRef = useRef(false); // evita doble envío mientras se crea la cuenta
 
   // Formulario compartido con la pantalla Contactos (mismas validaciones y avisos)
   const form = useContactForm({
@@ -101,25 +103,40 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
     console.log(`[Micrófono] Campo ${fieldName} pulsado (en espera de activación).`);
   };
 
-  const handleCreateAccount = (e: React.FormEvent) => {
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creandoRef.current) return;
     if (!form.validateAll()) return;
 
     saveCurrentContact();
+    creandoRef.current = true;
 
-    // Finalizar registro e iniciar sesión con datos del paso 1
+    // Finalizar registro e iniciar sesión con datos del paso 1.
+    // La cuenta se crea en el backend; si no hay conexión, se entra en modo local como antes.
     const pending = localStorage.getItem('asistente_pending_reg');
-    if (pending) {
-      try {
-        const parsed = JSON.parse(pending);
-        login(parsed.email, parsed.nombres);
-        // Se guarda el teléfono del usuario para que Contactos no permita usarlo en un contacto
-        if (parsed.telefono) localStorage.setItem('asistente_user_phone', String(parsed.telefono));
-      } catch (_e) {
+    try {
+      if (pending) {
+        try {
+          const parsed = JSON.parse(pending);
+          const r = await registrarBackend({
+            nombres: parsed.nombres,
+            apellidos: parsed.apellidos,
+            correo: parsed.email,
+            telefono: parsed.telefono ? String(parsed.telefono) : undefined,
+            fechaNacimiento: parsed.fechaNacimiento,
+          });
+          login(parsed.email, parsed.nombres, r.tipo === 'ok' ? { token: r.token, rol: r.rol } : undefined);
+          // Se guarda el teléfono del usuario para que Contactos no permita usarlo en un contacto
+          if (parsed.telefono) localStorage.setItem('asistente_user_phone', String(parsed.telefono));
+        } catch (_e) {
+          login(normalizeEmail(email), form.getCleanData().name);
+        }
+      } else {
         login(normalizeEmail(email), form.getCleanData().name);
       }
-    } else {
-      login(normalizeEmail(email), form.getCleanData().name);
+    } finally {
+      olvidarClaveRegistro();
+      creandoRef.current = false;
     }
 
     // Limpiar borradores al completar el registro con éxito
@@ -347,7 +364,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <span className="text-sm font-semibold text-gray-700">WhatsApp</span>
               </div>
               <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
-                No disponible
+                Futura actualización
               </span>
             </div>
 
@@ -358,7 +375,7 @@ export const RegisterStep2EmergencyScreen: React.FC = () => {
                 <span className="text-sm font-semibold text-gray-700">SMS</span>
               </div>
               <span className="text-xs font-semibold text-gray-600 bg-gray-200 px-3 py-1 rounded-full">
-                No disponible
+                Futura actualización
               </span>
             </div>
           </div>

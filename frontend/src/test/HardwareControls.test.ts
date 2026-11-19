@@ -66,16 +66,14 @@ describe('HardwareControls Native Bridge', () => {
     expect(objRes.text).toContain('Frente a la cámara');
   });
 
-  it('validates checkOrSyncLocalModel behavior for SmolVLM2 local model', async () => {
+  it('validates checkOrSyncLocalModel behavior for bundled ML Kit dual engine', async () => {
     const syncRes = await HardwareControls.checkOrSyncLocalModel({
-      modelId: 'smolvlm2-500m-q8',
-      version: '6.0.0',
-      downloadUrl: 'http://localhost:3000/public/models/SmolVLM2-500M-Video-Instruct-Q8_0.gguf',
+      modelId: 'mlkit-dual-bundled-v2',
+      version: '7.0.0',
     });
     expect(syncRes).toHaveProperty('status');
     expect(syncRes.status).toBe('ready');
-    expect(syncRes.modelId).toBe('smolvlm2-500m-q8');
-    expect(syncRes.version).toBe('6.0.0');
-    expect(syncRes.filePath).toContain('.gguf');
+    expect(syncRes.modelId).toBe('mlkit-dual-bundled-v2');
+    expect(syncRes.version).toBe('7.0.0');
   });
 });

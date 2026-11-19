@@ -1,6 +1,6 @@
 /** Calendario mensual tipo mapa de calor de sesiones (sección 4.2). */
 import React from 'react';
-import { claveDia, diaYMes, nombreMes } from '../../pages/admin/adminFormato';
+import { claveDia, diaYMes, fechaLocal, nombreMes } from '../../pages/admin/adminFormato';
 
 const ENCABEZADOS = [
   { corto: 'L', largo: 'lunes' },
@@ -27,14 +27,15 @@ export const CalendarioCalor: React.FC<{
   hoy: Date;
   sesionesPorDia: Record<string, number>;
 }> = ({ anio, mes, hoy, sesionesPorDia }) => {
-  const diasMes = new Date(anio, mes + 1, 0).getDate();
-  // getDay(): 0 = domingo → convertir a semana que empieza el lunes
-  const desfase = (new Date(anio, mes, 1).getDay() + 6) % 7;
+  // Fechas del calendario en America/Guayaquil (independiente de la zona del navegador)
+  const diasMes = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  // getUTCDay(): 0 = domingo → convertir a semana que empieza el lunes
+  const desfase = (new Date(Date.UTC(anio, mes, 1)).getUTCDay() + 6) % 7;
   const claveHoy = claveDia(hoy);
 
   const celdas: (Date | null)[] = [
     ...Array.from({ length: desfase }, () => null),
-    ...Array.from({ length: diasMes }, (_, i) => new Date(anio, mes, i + 1)),
+    ...Array.from({ length: diasMes }, (_, i) => fechaLocal(anio, mes, i + 1, 12)),
   ];
 
   return (
@@ -69,7 +70,7 @@ export const CalendarioCalor: React.FC<{
                   : ESTILO_TONO[tono(n)]
               } ${esHoy ? 'ring-2 ring-[var(--color-sos)] ring-offset-1' : ''}`}
             >
-              <span aria-hidden="true">{d.getDate()}</span>
+              <span aria-hidden="true">{Number(clave.slice(8))}</span>
             </li>
           );
         })}

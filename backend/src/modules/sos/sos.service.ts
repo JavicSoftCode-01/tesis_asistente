@@ -3,7 +3,8 @@ import prisma from '../../config/database.js';
 import { AlertaRepository } from '../../repositories/alerta.repository.js';
 import { ContactoEmergenciaRepository } from '../../repositories/contacto.repository.js';
 import { UsuarioRepository } from '../../repositories/usuario.repository.js';
-import { MailerService } from './mailer.service.js';
+import { MailerService, reverseGeocodeCoordinates } from './mailer.service.js';
+import { registrar } from '../registros/registro.service.js';
 import { CancelSosInput, DispatchSosInput } from './sos.schema.js';
 
 export class SosService {
@@ -15,7 +16,34 @@ export class SosService {
     private readonly db: PrismaClient = prisma
   ) {}
 
-  async dispatch(id_usuario: bigint, input: DispatchSosInput) {
+  async dispatch(id_usuario_jwt: bigint | null, input: DispatchSosInput) {
+    let id_usuario = id_usuario_jwt;
+    if (!id_usuario && input.correo_usuario) {
+      const byEmail = await this.usuarioRepo.findByCorreo(input.correo_usuario.toLowerCase().trim());
+      if (byEmail) {
+        id_usuario = byEmail.id_usuario;
+      } else {
+        const rol = await this.db.rol.findFirst({ where: { nombre: 'USUARIO_NO_VIDENTE' } }) || await this.db.rol.findFirst();
+        const created = await this.usuarioRepo.create({
+          rol: { connect: { id_rol: rol?.id_rol ?? 1 } },
+          nombres: (input.nombre_usuario || input.correo_usuario.split('@')[0]).trim(),
+          apellidos: 'Usuario',
+          correo: input.correo_usuario.toLowerCase().trim(),
+          password_hash: 'sos-local-session',
+        });
+        id_usuario = created.id_usuario;
+      }
+    }
+    if (!id_usuario) {
+      const firstUser = await this.db.usuario.findFirst({ where: { activo: true } });
+      if (!firstUser) {
+        const err = new Error('No hay usuario registrado para asociar la alerta SOS');
+        (err as any).statusCode = 400;
+        throw err;
+      }
+      id_usuario = firstUser.id_usuario;
+    }
+
     // 1. Determinar tipo de alerta
     const tipoAlertaCodigo =
       input.motivo === 'CAIDA_GIROSCOPIO' ? 'CAIDA_DESNIVEL' : 'BOTON_PANICO';
@@ -56,10 +84,23 @@ export class SosService {
 
     const alerta = await this.alertaRepo.create(alertaData);
 
-    // 4. Contactos y Canales
-    const contactos = await this.contactoRepo.findByUsuario(id_usuario);
+    // 4. Contactos y Canales (si aún no existieran en BD pero el cliente envía respaldo local, sincronizarlos)
+    let contactos = await this.contactoRepo.findByUsuario(id_usuario);
+    if (contactos.length === 0 && input.contactos_respaldo && input.contactos_respaldo.length > 0) {
+      for (const c of input.contactos_respaldo) {
+        const created = await this.contactoRepo.create({
+          usuario: { connect: { id_usuario } },
+          nombre: c.nombre.trim(),
+          correo: c.correo.trim().toLowerCase(),
+          telefono: c.telefono?.trim() || '0000000000',
+          parentesco: c.relacion || 'Familiar',
+        });
+        contactos.push(created);
+      }
+    }
     const user = await this.usuarioRepo.findById(id_usuario);
     const nombreUsuario = user ? `${user.nombres} ${user.apellidos}`.trim() : 'Usuario Asistido';
+    const direccion = await reverseGeocodeCoordinates(input.latitud, input.longitud);
 
     let canalCorreo = await this.alertaRepo.findCanalByCodigo('CORREO');
     let canalWhatsapp = await this.alertaRepo.findCanalByCodigo('WHATSAPP');
@@ -89,14 +130,29 @@ export class SosService {
           to: contacto.correo,
           recipientName: contacto.nombre,
           userName: nombreUsuario,
+          userEmail: user?.correo,
           motivo: input.motivo,
           latitud: input.latitud,
           longitud: input.longitud,
           precision_gps_m: input.precision_gps_m,
           fecha: alerta.fecha_creacion,
+          direccion,
         });
 
         const estadoEnvio = emailResult.success ? 'ENVIADO' : 'FALLIDO';
+
+        // CU20: información del correo SOS (sin datos del contacto ni ubicación)
+        registrar({
+          nivel: emailResult.success ? 'INFO' : 'ADVERTENCIA',
+          origen: 'SERVIDOR',
+          mensaje: emailResult.success
+            ? 'Correo de alerta SOS enviado a un contacto de emergencia'
+            : `No se pudo enviar el correo de alerta SOS: ${emailResult.error ?? 'error desconocido'}`,
+          id_usuario,
+          ruta: '/api/sos/dispatch',
+          metodo_http: 'POST',
+          codigo: estadoEnvio,
+        });
 
         await this.alertaRepo.createIntento({
           notificacion: { connect: { id_notificacion: notifCorreo.id_notificacion } },
@@ -184,6 +240,11 @@ export class SosService {
       success: true,
       id_alerta: alerta.id_alerta.toString(),
       estado: alerta.estado,
+      latitud: input.latitud,
+      longitud: input.longitud,
+      precision_gps_m: input.precision_gps_m,
+      direccion,
+      fecha_creacion: alerta.fecha_creacion.toISOString(),
       ventana_cancelacion_segundos: 10,
       total_contactos_notificados: contactos.length,
       notificaciones: notificacionesCreadas,
