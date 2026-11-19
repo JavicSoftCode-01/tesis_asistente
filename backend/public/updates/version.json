@@ -1,8 +1,8 @@
 {
-  "version": "1.0.55",
+  "version": "1.0.57",
   "apkUrl": "https://cited-republicans-ringtone-hopefully.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.55",
-  "updatedAt": "2026-11-18T17:38:57.212Z",
+  "changelog": "Actualización requerida v1.0.57",
+  "updatedAt": "2026-11-18T18:27:46.408Z",
   "mandatory": true,
   "localModel": {
     "modelId": "mlkit-dual-bundled-v2",

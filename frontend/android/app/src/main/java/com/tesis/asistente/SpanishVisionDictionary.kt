@@ -62,7 +62,10 @@ object SpanishVisionDictionary {
         // Electrodomésticos y tecnología
         "air conditioner" to "aire acondicionado",
         "space heater" to "calefactor",
+        "heater" to "calefactor",
         "electric fan" to "ventilador",
+        "ceiling fan" to "ventilador de techo",
+        "mechanical fan" to "ventilador",
         "fan" to "ventilador",
         "refrigerator" to "refrigerador",
         "microwave" to "microondas",
@@ -71,22 +74,39 @@ object SpanishVisionDictionary {
         "toaster" to "tostadora",
         "washer" to "lavadora",
         "television" to "televisor",
+        "tv" to "televisor",
         "monitor" to "monitor",
         "screen" to "pantalla",
         "laptop" to "computadora portátil",
         "notebook" to "computadora portátil",
+        "personal computer" to "computadora portátil",
         "desktop computer" to "computadora de escritorio",
+        "computer monitor" to "monitor",
+        "flat panel display" to "pantalla",
+        "tablet computer" to "tableta",
         "computer" to "computadora",
         "keyboard" to "teclado",
         "computer keyboard" to "teclado",
+        "computer mouse" to "ratón de computadora",
         "mouse" to "ratón de computadora",
         "cellular telephone" to "teléfono celular",
         "mobile phone" to "teléfono celular",
+        "cell phone" to "teléfono celular",
         "smartphone" to "teléfono celular",
         "telephone" to "teléfono",
         "phone" to "teléfono",
+        "headphones" to "audífonos",
         "ipod" to "reproductor móvil",
+        "remote" to "control remoto",
         "remote control" to "control remoto",
+        "power plugs and sockets" to "tomacorriente",
+        "light switch" to "interruptor de luz",
+        "whiteboard" to "pizarra",
+        "blackboard" to "pizarra",
+        "projector" to "proyector",
+        "musical instrument" to "instrumento musical",
+        "electronic device" to "dispositivo electrónico",
+        "home appliance" to "electrodoméstico",
         "lamp" to "lámpara",
         "table lamp" to "lámpara de mesa",
         "light" to "luz",
@@ -99,12 +119,18 @@ object SpanishVisionDictionary {
 
         // Cocina, platos, alimentos y frutas
         "plate" to "plato",
+        "platter" to "bandeja",
+        "saucer" to "platillo",
         "dishware" to "vajilla",
         "tableware" to "vajilla",
         "bowl" to "tazón",
-        "cup" to "taza",
+        "cup" to "vaso o taza",
+        "coffee cup" to "taza de café",
         "coffee mug" to "taza",
         "mug" to "taza",
+        "drinking glass" to "vaso",
+        "drinkware" to "vaso",
+        "wine glass" to "vaso o copa",
         "glass" to "vaso",
         "water bottle" to "botella de agua",
         "pop bottle" to "botella plástica",
@@ -225,11 +251,44 @@ object SpanishVisionDictionary {
         "good", "product", "material", "property", "pattern", "rectangle",
         "square", "circle", "font", "text", "brand", "logo", "snapshot",
         "photography", "image", "art", "design", "style", "color",
-        "black", "white", "blue", "red", "green", "yellow", "grey", "brown"
+        "black", "white", "blue", "red", "green", "yellow", "grey", "brown",
+        "device", "gadget", "hardware", "wood", "plastic", "metal", "glassware",
+        "dispositivo electrónico", "electrodoméstico", "mueble"
+    )
+
+    private val hierarchySuppressions: Map<String, Set<String>> = mapOf(
+        "computadora portátil" to setOf("computadora", "computadora de escritorio", "monitor", "pantalla", "teclado", "dispositivo electrónico"),
+        "computadora de escritorio" to setOf("computadora", "monitor", "pantalla", "teclado", "dispositivo electrónico"),
+        "computadora" to setOf("monitor", "pantalla", "teclado", "dispositivo electrónico"),
+        "televisor" to setOf("monitor", "pantalla", "dispositivo electrónico", "electrodoméstico"),
+        "teléfono celular" to setOf("teléfono", "pantalla", "dispositivo electrónico", "reproductor móvil"),
+        "mesa de comedor" to setOf("mesa", "mueble"),
+        "escritorio" to setOf("mesa", "mueble"),
+        "silla plegable" to setOf("silla", "mueble"),
+        "mecedora" to setOf("silla", "mueble"),
+        "silla alta" to setOf("silla", "mueble"),
+        "sofá" to setOf("silla", "mueble"),
+        "botella de agua" to setOf("botella"),
+        "botella plástica" to setOf("botella"),
+        "vaso o taza" to setOf("vajilla", "vaso", "taza"),
+        "vaso o copa" to setOf("vajilla", "vaso"),
+        "vaso" to setOf("vajilla"),
+        "taza" to setOf("vajilla"),
+        "taza de café" to setOf("vajilla", "taza"),
+        "plato" to setOf("vajilla"),
+        "tazón" to setOf("vajilla"),
+        "manzana verde" to setOf("manzana", "fruta"),
+        "planta de interior" to setOf("planta"),
+        "zapato deportivo" to setOf("zapato")
     )
 
     fun isTooGeneric(rawLabel: String): Boolean {
-        return ignoredGenericLabels.contains(rawLabel.trim().lowercase())
+        val cleaned = rawLabel.trim().lowercase().replace("_", " ")
+        return ignoredGenericLabels.contains(cleaned) || ignoredGenericLabels.contains(translate(cleaned))
+    }
+
+    fun suppressedBy(canonicalSpanish: String): Set<String> {
+        return hierarchySuppressions[canonicalSpanish] ?: emptySet()
     }
 
     fun translate(rawLabel: String): String {
