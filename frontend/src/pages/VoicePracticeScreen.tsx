@@ -264,8 +264,8 @@ export const VoicePracticeScreen: React.FC = () => {
   return (
     <div className="px-5 py-6 space-y-5">
       {/* Barra superior: inicio + ASISTENTE | leer instrucciones (mismo fondo y letra que Inicio) */}
-      <div className="-mx-5 -mt-6 px-5 py-2.5 bg-white flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="-mx-5 -mt-6 px-5 py-2.5 bg-white grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <div className="flex items-center">
           <button
             type="button"
             onClick={() => navigate('/inicio')}
@@ -274,8 +274,9 @@ export const VoicePracticeScreen: React.FC = () => {
           >
             <Home className="w-6 h-6" aria-hidden="true" />
           </button>
-          <span className="text-xs font-black tracking-widest text-[#2B5784] uppercase">ASISTENTE</span>
         </div>
+        <span className="text-sm font-black tracking-widest text-[#2B5784] uppercase text-center">ASISTENTE</span>
+        <div className="flex justify-end">
         <button
           type="button"
           onClick={() => hablarDesdeCabecera(INSTRUCCIONES)}
@@ -285,6 +286,7 @@ export const VoicePracticeScreen: React.FC = () => {
         >
           <Volume2 className="w-6 h-6" aria-hidden="true" />
         </button>
+        </div>
       </div>
 
       <div>
