@@ -15,28 +15,32 @@ import { FILTROS_VACIOS, FiltrosSheet, type ValorFiltros } from '../../component
 import { LineaTiempo } from '../../components/admin/LineaTiempo';
 import { CalendarioCalor } from '../../components/admin/CalendarioCalor';
 import { ahora, obtenerAuditoria, obtenerEstadisticasUsuario, obtenerUsuarios } from './adminApi';
-import { diasDeDiferencia, finDelDia, hora, inicioDelDia, nombreMes } from './adminFormato';
+import {
+  anioMesLocal,
+  desdeInputFecha,
+  diasDeDiferencia,
+  finDelDia,
+  hora,
+  inicioDelDia,
+  inicioDelMes,
+  nombreMes,
+  restarDias,
+} from './adminFormato';
 import type { UsuarioResumen } from './adminTypes';
 import { useConsulta } from './useConsulta';
 
 type Periodo = 'hoy' | '7d' | 'mes' | 'fechas';
 
-/** Convierte "YYYY-MM-DD" a fecha local */
-const desdeInput = (s: string) => {
-  const [a, m, d] = s.split('-').map(Number);
-  return new Date(a, m - 1, d);
-};
-
+/** Rango del periodo en America/Guayaquil */
 function rangoDe(periodo: Periodo, f: ValorFiltros, ref: Date) {
   if (periodo === 'fechas') {
     return {
-      desde: f.desde ? inicioDelDia(desdeInput(f.desde)).toISOString() : undefined,
-      hasta: f.hasta ? finDelDia(desdeInput(f.hasta)).toISOString() : ref.toISOString(),
+      desde: f.desde ? desdeInputFecha(f.desde).toISOString() : undefined,
+      hasta: f.hasta ? finDelDia(desdeInputFecha(f.hasta)).toISOString() : ref.toISOString(),
     };
   }
-  const desde = inicioDelDia(ref);
-  if (periodo === '7d') desde.setDate(desde.getDate() - 6);
-  if (periodo === 'mes') desde.setDate(1);
+  const desde =
+    periodo === 'mes' ? inicioDelMes(ref) : periodo === '7d' ? restarDias(inicioDelDia(ref), 6) : inicioDelDia(ref);
   return { desde: desde.toISOString(), hasta: ref.toISOString() };
 }
 
@@ -59,8 +63,7 @@ const TarjetaUsuario: React.FC<{ u: UsuarioResumen; onQuitar: () => void }> = ({
 );
 
 const EstadisticasDeUsuario: React.FC<{ idUsuario: string; ref_: Date }> = ({ idUsuario, ref_ }) => {
-  const anio = ref_.getFullYear();
-  const mes = ref_.getMonth();
+  const { anio, mes } = anioMesLocal(ref_);
   const { estado, datos, reintentar } = useConsulta(
     () => obtenerEstadisticasUsuario(idUsuario, anio, mes),
     `est-${idUsuario}-${anio}-${mes}`
@@ -141,10 +144,16 @@ export const AuditoriaScreen: React.FC = () => {
   const listaUsuarios = usuarios.datos ?? [];
   const usuarioSel = listaUsuarios.find((u) => u.id === filtros.idUsuario);
 
-  const rango = rangoDe(periodo, filtros, ref);
-  const clave = JSON.stringify([rango, filtros.idUsuario, filtros.tipos]);
+  // La clave depende solo de los filtros elegidos (nunca de la hora actual, que cambia en cada
+  // render y provocaba un bucle de peticiones). El rango se calcula al momento de pedir los datos.
+  const clave = JSON.stringify([periodo, filtros.desde, filtros.hasta, filtros.idUsuario, filtros.tipos]);
   const eventos = useConsulta(
-    () => obtenerAuditoria({ ...rango, idUsuario: filtros.idUsuario || undefined, tipos: filtros.tipos }),
+    () =>
+      obtenerAuditoria({
+        ...rangoDe(periodo, filtros, ahora()),
+        idUsuario: filtros.idUsuario || undefined,
+        tipos: filtros.tipos,
+      }),
     clave
   );
 
@@ -165,7 +174,7 @@ export const AuditoriaScreen: React.FC = () => {
   };
 
   const textoVacio =
-    periodo === 'hoy' ? 'No hay actividad registrada hoy' : 'No hay actividad en este periodo';
+    periodo === 'hoy' ? 'No hay actividad registrada hoy' : 'No hay actividad en este rango';
 
   const timeline =
     eventos.estado === 'error' ? (
@@ -256,7 +265,7 @@ export const AuditoriaScreen: React.FC = () => {
         </ChipFiltro>
       </div>
 
-      <div className="mt-5">
+      <div className="mt-5" aria-busy={eventos.actualizando || undefined}>
         {usuarioSel ? (
           <div className="grid gap-5 lg:grid-cols-[2fr_3fr]">
             <EstadisticasDeUsuario idUsuario={usuarioSel.id} ref_={ref} />

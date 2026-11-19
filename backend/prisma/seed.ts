@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import argon2 from 'argon2';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -28,6 +29,31 @@ async function main() {
     });
   }
   console.log('✓ Roles creados/actualizados');
+
+  // 1.1 Cuenta administrativa del panel (rol ADMIN).
+  // Si ya existe, solo se asegura el rol: la contraseña no se sobrescribe.
+  const CORREO_ADMIN = 'admin123@gmail.com';
+  const rolAdmin = await prisma.rol.findUniqueOrThrow({ where: { nombre: 'ADMIN' } });
+  const adminExistente = await prisma.usuario.findUnique({ where: { correo: CORREO_ADMIN } });
+  if (adminExistente) {
+    await prisma.usuario.update({
+      where: { correo: CORREO_ADMIN },
+      data: { id_rol: rolAdmin.id_rol, activo: true, eliminado_en: null },
+    });
+  } else {
+    const clave = process.env.ADMIN_DEFAULT_PASSWORD || 'Admin2026*';
+    await prisma.usuario.create({
+      data: {
+        id_rol: rolAdmin.id_rol,
+        nombres: 'Administrador',
+        apellidos: '',
+        correo: CORREO_ADMIN,
+        password_hash: await argon2.hash(clave),
+        configuracion: { create: {} },
+      },
+    });
+  }
+  console.log('✓ Cuenta administrativa lista (admin123@gmail.com)');
 
   // 2. Niveles de Riesgo
   const nivelesRiesgo = [

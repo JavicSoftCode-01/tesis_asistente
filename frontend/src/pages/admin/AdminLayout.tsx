@@ -9,9 +9,15 @@ import { Activity, Bug, LayoutGrid, LogOut, MessageSquare, User } from 'lucide-r
 import './admin.css';
 import { useApp } from '../../context/AppContext';
 import { AdminProvider, useAdmin } from './AdminContext';
-import { CORREO_ADMIN } from './esAdmin';
 import { Avatar, Boton, Etiqueta, Eyebrow } from '../../components/admin/AdminUi';
-import { COLOR_AVATAR } from './adminMockData';
+import { COLOR_AVATAR } from './adminPaleta';
+
+/** Iniciales del nombre de la sesión: primera letra del nombre y del apellido */
+function iniciales(nombre: string): string {
+  const p = nombre.trim().split(/\s+/).filter(Boolean);
+  if (p.length >= 2) return (p[0][0] + p[1][0]).toUpperCase();
+  return (p[0] ?? '').slice(0, 2).toUpperCase() || '?';
+}
 
 interface Pestana {
   a: string;
@@ -87,7 +93,7 @@ const NavInferior: React.FC = () => {
 };
 
 /** Barra superior (PC) */
-const NavSuperior: React.FC<{ onSalir: () => void; correo: string }> = ({ onSalir, correo }) => {
+const NavSuperior: React.FC<{ onSalir: () => void; correo: string; nombre: string }> = ({ onSalir, correo, nombre }) => {
   const { nuevos, estadoComentarios } = useAdmin();
   const conteo = estadoComentarios === 'listo' ? nuevos : 0;
   return (
@@ -131,9 +137,9 @@ const NavSuperior: React.FC<{ onSalir: () => void; correo: string }> = ({ onSali
             En línea
           </Etiqueta>
           <div className="flex items-center gap-2.5">
-            <Avatar iniciales="AD" color={COLOR_AVATAR.marino} />
+            <Avatar iniciales={iniciales(nombre)} color={COLOR_AVATAR.marino} />
             <div className="leading-tight">
-              <p className="text-sm font-extrabold text-[var(--color-text)]">Administrador</p>
+              <p className="text-sm font-extrabold text-[var(--color-text)]">{nombre}</p>
               <p className="text-xs text-[var(--color-text-secondary)]">{correo}</p>
             </div>
           </div>
@@ -147,7 +153,7 @@ const NavSuperior: React.FC<{ onSalir: () => void; correo: string }> = ({ onSali
 };
 
 export const AdminLayout: React.FC = () => {
-  const { logout, userEmail } = useApp();
+  const { logout, userEmail, userName } = useApp();
   const navigate = useNavigate();
 
   const salir = () => {
@@ -158,7 +164,7 @@ export const AdminLayout: React.FC = () => {
   return (
     <div className="admin-scope min-h-screen">
       <AdminProvider>
-        <NavSuperior onSalir={salir} correo={userEmail || CORREO_ADMIN} />
+        <NavSuperior onSalir={salir} correo={userEmail} nombre={userName} />
         <main className="mx-auto max-w-md px-4 pb-28 pt-6 lg:max-w-7xl lg:px-8 lg:pb-12 lg:pt-8">
           <Outlet context={{ salir }} />
         </main>

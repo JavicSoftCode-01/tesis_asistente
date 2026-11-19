@@ -11,8 +11,8 @@ import {
   EtiquetaOrigen,
 } from '../../components/admin/AdminUi';
 import { FILTROS_VACIOS, FiltrosSheet, type ValorFiltros } from '../../components/admin/FiltrosSheet';
-import { ahora, obtenerErrores, obtenerUsuarios } from './adminApi';
-import { finDelDia, hora, inicioDelDia } from './adminFormato';
+import { ahora, obtenerContadoresErrores, obtenerErrores, obtenerUsuarios } from './adminApi';
+import { desdeInputFecha, finDelDia, hora, inicioDelDia, inicioDelMes, restarDias } from './adminFormato';
 import type { NivelRegistro, OrigenRegistro, RegistroError } from './adminTypes';
 import { useConsulta } from './useConsulta';
 
@@ -30,22 +30,16 @@ const NOMBRE_NIVEL: Record<NivelRegistro, string> = {
   INFO: 'Información',
 };
 
-const desdeInput = (s: string) => {
-  const [a, m, d] = s.split('-').map(Number);
-  return new Date(a, m - 1, d);
-};
-
+/** Rango de la ventana en America/Guayaquil */
 function rango(v: Ventana, f: ValorFiltros, ref: Date) {
   if (f.desde || f.hasta) {
     return {
-      desde: f.desde ? inicioDelDia(desdeInput(f.desde)).toISOString() : undefined,
-      hasta: f.hasta ? finDelDia(desdeInput(f.hasta)).toISOString() : ref.toISOString(),
+      desde: f.desde ? desdeInputFecha(f.desde).toISOString() : undefined,
+      hasta: f.hasta ? finDelDia(desdeInputFecha(f.hasta)).toISOString() : ref.toISOString(),
     };
   }
   if (v === '24h') return { desde: new Date(ref.getTime() - 86_400_000).toISOString(), hasta: ref.toISOString() };
-  const d = inicioDelDia(ref);
-  if (v === '7d') d.setDate(d.getDate() - 6);
-  else d.setDate(1);
+  const d = v === '7d' ? restarDias(inicioDelDia(ref), 6) : inicioDelMes(ref);
   return { desde: d.toISOString(), hasta: ref.toISOString() };
 }
 
@@ -101,22 +95,33 @@ const chipSelect =
   'adm-touch cursor-pointer appearance-none rounded-full border py-2 pl-4 pr-9 text-sm font-bold';
 
 export const ErroresScreen: React.FC = () => {
-  const ref = ahora();
   const [ventana, setVentana] = useState<Ventana>('24h');
   const [filtros, setFiltros] = useState<ValorFiltros>(FILTROS_VACIOS);
   const [panel, setPanel] = useState(false);
 
   const usuarios = useConsulta(obtenerUsuarios, 'usuarios');
-  const r = rango(ventana, filtros, ref);
-  // Se piden todos los niveles para los contadores; el filtro de nivel se aplica en la lista.
+  // Los contadores (de todos los niveles) y la lista (filtrada por nivel) los calcula el servidor
+  // La clave depende solo de los filtros (no de la hora actual); el rango se calcula al pedir los datos
   const consulta = useConsulta(
-    () => obtenerErrores({ ...r, idUsuario: filtros.idUsuario || undefined, origenes: filtros.origenes }),
-    JSON.stringify([r, filtros.idUsuario, filtros.origenes])
+    async () => {
+      const base = {
+        ...rango(ventana, filtros, ahora()),
+        idUsuario: filtros.idUsuario || undefined,
+        origenes: filtros.origenes,
+      };
+      const [lista, contadores] = await Promise.all([
+        obtenerErrores({ ...base, niveles: filtros.niveles }),
+        obtenerContadoresErrores(base),
+      ]);
+      return { lista, contadores };
+    },
+    JSON.stringify([ventana, filtros.desde, filtros.hasta, filtros.idUsuario, filtros.origenes, filtros.niveles])
   );
 
-  const todos = consulta.datos ?? [];
-  const cuenta = (n: NivelRegistro) => todos.filter((x) => x.nivel === n).length;
-  const lista = filtros.niveles.length ? todos.filter((x) => filtros.niveles.includes(x.nivel)) : todos;
+  const lista = consulta.datos?.lista ?? [];
+  const contadores = consulta.datos?.contadores;
+  const cuenta = (n: NivelRegistro) =>
+    !contadores ? 0 : n === 'ERROR' ? contadores.error : n === 'ADVERTENCIA' ? contadores.advertencia : contadores.info;
 
   const origenSel: '' | OrigenRegistro = filtros.origenes.length === 1 ? filtros.origenes[0] : '';
   const hayFiltros = filtros.niveles.length > 0 || !!filtros.idUsuario || !!filtros.desde || !!filtros.hasta;
@@ -192,7 +197,7 @@ export const ErroresScreen: React.FC = () => {
         </button>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4" aria-busy={consulta.actualizando || undefined}>
         {consulta.estado === 'error' ? (
           <EstadoError onReintentar={consulta.reintentar} />
         ) : consulta.estado === 'cargando' ? (

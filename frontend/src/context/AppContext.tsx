@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { loadAlerts, saveAlerts, migrateLegacyAlerts } from '../core/history/alertHistory';
+import { recoverOrphanSession } from '../core/history/sessionHistory';
 import { ensureSinglePrimary } from '../../utils/primaryContact';
 import { Capacitor } from '@capacitor/core';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
@@ -17,6 +19,22 @@ import {
   syncContactsToBackend,
   updateBackendContact,
 } from '../core/api/sosApi';
+import {
+  activarReporteDeErrores,
+  cerrarSesionApp,
+  guardarCredenciales,
+  iniciarSesionApp,
+  leerRol,
+  leerToken,
+  registrarSos,
+  ubicacionDisponible,
+} from '../core/backend/sesionBackend';
+
+/** Credenciales del backend obtenidas en el login (ausentes en modo sin conexión). */
+export interface CredencialesBackend {
+  token: string;
+  rol: string | null;
+}
 
 export interface EmergencyContact {
   id: string;
@@ -30,18 +48,10 @@ export interface EmergencyContact {
   isDeleted?: boolean;
 }
 
-export interface HistorySession {
-  id: string;
-  type: 'detection' | 'scanner';
-  title: string;
-  dateGroup: 'HOY' | 'AYER' | 'ANTERIORES';
-  timeRange: string;
-  countDetail: string;
-  status: 'Finalizada' | 'Sin conexión' | 'En curso';
-}
-
 export interface HistoryAlert {
   id: string;
+  /** Fecha y hora completas (ISO 8601). Las alertas viejas no la tienen → grupo "Anteriores". */
+  fecha?: string;
   timestamp: string;
   dateGroup: 'HOY' | 'AYER' | 'ANTERIORES';
   contactsNotifiedCount: number;
@@ -55,7 +65,9 @@ interface AppContextType {
   userName: string;
   userEmail: string;
   isLoggedIn: boolean;
-  login: (email: string, name?: string) => void;
+  /** Rol devuelto por el backend (null si se entró sin conexión) */
+  userRole: string | null;
+  login: (email: string, name?: string, credenciales?: CredencialesBackend) => void;
   logout: () => void;
   
   // Settings
@@ -73,8 +85,7 @@ interface AppContextType {
   deleteContact: (id: string) => void;
   setPrimaryContact: (id: string) => void;
 
-  // History
-  sessions: HistorySession[];
+  // History (las sesiones viven en core/history/sessionHistory.ts)
   alerts: HistoryAlert[];
   addAlertRecord: (location: string) => void;
 
@@ -100,6 +111,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
     return localStorage.getItem('asistente_is_logged_in') === 'true';
   });
+  const [userRole, setUserRole] = useState<string | null>(() => (leerToken() ? leerRol() : null));
+
+  // Registro de errores de la app y sesión en el backend al abrir la app (en segundo plano)
+  useEffect(() => {
+    activarReporteDeErrores();
+    if (localStorage.getItem('asistente_is_logged_in') === 'true') void iniciarSesionApp();
+  }, []);
 
   // 2. Settings con persistencia
   const [speechRate, setSpeechRateState] = useState<number>(() => {
@@ -125,24 +143,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // 4. Historial real (inicialmente vacío o el que el usuario genere)
-  const [sessions] = useState<HistorySession[]>(() => {
-    try {
-      const saved = localStorage.getItem('asistente_sessions_v1');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
+  // 4. Alertas del historial, separadas por usuario (asistente_alerts_v2::<correo>).
+  // Las sesiones se registran aparte en core/history/sessionHistory.ts.
   const [alerts, setAlerts] = useState<HistoryAlert[]>(() => {
-    try {
-      const saved = localStorage.getItem('asistente_alerts_v1');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
+    if (localStorage.getItem('asistente_is_logged_in') !== 'true') return [];
+    const email = localStorage.getItem('asistente_user_email') || '';
+    migrateLegacyAlerts<HistoryAlert>(email);
+    return loadAlerts<HistoryAlert>(email);
   });
+  const userEmailRef = useRef(userEmail);
+  userEmailRef.current = userEmail;
 
   const [localModelStatus, setLocalModelStatus] = useState<
     'checking' | 'downloading' | 'ready' | 'missing' | 'unreachable'
@@ -161,13 +171,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('asistente_contacts_v1', JSON.stringify(contacts));
   }, [contacts]);
 
+  // Al iniciar sesión (o al abrir la app ya con sesión): migrar alertas viejas a la clave del
+  // usuario, cargar SOLO sus alertas y cerrar como "Interrumpida" una sesión que quedó abierta.
   useEffect(() => {
-    localStorage.setItem('asistente_sessions_v1', JSON.stringify(sessions));
-  }, [sessions]);
-
-  useEffect(() => {
-    localStorage.setItem('asistente_alerts_v1', JSON.stringify(alerts));
-  }, [alerts]);
+    if (!isLoggedIn || !userEmail) {
+      setAlerts([]);
+      return;
+    }
+    migrateLegacyAlerts<HistoryAlert>(userEmail);
+    recoverOrphanSession(userEmail);
+    setAlerts(loadAlerts<HistoryAlert>(userEmail));
+  }, [isLoggedIn, userEmail]);
 
   const setVibrateEnabled = (v: boolean) => {
     setVibrateEnabledState(v);
@@ -316,15 +330,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [isLoggedIn, contacts]);
 
-  const login = (email: string, name?: string) => {
+  const login = (email: string, name?: string, credenciales?: CredencialesBackend) => {
     const finalName = name || email.split('@')[0] || 'Usuario';
+    // Sin credenciales (sin conexión) no se conserva un token de otra cuenta
+    guardarCredenciales(credenciales?.token ?? null, credenciales?.rol ?? null);
+    setUserRole(credenciales?.rol ?? null);
     setUserEmail(email);
     setUserName(finalName);
     setIsLoggedIn(true);
     localStorage.setItem('asistente_user_email', email);
     localStorage.setItem('asistente_user_name', finalName);
     localStorage.setItem('asistente_is_logged_in', 'true');
-
     const token = getStoredJwtToken();
     if (token) {
       void fetchBackendContacts(token).then((dbList) => {
@@ -333,9 +349,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
     }
+    void iniciarSesionApp();
   };
 
   const logout = () => {
+    cerrarSesionApp();
+    guardarCredenciales(null, null);
+    setUserRole(null);
     setIsLoggedIn(false);
     setContacts([]);
     localStorage.setItem('asistente_is_logged_in', 'false');
@@ -414,6 +434,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ).padStart(2, '0')}`;
     const newAlert: HistoryAlert = {
       id: 'a_' + Date.now(),
+      fecha: now.toISOString(),
       timestamp: timeStr,
       dateGroup: 'HOY',
       contactsNotifiedCount: contacts.filter((c) => !c.isDeleted).length,
@@ -421,7 +442,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       location,
       coords: { lat: -2.1497, lng: -79.6036 },
     };
-    setAlerts((prev) => [newAlert, ...prev]);
+    // Se guarda directo en la clave del usuario actual (nunca en la de otro usuario)
+    const email = userEmailRef.current;
+    const next = [newAlert, ...loadAlerts<HistoryAlert>(email)];
+    saveAlerts(email, next);
+    setAlerts(next);
+    // CU16: registro de la alerta en el backend (sin coordenadas; no bloquea la alerta)
+    void ubicacionDisponible()
+      .then((gps) => registrarSos(gps, newAlert.contactsNotifiedCount))
+      .catch(() => {});
   };
 
   const speakAnnouncement = async (text: string) => {
@@ -445,6 +474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         userName,
         userEmail,
         isLoggedIn,
+        userRole,
         login,
         logout,
         speechRate,
@@ -458,7 +488,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateContact,
         deleteContact,
         setPrimaryContact,
-        sessions,
         alerts,
         addAlertRecord,
         localModelStatus,

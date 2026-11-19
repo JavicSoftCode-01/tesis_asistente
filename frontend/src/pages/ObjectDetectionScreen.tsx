@@ -4,10 +4,13 @@ import { Volume2, Pause, Play, AlertOctagon, ArrowLeft, WifiOff } from 'lucide-r
 import { Capacitor } from '@capacitor/core';
 import { Camera } from '@capacitor/camera';
 import { useApp } from '../context/AppContext';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
+import { reportarErrorCamara } from '../core/backend/sesionBackend';
 import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { fetchWithApiFallback } from '../config/api';
+import { useSessionTracker } from '../core/history/useSessionTracker';
 
 type SectorStatus = 'libre' | 'ocupado' | 'peligro';
 type RiskLevel = 'BAJO' | 'MEDIO' | 'ALTO';
@@ -82,7 +85,10 @@ function getSectorCardStyle(estado: SectorStatus, isRecommended: boolean): strin
 export const ObjectDetectionScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
+  useRegistroSeccion('DETECCION'); // CU16: duración de uso de la sección
   const { showToast } = useToast();
+  // Historial: una sesión mientras esta pantalla está abierta (solo cantidades, nunca imágenes)
+  const { countOperation, markOffline } = useSessionTracker('GUIA_CAMINO');
 
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [isGuiding, setIsGuiding] = useState<boolean>(false);
@@ -266,6 +272,7 @@ export const ObjectDetectionScreen: React.FC = () => {
       setCameraReady(true);
     } catch (err) {
       console.error('Error al abrir cámara en Detección de objetos:', err);
+      reportarErrorCamara('Detección de objetos', err);
       if (isMountedRef.current) {
         setCameraError('No se pudo abrir la cámara en tiempo real. Verifica los permisos.');
       }
@@ -455,6 +462,12 @@ export const ObjectDetectionScreen: React.FC = () => {
             ? nav.indicaciones_secuenciales
             : [nav.indicacion_hablada];
 
+        // Historial: cuenta como detección si hay algún sector ocupado o en peligro
+        const hasObstacle = [nav.sector_izquierdo, nav.sector_centro, nav.sector_derecho].some(
+          (sector) => sector?.estado === 'ocupado' || sector?.estado === 'peligro'
+        );
+        if (hasObstacle) countOperation();
+
         // Doble búfer: interrumpe al instante si hay riesgo ALTO; de lo contrario encadena sin silencios
         enqueueSpeechBatch(phrases, isUrgentHazard);
       } else if (data?.codigo_error_cloud === 'QUOTA_EXCEEDED' || data?.cloud_available === false) {
@@ -495,7 +508,7 @@ export const ObjectDetectionScreen: React.FC = () => {
         void runNavigationCycle();
       }, waitMs);
     }
-  }, [captureFrameBase64, checkConnectivity, enqueueSpeechBatch, speakTransientFallback]);
+  }, [captureFrameBase64, checkConnectivity, enqueueSpeechBatch, speakTransientFallback, countOperation]);
 
   const startGuidanceLoop = useCallback(
     async (announceMsg: string = 'Guía iniciada, analizando camino.') => {
@@ -525,6 +538,11 @@ export const ObjectDetectionScreen: React.FC = () => {
     },
     [checkConnectivity, runNavigationCycle, showToast]
   );
+
+  // Historial: si en algún momento no hubo internet, la sesión queda "Sin conexión"
+  useEffect(() => {
+    if (!isOnline) markOffline();
+  }, [isOnline, markOffline]);
 
   // Cronómetro de sesión solo mientras la guía está enviando frames activamente
   useEffect(() => {

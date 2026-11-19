@@ -4,6 +4,7 @@ import { AlertaRepository } from '../../repositories/alerta.repository.js';
 import { ContactoEmergenciaRepository } from '../../repositories/contacto.repository.js';
 import { UsuarioRepository } from '../../repositories/usuario.repository.js';
 import { MailerService, reverseGeocodeCoordinates } from './mailer.service.js';
+import { registrar } from '../registros/registro.service.js';
 import { CancelSosInput, DispatchSosInput } from './sos.schema.js';
 
 export class SosService {
@@ -92,8 +93,7 @@ export class SosService {
           nombre: c.nombre.trim(),
           correo: c.correo.trim().toLowerCase(),
           telefono: c.telefono?.trim() || '0000000000',
-          relacion: c.relacion || 'Familiar',
-          es_principal: Boolean(c.es_principal),
+          parentesco: c.relacion || 'Familiar',
         });
         contactos.push(created);
       }
@@ -140,6 +140,19 @@ export class SosService {
         });
 
         const estadoEnvio = emailResult.success ? 'ENVIADO' : 'FALLIDO';
+
+        // CU20: información del correo SOS (sin datos del contacto ni ubicación)
+        registrar({
+          nivel: emailResult.success ? 'INFO' : 'ADVERTENCIA',
+          origen: 'SERVIDOR',
+          mensaje: emailResult.success
+            ? 'Correo de alerta SOS enviado a un contacto de emergencia'
+            : `No se pudo enviar el correo de alerta SOS: ${emailResult.error ?? 'error desconocido'}`,
+          id_usuario,
+          ruta: '/api/sos/dispatch',
+          metodo_http: 'POST',
+          codigo: estadoEnvio,
+        });
 
         await this.alertaRepo.createIntento({
           notificacion: { connect: { id_notificacion: notifCorreo.id_notificacion } },

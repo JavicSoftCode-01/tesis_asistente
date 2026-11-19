@@ -1,4 +1,6 @@
 import { env } from '../../config/env.js';
+import { registrar } from '../registros/registro.service.js';
+import { logger } from '../../config/logs.js';
 
 export interface GeminiVisionRequest {
   systemPrompt: string;
@@ -231,12 +233,14 @@ export class GeminiService {
     const requestStartedAt = Date.now();
 
     let lastError = '';
+    let ultimoModelo = '';
     let lastErrorCode: VisionErrorCode = 'API_ERROR';
     let lastUserMessage =
       'No se pudo procesar la imagen tras probar los modelos de respaldo. Verifica tu conexión.';
 
     for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       const targetModel = modelChain[(attempt - 1) % modelChain.length];
+      ultimoModelo = targetModel;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
       const isGemma4 = targetModel.startsWith('gemma-4');
       const disableThinking =
@@ -304,6 +308,17 @@ export class GeminiService {
           throw new Error(`[${targetModel}] Respuesta vacía del modelo`);
         }
 
+        if (attempt > 1) {
+          // CU20: advertencia por cambio a modelo de respaldo (no bloquea la respuesta)
+          registrar({
+            nivel: 'ADVERTENCIA',
+            origen: 'SERVIDOR',
+            mensaje: `Se usó el modelo de respaldo ${targetModel} tras ${attempt - 1} intento(s) fallido(s): ${lastError}`,
+            modelo: targetModel,
+            codigo: lastErrorCode,
+          });
+        }
+
         return {
           success: true,
           text: generatedText.trim(),
@@ -319,13 +334,24 @@ export class GeminiService {
           lastErrorCode = classified.code;
           lastUserMessage = classified.userMessage;
         }
-        console.warn(`[GeminiService] Intento ${attempt}/${totalAttempts} falló en ${targetModel}: ${lastError}`);
+        // Cada intento fallido queda en terminal/archivo; a la BD va el resumen (respaldo o fallo total)
+        logger.warn(`[GeminiService] Intento ${attempt}/${totalAttempts} falló en ${targetModel}: ${lastError}`, {
+          modelo: targetModel,
+          codigo: lastErrorCode,
+          soloArchivo: true,
+        });
 
         if (attempt < totalAttempts) {
           await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
         }
       }
     }
+
+    // CU20: fallaron todos los modelos en la nube (la app pasa a IA local)
+    logger.error(`Fallaron los ${totalAttempts} intentos con los modelos de Gemini: ${lastError}`, {
+      modelo: ultimoModelo,
+      codigo: lastErrorCode,
+    });
 
     return {
       success: false,

@@ -44,6 +44,10 @@ model Usuario {
   sesiones             SesionAsistencia[]
   alertas              Alerta[]
   logs_auditoria       LogAuditoria[]
+  sesiones_app         SesionApp[]
+  comentarios          Comentario[]            @relation("ComentarioAutor")
+  comentarios_revisados Comentario[]           @relation("ComentarioRevisor")
+  registros_error      RegistroError[]
 
   @@index([id_rol], name: "idx_usuarios_rol")
   @@index([activo, eliminado_en], name: "idx_usuarios_estado")
@@ -371,5 +375,69 @@ model LogAuditoria {
 
   @@index([id_usuario, fecha_hora], name: "idx_logs_usuario_fecha")
   @@index([categoria, accion], name: "idx_logs_categoria_accion")
+  @@index([categoria, fecha_hora], name: "idx_logs_categoria_fecha")
   @@map("logs_auditoria")
+}
+
+// -------------------------------------------------------------
+// 8. Panel administrativo: sesiones de la app, comentarios y errores
+// -------------------------------------------------------------
+
+/// Sesión de uso de la app (desde que el usuario entra hasta que sale).
+model SesionApp {
+  id_sesion_app    BigInt    @id @default(autoincrement()) @map("id_sesion_app")
+  id_usuario       BigInt    @map("id_usuario")
+  dispositivo      String    @db.VarChar(50) @map("dispositivo")
+  inicio           DateTime  @default(now()) @db.Timestamptz @map("inicio")
+  fin              DateTime? @db.Timestamptz @map("fin")
+  ultima_actividad DateTime  @default(now()) @db.Timestamptz @map("ultima_actividad")
+
+  usuario Usuario @relation(fields: [id_usuario], references: [id_usuario])
+
+  @@index([id_usuario, inicio], name: "idx_sesiones_app_usuario_inicio")
+  @@index([inicio], name: "idx_sesiones_app_inicio")
+  @@map("sesiones_app")
+}
+
+/// Comentario u opinión enviada por un usuario desde Ajustes.
+model Comentario {
+  id_comentario BigInt    @id @default(autoincrement()) @map("id_comentario")
+  id_usuario    BigInt    @map("id_usuario")
+  texto         String    @db.VarChar(1000) @map("texto")
+  seccion       String?   @db.VarChar(50) @map("seccion")
+  estado        String    @default("NUEVO") @db.VarChar(20) @map("estado")
+  revisado_por  BigInt?   @map("revisado_por")
+  revisado_en   DateTime? @db.Timestamptz @map("revisado_en")
+  creado_en     DateTime  @default(now()) @db.Timestamptz @map("creado_en")
+
+  usuario  Usuario  @relation("ComentarioAutor", fields: [id_usuario], references: [id_usuario])
+  revisor  Usuario? @relation("ComentarioRevisor", fields: [revisado_por], references: [id_usuario])
+
+  @@index([estado, creado_en], name: "idx_comentarios_estado_fecha")
+  @@index([id_usuario], name: "idx_comentarios_usuario")
+  @@map("comentarios")
+}
+
+/// Registro de errores, advertencias e información técnica (app y servidor).
+model RegistroError {
+  id_registro BigInt   @id @default(autoincrement()) @map("id_registro")
+  nivel       String   @db.VarChar(20) @map("nivel")
+  origen      String   @db.VarChar(20) @map("origen")
+  mensaje     String   @db.VarChar(500) @map("mensaje")
+  id_usuario  BigInt?  @map("id_usuario")
+  ruta        String?  @db.VarChar(255) @map("ruta")
+  metodo_http String?  @db.VarChar(10) @map("metodo_http")
+  modelo      String?  @db.VarChar(100) @map("modelo")
+  codigo      String?  @db.VarChar(50) @map("codigo")
+  dispositivo String?  @db.VarChar(100) @map("dispositivo")
+  version_app String?  @db.VarChar(30) @map("version_app")
+  stack       String?  @db.Text @map("stack")
+  fecha       DateTime @default(now()) @db.Timestamptz @map("fecha")
+
+  usuario Usuario? @relation(fields: [id_usuario], references: [id_usuario])
+
+  @@index([fecha], name: "idx_registros_error_fecha")
+  @@index([nivel, fecha], name: "idx_registros_error_nivel_fecha")
+  @@index([origen, fecha], name: "idx_registros_error_origen_fecha")
+  @@map("registros_error")
 }

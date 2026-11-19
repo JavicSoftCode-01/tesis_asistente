@@ -3,9 +3,9 @@
  * el KPI del Resumen y la pantalla Comentarios) y el aviso tipo toast.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
-import type { Comentario } from './adminTypes';
-import { marcarRevisado as marcarRevisadoApi, obtenerComentarios } from './adminApi';
+import { Check, X } from 'lucide-react';
+import type { Comentario, ContadoresComentarios } from './adminTypes';
+import { marcarRevisado as marcarRevisadoApi, obtenerComentarios, obtenerContadoresComentarios } from './adminApi';
 import type { EstadoConsulta } from './useConsulta';
 
 interface AdminContextType {
@@ -14,26 +14,29 @@ interface AdminContextType {
   recargarComentarios: () => void;
   nuevos: number;
   revisados: number;
+  todos: number;
   marcarRevisado: (id: string) => Promise<void>;
-  mostrarAviso: (mensaje: string) => void;
+  mostrarAviso: (mensaje: string, tipo?: 'exito' | 'error') => void;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
 
 export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [comentarios, setComentarios] = useState<Comentario[]>([]);
+  const [contadores, setContadores] = useState<ContadoresComentarios>({ nuevos: 0, revisados: 0, todos: 0 });
   const [estadoComentarios, setEstado] = useState<EstadoConsulta>('cargando');
   const [intento, setIntento] = useState(0);
-  const [aviso, setAviso] = useState<{ id: number; texto: string } | null>(null);
+  const [aviso, setAviso] = useState<{ id: number; texto: string; tipo: 'exito' | 'error' } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let vigente = true;
     setEstado('cargando');
-    obtenerComentarios()
-      .then((l) => {
+    Promise.all([obtenerComentarios(), obtenerContadoresComentarios()])
+      .then(([l, c]) => {
         if (!vigente) return;
         setComentarios(l);
+        setContadores(c);
         setEstado('listo');
       })
       .catch(() => vigente && setEstado('error'));
@@ -46,37 +49,40 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  const mostrarAviso = useCallback((texto: string) => {
+  const mostrarAviso = useCallback((texto: string, tipo: 'exito' | 'error' = 'exito') => {
     if (timer.current) clearTimeout(timer.current);
-    setAviso({ id: Date.now(), texto });
+    setAviso({ id: Date.now(), texto, tipo });
     timer.current = setTimeout(() => setAviso(null), 3500);
   }, []);
 
   const marcarRevisado = useCallback(
     async (id: string) => {
       try {
-        const actualizado = await marcarRevisadoApi(id);
-        setComentarios((prev) => prev.map((c) => (c.id === id ? actualizado : c)));
+        // Solo se actualiza con la respuesta del servidor; si falla, no cambia nada
+        const { comentario, contadores: nuevosContadores } = await marcarRevisadoApi(id);
+        setComentarios((prev) => prev.map((c) => (c.id === id ? comentario : c)));
+        setContadores(nuevosContadores);
         mostrarAviso('Comentario marcado como revisado');
       } catch {
-        mostrarAviso('No se pudo marcar el comentario. Inténtalo otra vez.');
+        mostrarAviso('No se pudo marcar el comentario. Inténtalo otra vez.', 'error');
       }
     },
     [mostrarAviso]
   );
 
-  const valor = useMemo<AdminContextType>(() => {
-    const nuevos = comentarios.filter((c) => c.estado === 'NUEVO').length;
-    return {
+  const valor = useMemo<AdminContextType>(
+    () => ({
       comentarios,
       estadoComentarios,
       recargarComentarios: () => setIntento((i) => i + 1),
-      nuevos,
-      revisados: comentarios.length - nuevos,
+      nuevos: contadores.nuevos,
+      revisados: contadores.revisados,
+      todos: contadores.todos,
       marcarRevisado,
       mostrarAviso,
-    };
-  }, [comentarios, estadoComentarios, marcarRevisado, mostrarAviso]);
+    }),
+    [comentarios, contadores, estadoComentarios, marcarRevisado, mostrarAviso]
+  );
 
   return (
     <AdminContext.Provider value={valor}>
@@ -95,9 +101,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           >
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-success)]"
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                aviso.tipo === 'error' ? 'bg-[var(--color-sos)]' : 'bg-[var(--color-success)]'
+              }`}
             >
-              <Check className="h-4 w-4" strokeWidth={3} />
+              {aviso.tipo === 'error' ? <X className="h-4 w-4" strokeWidth={3} /> : <Check className="h-4 w-4" strokeWidth={3} />}
             </span>
             {aviso.texto}
           </div>
