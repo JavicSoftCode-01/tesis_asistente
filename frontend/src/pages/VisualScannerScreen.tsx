@@ -18,6 +18,7 @@ import { useToast } from '../context/ToastContext';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { fetchWithApiFallback } from '../config/api';
+import { useSessionTracker } from '../core/history/useSessionTracker';
 
 type ScannerTab = 'text' | 'object';
 type SpeechPlaybackStatus = 'idle' | 'playing' | 'paused' | 'completed';
@@ -66,6 +67,9 @@ export const VisualScannerScreen: React.FC = () => {
   const { triggerFieldFeedback } = useApp();
   const { contar: contarDocumento } = useRegistroSeccion('ESCANER', 'documentos'); // CU16
   const { showToast } = useToast();
+  // Historial: una sesión mientras esta pantalla está abierta (solo la cantidad de lecturas,
+  // nunca la foto ni el texto leído)
+  const { countOperation, markOffline } = useSessionTracker('ESCANER_VISUAL');
 
   const [activeTab, setActiveTab] = useState<ScannerTab>('text');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -109,7 +113,9 @@ export const VisualScannerScreen: React.FC = () => {
 
   useEffect(() => {
     isLocalAiModeRef.current = isLocalAiMode;
-  }, [isLocalAiMode]);
+    // Historial: usar el modelo local (sin internet) deja la sesión como "Sin conexión"
+    if (isLocalAiMode) markOffline();
+  }, [isLocalAiMode, markOffline]);
 
   /**
    * Activa el Modo de IA Local mostrando el Toast y esperando a que termine
@@ -487,6 +493,7 @@ export const VisualScannerScreen: React.FC = () => {
             ? 'No se detectó ningún texto frente a la cámara.'
             : 'No se pudo identificar el objeto con claridad. Acerca un poco más la cámara.');
 
+        countOperation(true); // lectura con modelo local (sin internet)
         await presentCaptureResult(currentMode, resultText);
       } catch (localErr) {
         setIsProcessing(false);
@@ -495,7 +502,7 @@ export const VisualScannerScreen: React.FC = () => {
         showToast('No se pudo procesar la foto con el modelo local. Intenta de nuevo.', 'error');
       }
     },
-    [presentCaptureResult, showToast]
+    [countOperation, presentCaptureResult, showToast]
   );
 
   // Procesar captura hacia Gemini API (o Modelo de IA Local en el teléfono cuando no hay internet)
@@ -579,6 +586,7 @@ export const VisualScannerScreen: React.FC = () => {
           });
         }
 
+        countOperation(); // lectura con IA en la nube
         await presentCaptureResult(currentMode, resultText);
       } else {
         setIsProcessing(false);
@@ -599,7 +607,7 @@ export const VisualScannerScreen: React.FC = () => {
       setIsProcessing(false);
       isProcessingRef.current = false;
     }
-  }, [activateLocalAiModeWithToast, executeLocalPhoneAiCapture, pauseActiveSpeech, presentCaptureResult, showToast]);
+  }, [activateLocalAiModeWithToast, countOperation, executeLocalPhoneAiCapture, pauseActiveSpeech, presentCaptureResult, showToast]);
 
   // Suscripción al botón físico de Subir Volumen (KEYCODE_VOLUME_UP)
   useEffect(() => {

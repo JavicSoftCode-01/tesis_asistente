@@ -1,9 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Vibrate, LogOut, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ScreenHeader } from '../components/ScreenHeader';
+<<<<<<< HEAD
 import { ComentarioForm } from '../components/ComentarioForm';
+=======
+import { recordActivity } from '../core/history/activityHistory';
+>>>>>>> respaldo_mell
 
 // Rango del slider de velocidad (el motor de voz acepta 0.5x – 2.0x)
 const SPEED_MIN = 0.5;
@@ -11,6 +15,8 @@ const SPEED_MAX = 2.0;
 const SPEED_STEP = 0.1;
 // Espera tras el último movimiento antes de anunciar el valor (evita hablar en cada paso al arrastrar)
 const SPEED_ANNOUNCE_DELAY_MS = 450;
+// Historial: el cambio de velocidad se registra al soltar el control o tras 1,5 s sin cambios
+const SPEED_RECORD_DELAY_MS = 1500;
 
 const formatRate = (rate: number) => `${rate.toFixed(1)}x`;
 
@@ -26,24 +32,57 @@ export const SettingsScreen: React.FC = () => {
     logout,
     speakAnnouncement,
     triggerFieldFeedback,
+    userEmail,
   } = useApp();
 
   const [localWakeWord, setLocalWakeWord] = useState(wakeWord);
   const [savedNotice, setSavedNotice] = useState(false);
   const announceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Limpiar el anuncio pendiente al salir de la pantalla
+  // Historial: valor de velocidad al empezar a moverla y último valor elegido
+  const rateStartRef = useRef<number | null>(null);
+  const rateLatestRef = useRef<number>(speechRate);
+  const rateRecordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userEmailRef = useRef(userEmail);
+  useEffect(() => {
+    userEmailRef.current = userEmail;
+  }, [userEmail]);
+
+  /** Registra UNA vez el cambio de velocidad (inicial → final); si terminó igual, no registra. */
+  const commitRateChange = useCallback(() => {
+    if (rateRecordTimerRef.current) clearTimeout(rateRecordTimerRef.current);
+    rateRecordTimerRef.current = null;
+    const start = rateStartRef.current;
+    rateStartRef.current = null;
+    if (start === null) return;
+    const from = formatRate(start);
+    const to = formatRate(rateLatestRef.current);
+    if (from === to) return;
+    recordActivity(userEmailRef.current, 'AJUSTES', 'VELOCIDAD_VOZ', {
+      descripcion: `Cambió la velocidad de voz de ${from} a ${to}`,
+      valor_anterior: Number(start.toFixed(1)),
+      valor_nuevo: Number(rateLatestRef.current.toFixed(1)),
+    });
+  }, []);
+
+  // Limpiar el anuncio pendiente al salir de la pantalla y registrar un cambio de velocidad pendiente
   useEffect(() => {
     return () => {
       if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
+      commitRateChange();
     };
-  }, []);
+  }, [commitRateChange]);
 
   // Al mover el slider: se aplica al instante en el motor de voz global
   // y se anuncia por voz (sin toast) cuando el usuario deja de moverlo.
   const handleSpeedChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rate = Math.round(parseFloat(e.target.value) * 10) / 10;
+    if (rateStartRef.current === null) rateStartRef.current = speechRate;
+    rateLatestRef.current = rate;
     setSpeechRate(rate);
+
+    if (rateRecordTimerRef.current) clearTimeout(rateRecordTimerRef.current);
+    rateRecordTimerRef.current = setTimeout(commitRateChange, SPEED_RECORD_DELAY_MS);
 
     if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
     announceTimerRef.current = setTimeout(() => {
@@ -52,7 +91,14 @@ export const SettingsScreen: React.FC = () => {
   };
 
   const handleWakeWordSave = () => {
+    const changed = localWakeWord.trim() !== wakeWord.trim();
     setWakeWord(localWakeWord);
+    // Historial: sin mostrar la palabra elegida
+    if (changed) {
+      recordActivity(userEmail, 'AJUSTES', 'PALABRA_ACTIVACION', {
+        descripcion: 'Cambió la palabra de activación',
+      });
+    }
     setSavedNotice(true);
     speakAnnouncement(`Palabra de activación actualizada a ${localWakeWord}`);
     setTimeout(() => setSavedNotice(false), 2000);
@@ -111,6 +157,9 @@ export const SettingsScreen: React.FC = () => {
               step={SPEED_STEP}
               value={speechRate}
               onChange={handleSpeedChange}
+              onPointerUp={commitRateChange}
+              onTouchEnd={commitRateChange}
+              onBlur={commitRateChange}
               onFocus={() => triggerFieldFeedback('Velocidad de voz')}
               aria-valuetext={`${formatRate(speechRate)} de velocidad de voz`}
               className="speed-slider w-full touch-target"
@@ -181,6 +230,13 @@ export const SettingsScreen: React.FC = () => {
               checked={vibrateEnabled}
               onChange={(e) => {
                 setVibrateEnabled(e.target.checked);
+                recordActivity(userEmail, 'AJUSTES', 'VIBRACION', {
+                  descripcion: e.target.checked
+                    ? 'Activó la vibración en los avisos'
+                    : 'Desactivó la vibración en los avisos',
+                  valor_anterior: !e.target.checked,
+                  valor_nuevo: e.target.checked,
+                });
                 speakAnnouncement(e.target.checked ? 'Vibración activada' : 'Vibración desactivada');
               }}
               className="w-6 h-6 rounded accent-[#2B5784] cursor-pointer"
