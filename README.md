@@ -1207,13 +1207,12 @@ flowchart TD
 ```
 *Leyenda: Flujo algorítmico de detección de caídas 24/7 con 3 patrones biomecánicos, alarma nativa y ventana de cancelación de 10 segundos (`BR-03`).*
 
-#### Algoritmo 2: Clasificación Cromática HSV en el Dispositivo (`HardwareControlsPlugin.kt`)
+#### Algoritmo 2: Fusión Espacial Dual YOLO y Respaldo ML Kit / EfficientNet-Lite2 (`YoloOnnxEngine.kt` y `LocalVisionEngine.kt`)
 
-Para cada píxel muestreado $(R, G, B)$ en el recorte central del objeto ($62\%$ del encuadre), se calcula $(H, S, V)$ donde $H \in [0^\circ, 360^\circ)$ y $S, V \in [0, 1]$:
-- Si $V < 0.18 \implies \text{negro}$.
-- Si $S < 0.14 \land V > 0.80 \implies \text{blanco}$.
-- Si $S < 0.18 \implies \text{gris}$.
-- En caso contrario, se segmenta el matiz $H$ en rangos angulares (*rojo, café/naranja, amarillo, verde, azul, morado, rosado*) y se reporta el color secundario si supera el $22\%$ de los píxeles muestreados.
+Para `mode = "object"` sin internet en el Escáner Visual, el motor nativo escala la imagen a `640x640` (letterbox) y ejecuta dos etapas:
+1. **Pipeline principal segmentado en paralelo (`YoloOnnxEngine.kt`):** corre `yolov8l_seg.onnx` ($80$ clases COCO + máscaras $160\times 160$, umbral $0.40$) y `yolov8m_oiv7.onnx` ($601$ clases Open Images V7, umbral $0.34$) con NMS ($\text{IoU} = 0.45$).
+2. **Fusión por $\text{IoU} \ge 0.45$ y prioridad de completitud:** si ambos coinciden en la misma caja, suma $+0.15$ al puntaje; ordena priorizando objetos **100% completos dentro del encuadre** (`isComplete`) sobre objetos cortados en los bordes, traduce y suprime sinónimos con `SpanishVisionDictionary.kt`, y solo agrega un segundo objeto distinto si su puntaje es $\ge 0.65$.
+3. **Respaldo sin cajas YOLO:** si ambos modelos YOLO devuelven $0$ detecciones, usa `ML Kit ObjectDetection` + recorte por caja y fusiona `ML Kit Image Labeling` (peso $0.55$, umbral $0.60$) + `efficientnet_lite2.tflite` (peso $0.45$, umbral $0.42$) con bono de consenso $+0.25$.
 
 <a id="s8-3"></a>
 ### 8.3 Políticas de degradación y tolerancia a fallos
@@ -2612,7 +2611,7 @@ repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
 | **Argon2id** | Algoritmo criptográfico de derivación y hash de contraseñas resistente a ataques de canal lateral y fuerza bruta por GPU. |
 | **BOLA** | *Broken Object Level Authorization*: Vulnerabilidad crítica (OWASP API1) mitigada verificando siempre que `recurso.id_usuario === usuarioAutenticado.id_usuario`. |
 | **ONNX Runtime / YOLOv8** | Motor de inferencia neuronal (`onnxruntime-android:1.20.0`) que ejecuta `yolov8l_seg.onnx` (80 clases COCO) y `yolov8m_oiv7.onnx` (601 clases Open Images V7) embebidos en el APK para el Escáner Visual offline. |
-| **HSV** | *Hue, Saturation, Value* (Matiz, Saturación, Valor): Espacio de color cilíndrico utilizado por `HardwareControlsPlugin.kt` para extraer el color real de los objetos en español. |
+| **EfficientNet-Lite2 / ML Kit** | Clasificador TFLite (`efficientnet_lite2.tflite`, $1000$ clases ImageNet) y Google ML Kit (`text-recognition`, `object-detection`, `image-labeling`) embebidos en el APK para OCR y respaldo local en `LocalVisionEngine.kt`. |
 | **JWT** | *JSON Web Token*: Estándar de token firmado criptográficamente utilizado para autenticar peticiones hacia la API Fastify. |
 | **Nominatim (OSM)** | Servicio de geocodificación inversa de OpenStreetMap utilizado en `mailer.service.ts` para resolver calle/sector, cantón/ciudad, provincia y país en las alertas SOS. |
 | **OCR** | *Optical Character Recognition*: Reconocimiento óptico de caracteres para convertir texto impreso en imágenes a texto digital hablado. |
