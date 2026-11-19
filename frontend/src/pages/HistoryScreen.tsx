@@ -1,15 +1,3 @@
-<<<<<<< HEAD
-import React, { useEffect, useState } from 'react';
-import { Compass, ScanText, AlertTriangle, ExternalLink, ShieldAlert } from 'lucide-react';
-import { useApp } from '../context/AppContext';
-import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
-
-export const HistoryScreen: React.FC = () => {
-  const { sessions, alerts, speakAnnouncement } = useApp();
-  // CU16: uso del Historial con el número de sesiones que el usuario tenía para revisar
-  const { fijar: fijarSesiones } = useRegistroSeccion('HISTORIAL', 'sesiones');
-  useEffect(() => fijarSesiones(sessions.length), [fijarSesiones, sessions.length]);
-=======
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Compass,
@@ -46,6 +34,7 @@ import {
   type CategoriaActividad,
   type LogActividadLocal,
 } from '../core/history/activityHistory';
+import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
 
 const SECTIONS: Record<CategoriaActividad, { name: string; icon: React.FC<{ className?: string }> }> = {
   CONTACTOS: { name: 'Contactos', icon: Users },
@@ -118,13 +107,15 @@ function sessionAriaLabel(s: SesionAsistenciaLocal): string {
 
 export const HistoryScreen: React.FC = () => {
   const { alerts, userEmail, speakAnnouncement } = useApp();
->>>>>>> respaldo_mell
   const [activeTab, setActiveTab] = useState<'sessions' | 'alerts'>('sessions');
   const [sessions, setSessions] = useState<SesionAsistenciaLocal[]>(() => loadSessions(userEmail));
   const [activities, setActivities] = useState<LogActividadLocal[]>(() =>
     loadActivities(userEmail)
   );
   const [now, setNow] = useState<Date>(() => new Date());
+  // CU16: uso del Historial con el número de sesiones que el usuario tenía para revisar
+  const { fijar: fijarSesiones } = useRegistroSeccion('HISTORIAL', 'sesiones');
+  useEffect(() => fijarSesiones(sessions.length), [fijarSesiones, sessions.length]);
 
   const refresh = useCallback(() => {
     setSessions(loadSessions(userEmail));

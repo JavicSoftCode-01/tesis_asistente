@@ -378,19 +378,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       location,
       coords: { lat: -2.1497, lng: -79.6036 },
     };
-<<<<<<< HEAD
-    setAlerts((prev) => [newAlert, ...prev]);
-    // CU16: registro de la alerta en el backend (sin coordenadas; no bloquea la alerta)
-    void ubicacionDisponible()
-      .then((gps) => registrarSos(gps, newAlert.contactsNotifiedCount))
-      .catch(() => {});
-=======
     // Se guarda directo en la clave del usuario actual (nunca en la de otro usuario)
     const email = userEmailRef.current;
     const next = [newAlert, ...loadAlerts<HistoryAlert>(email)];
     saveAlerts(email, next);
     setAlerts(next);
->>>>>>> respaldo_mell
+    // CU16: registro de la alerta en el backend (sin coordenadas; no bloquea la alerta)
+    void ubicacionDisponible()
+      .then((gps) => registrarSos(gps, newAlert.contactsNotifiedCount))
+      .catch(() => {});
   };
 
   const speakAnnouncement = async (text: string) => {

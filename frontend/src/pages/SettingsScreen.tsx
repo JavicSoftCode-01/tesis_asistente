@@ -3,11 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Vibrate, LogOut, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ScreenHeader } from '../components/ScreenHeader';
-<<<<<<< HEAD
 import { ComentarioForm } from '../components/ComentarioForm';
-=======
 import { recordActivity } from '../core/history/activityHistory';
->>>>>>> respaldo_mell
 
 // Rango del slider de velocidad (el motor de voz acepta 0.5x – 2.0x)
 const SPEED_MIN = 0.5;

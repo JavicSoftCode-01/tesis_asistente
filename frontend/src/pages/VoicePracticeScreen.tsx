@@ -80,12 +80,9 @@ const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const VoicePracticeScreen: React.FC = () => {
   const navigate = useNavigate();
   const { triggerFieldFeedback } = useApp();
-<<<<<<< HEAD
   const { contar: contarComando } = useRegistroSeccion('PRACTICA_VOZ', 'comandos'); // CU16
-=======
   // Historial: una sesión mientras esta pantalla está abierta; cada "Probar" cuenta como comando
   const { countOperation } = useSessionTracker('PRACTICA_VOZ');
->>>>>>> respaldo_mell
 
   const [banner, setBanner] = useState<Banner | null>(null);
   const [activeTestingId, setActiveTestingId] = useState<string | null>(null);
@@ -117,11 +114,6 @@ export const VoicePracticeScreen: React.FC = () => {
   };
 
   const handleTestCommand = async (item: VoiceCommandItem) => {
-<<<<<<< HEAD
-    contarComando();
-    setActiveTestingId(item.id);
-    setFeedbackText(`Escuché ${item.command}. ¡Comando reconocido!`);
-=======
     const intento = ++intentoRef.current;
     const vigente = () => montadoRef.current && intentoRef.current === intento;
     const terminar = () => {
@@ -129,11 +121,11 @@ export const VoicePracticeScreen: React.FC = () => {
       setActiveTestingId(null);
       setFase(null);
     };
->>>>>>> respaldo_mell
 
     setActiveTestingId(item.id);
     setFase('hablando');
     countOperation();
+    contarComando();
 
     // Permiso de micrófono (se pide antes para que el diálogo no corte la práctica)
     const permiso = await pedirPermisoMicrofono();
