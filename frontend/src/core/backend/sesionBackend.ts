@@ -12,6 +12,7 @@ import { fetchWithApiFallback } from '../../config/api';
 import { APP_VERSION } from '../../version';
 
 export const CLAVE_TOKEN = 'asistente_token';
+export const CLAVE_TOKEN_LEGACY = 'asistente_jwt_token';
 export const CLAVE_ROL = 'asistente_user_rol';
 const CLAVE_SESION_APP = 'asistente_sesion_app';
 
@@ -37,11 +38,12 @@ function escribir(storage: Storage | undefined, clave: string, valor: string | n
 const local = typeof localStorage !== 'undefined' ? localStorage : undefined;
 const sesion = typeof sessionStorage !== 'undefined' ? sessionStorage : undefined;
 
-export const leerToken = () => leer(local, CLAVE_TOKEN);
+export const leerToken = () => leer(local, CLAVE_TOKEN) || leer(local, CLAVE_TOKEN_LEGACY);
 export const leerRol = () => leer(local, CLAVE_ROL);
 
 export function guardarCredenciales(token: string | null, rol: string | null) {
   escribir(local, CLAVE_TOKEN, token);
+  escribir(local, CLAVE_TOKEN_LEGACY, token);
   escribir(local, CLAVE_ROL, rol);
 }
 

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { HardwareControls } from '../core/hardware/HardwareControls';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { useApp } from '../context/AppContext';
-import { Download, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Download, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import { APP_VERSION } from '../version';
 import { fetchWithApiFallback } from '../config/api';
 
@@ -16,6 +17,7 @@ export const CURRENT_APP_VERSION = APP_VERSION;
 
 export const UpdateNotificationModal: React.FC = () => {
   const { logout } = useApp();
+  const isNative = Capacitor.isNativePlatform();
   const [updateAvailable, setUpdateAvailable] = useState<VersionInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadReady, setDownloadReady] = useState(false);
@@ -55,6 +57,16 @@ export const UpdateNotificationModal: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const previewInBrowser =
+      !isNative &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('previewUpdateModal') === '1';
+
+    // En navegador web la actualización es automática (Vite / PWA autoUpdate); no mostrar descarga de APK salvo modo prueba (?previewUpdateModal=1)
+    if (!isNative && !previewInBrowser) {
+      return;
+    }
+
     const checkUpdate = async () => {
       try {
         console.log('[AutoUpdate] Consultando servidor...');
@@ -77,7 +89,7 @@ export const UpdateNotificationModal: React.FC = () => {
     // Verificar al arrancar y periódicamente
     const timer = setTimeout(checkUpdate, 1500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isNative]);
 
   if (!updateAvailable) return null;
 
@@ -113,9 +125,20 @@ export const UpdateNotificationModal: React.FC = () => {
       onClick={(e) => e.stopPropagation()}
     >
       <div
-        className="w-full max-w-sm bg-[#FFFFFF] rounded-3xl p-6 shadow-2xl border-2 border-[#2B5784] space-y-4"
+        className="relative w-full max-w-sm bg-[#FFFFFF] rounded-3xl p-6 shadow-2xl border-2 border-[#2B5784] space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
+        {!isNative && (
+          <button
+            type="button"
+            onClick={() => setUpdateAvailable(null)}
+            aria-label="Cerrar aviso de actualización"
+            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#F6F4EC] hover:bg-[#E5E0D3] text-[#3A4A5A] flex items-center justify-center cursor-pointer transition-colors"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
+
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-[#E7EFF6] flex items-center justify-center text-[#2B5784] shrink-0">
             <RefreshCw className="w-6 h-6 animate-spin" />
