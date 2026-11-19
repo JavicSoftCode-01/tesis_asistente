@@ -30,6 +30,30 @@ describe('servicio de voz: coincide', () => {
     expect(coincide('emergensia', ['emergencia'])).toBe(true);
   });
 
+  it('acepta los 7 comandos de la práctica y no los confunde entre sí', () => {
+    const comandos: Record<string, string[]> = {
+      deteccion: ['detección de objetos', 'detectar objetos', 'detección', 'activar detección'],
+      escaner: ['escáner visual', 'escáner', 'escanear', 'leer texto'],
+      historial: ['historial', 'ver historial', 'abrir historial'],
+      ajustes: ['ajustes', 'ajuste', 'configuración', 'abrir ajustes'],
+      emergencia: ['botón de emergencia', 'emergencia', 'auxilio', 'ayuda'],
+      contactos: ['contactos', 'ver contactos', 'abrir contactos'],
+      practica: ['práctica de voz', 'practicar voz', 'practicar'],
+    };
+    expect(coincide('Boton de emergencia', comandos.emergencia)).toBe(true);
+    expect(coincide('escaner visual', comandos.escaner)).toBe(true);
+    expect(coincide('Configuracion', comandos.ajustes)).toBe(true);
+    expect(coincide('practica de voz', comandos.practica)).toBe(true);
+    // Cada variante solo debe coincidir con su propio comando
+    for (const [id, variantes] of Object.entries(comandos)) {
+      for (const dicho of variantes) {
+        for (const [otro, otras] of Object.entries(comandos)) {
+          expect([dicho, otro, coincide(dicho, otras)]).toEqual([dicho, otro, otro === id]);
+        }
+      }
+    }
+  });
+
   it('rechaza frases distintas o vacías', () => {
     expect(coincide('leer texto', ['repetir', 'repite'])).toBe(false);
     expect(coincide('hola', ['emergencia'])).toBe(false);

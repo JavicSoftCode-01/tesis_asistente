@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Volume2, CheckCircle2, ArrowLeft, Mic, AlertTriangle, Square } from 'lucide-react';
+import { Volume2, CheckCircle2, Mic, AlertTriangle, Square, Home, MapPin } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { useSessionTracker } from '../core/history/useSessionTracker';
+import { getCurrentGpsCoordinates } from '../core/api/sosApi';
 import {
   hablar,
   detenerVoz,
@@ -19,11 +20,11 @@ interface VoiceCommandItem {
   /** Frase del comando, tal como se muestra y se pide decir. */
   frase: string;
   description: string;
-  /** Formas aceptadas al comparar (se normalizan antes de comparar). */
+  /** Formas aceptadas al comparar (se normalizan: sin tildes ni signos). */
   variantes: string[];
 }
 
-type Fase = 'hablando' | 'escuchando' | 'resultado';
+type Fase = 'preparando' | 'hablando' | 'escuchando' | 'resultado';
 
 interface Banner {
   tipo: 'exito' | 'aviso';
@@ -31,51 +32,74 @@ interface Banner {
   texto: string;
 }
 
-/** Espera tras hablar para que el micrófono no capte la voz de la app. */
-const PAUSA_ANTES_DE_ESCUCHAR_MS = 300;
+const LOG = '[PracticaVoz]';
+
+/** Pausa tras terminar de hablar, para que el TTS suelte el audio antes de abrir el micrófono. */
+const PAUSA_ANTES_DE_ESCUCHAR_MS = 650;
 const TIEMPO_MAX_ESCUCHA_MS = 6000;
 
 const MSG_PERMISO = 'Necesito permiso del micrófono para practicar';
+const MSG_OCUPADO = 'El micrófono está ocupado, intenta de nuevo';
+const MSG_PROBAR_VOZ = 'Hola, así suena mi voz con la velocidad actual';
 
 const COMANDOS: VoiceCommandItem[] = [
   {
-    id: 'rep',
-    frase: 'Repetir',
-    description: 'Vuelve a decir la última indicación de ruta.',
-    variantes: ['repetir', 'repite'],
+    id: 'deteccion',
+    frase: 'Detección de objetos',
+    description: 'Identifica obstáculos y objetos frente a ti.',
+    variantes: ['detección de objetos', 'detectar objetos', 'detección', 'activar detección'],
   },
   {
-    id: 'leer',
-    frase: 'Leer texto',
-    description: 'Activa el escáner OCR para leer carteles o documentos.',
-    variantes: ['leer texto', 'lee texto', 'leer el texto'],
+    id: 'escaner',
+    frase: 'Escáner visual',
+    description: 'Lee textos, carteles o documentos con la cámara.',
+    variantes: ['escáner visual', 'escáner', 'escanear', 'leer texto'],
   },
   {
-    id: 'emerg',
-    frase: 'Emergencia',
-    description: 'Inicia la cuenta regresiva de alerta SOS a tus contactos.',
-    variantes: ['emergencia'],
+    id: 'historial',
+    frase: 'Historial',
+    description: 'Abre el registro de tus actividades recientes.',
+    variantes: ['historial', 'ver historial', 'abrir historial'],
   },
   {
-    id: 'act_det',
-    frase: 'Activar detección',
-    description: 'Comienza a guiar el camino e identificar obstáculos.',
-    variantes: ['activar detección', 'activa detección', 'activar la detección'],
+    id: 'ajustes',
+    frase: 'Ajustes',
+    description: 'Abre la configuración de la app.',
+    variantes: ['ajustes', 'ajuste', 'configuración', 'abrir ajustes'],
   },
   {
-    id: 'frente',
-    frase: '¿Qué hay frente a mí?',
-    description: 'Describe de inmediato los objetos en tu sector central.',
-    variantes: ['qué hay frente a mí', 'qué hay delante de mí', 'qué hay enfrente de mí'],
+    id: 'emergencia',
+    frase: 'Botón de emergencia',
+    description: 'Inicia la alerta SOS a tus contactos.',
+    variantes: ['botón de emergencia', 'emergencia', 'auxilio', 'ayuda'],
+  },
+  {
+    id: 'contactos',
+    frase: 'Contactos',
+    description: 'Abre tu lista de contactos de emergencia.',
+    variantes: ['contactos', 'ver contactos', 'abrir contactos'],
+  },
+  {
+    id: 'practica',
+    frase: 'Práctica de voz',
+    description: 'Abre esta pantalla para practicar los comandos.',
+    variantes: ['práctica de voz', 'practicar voz', 'practicar'],
   },
 ];
+
+const INSTRUCCIONES =
+  'Práctica de voz. Prueba la voz y practica los comandos. ' +
+  'Toca Probar en un comando, escucha la indicación y, cuando sientas la vibración, di el comando. ' +
+  'Es solo práctica: ningún comando se ejecuta de verdad. ' +
+  `Comandos disponibles: ${COMANDOS.map((c) => c.frase).join(', ')}. ` +
+  'Con el botón Probar voz escuchas cómo suena la voz. La velocidad se cambia en Ajustes.';
 
 const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Práctica de voz: SOLO práctica. Lo que se escucha se compara con el texto del comando
- * y nunca se envía al enrutador de intenciones, así que ningún comando ejecuta su acción
- * real (decir "Emergencia" aquí NO activa el SOS).
+ * y nunca se envía al enrutador de intenciones ni se navega, así que ningún comando ejecuta
+ * su acción real (decir "Botón de emergencia" aquí NO activa el SOS).
  */
 export const VoicePracticeScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -91,124 +115,215 @@ export const VoicePracticeScreen: React.FC = () => {
   // Cada "Probar" recibe un número; si cambia (Detener, otro intento o salir), el flujo se corta.
   const intentoRef = useRef(0);
   const montadoRef = useRef(true);
+  // Candado síncrono: evita dos prácticas a la vez aunque se toque muy rápido (antes de re-render)
+  const enCursoRef = useRef(false);
 
   useEffect(() => {
     montadoRef.current = true;
-    // Pausar cualquier escucha de comandos que estuviera activa: aquí solo se practica.
+    // Pausar cualquier escucha global de comandos: podría estar ocupando el micrófono.
     globalVoiceEngine.stopListening();
+    console.log(LOG, 'pantalla abierta, escucha global pausada');
     return () => {
       // Al salir de la pantalla: callar la voz y cerrar el micrófono
       montadoRef.current = false;
       intentoRef.current++;
-      detenerVoz();
-      detenerEscucha();
+      enCursoRef.current = false;
+      void detenerVoz();
+      void detenerEscucha();
+      console.log(LOG, 'pantalla cerrada, voz y micrófono detenidos');
     };
   }, []);
 
-  const detener = () => {
-    intentoRef.current++;
-    detenerVoz();
-    detenerEscucha();
+  const volverAInactivo = () => {
+    enCursoRef.current = false;
     setActiveTestingId(null);
     setFase(null);
   };
 
+  const detener = () => {
+    console.log(LOG, 'detenido por el usuario');
+    intentoRef.current++;
+    void detenerVoz();
+    void detenerEscucha();
+    volverAInactivo();
+  };
+
   const handleTestCommand = async (item: VoiceCommandItem) => {
+    if (enCursoRef.current) return;
+    enCursoRef.current = true;
     const intento = ++intentoRef.current;
     const vigente = () => montadoRef.current && intentoRef.current === intento;
-    const terminar = () => {
-      if (!vigente()) return;
-      setActiveTestingId(null);
-      setFase(null);
-    };
 
     setActiveTestingId(item.id);
-    setFase('hablando');
+    setFase('preparando');
     countOperation();
     contarComando();
 
-    // Permiso de micrófono (se pide antes para que el diálogo no corte la práctica)
-    const permiso = await pedirPermisoMicrofono();
-    if (!vigente()) return;
-    if (permiso !== 'concedido') {
-      const texto =
-        permiso === 'denegado'
-          ? MSG_PERMISO
-          : 'El reconocimiento de voz no está disponible en este dispositivo';
-      setBanner({
-        tipo: 'aviso',
-        titulo: permiso === 'denegado' ? 'PERMISO NECESARIO' : 'NO DISPONIBLE',
-        texto,
+    try {
+      // Reinicio limpio: nada hablando ni escuchando antes de empezar
+      await detenerVoz();
+      await detenerEscucha();
+      if (!vigente()) return;
+
+      // Permiso de micrófono (se pide antes para que el diálogo no corte la práctica)
+      const permiso = await pedirPermisoMicrofono();
+      if (!vigente()) return;
+      if (permiso !== 'concedido') {
+        const texto =
+          permiso === 'denegado'
+            ? MSG_PERMISO
+            : 'El reconocimiento de voz no está disponible en este dispositivo';
+        console.log(LOG, 'error: permiso', permiso);
+        setBanner({
+          tipo: 'aviso',
+          titulo: permiso === 'denegado' ? 'PERMISO NECESARIO' : 'NO DISPONIBLE',
+          texto,
+        });
+        setFase('resultado');
+        await hablar(`${texto}.`);
+        return;
+      }
+
+      // 1. Indicación en voz alta (velocidad de Ajustes); se espera a que termine de verdad
+      console.log(LOG, 'hablando:', item.frase);
+      setFase('hablando');
+      await hablar(`Di: «${item.frase}»`);
+      if (!vigente()) return;
+
+      // 2. Pausa para que el TTS suelte el audio, luego micrófono + vibración corta
+      await esperar(PAUSA_ANTES_DE_ESCUCHAR_MS);
+      if (!vigente()) return;
+
+      // 3. Escuchar hasta 6 s en español (el servicio reintenta 1 vez si el micrófono falla al abrir)
+      const res = await escuchar({
+        idioma: 'es-ES',
+        maxMs: TIEMPO_MAX_ESCUCHA_MS,
+        onEscuchando: () => {
+          if (!vigente()) return;
+          console.log(LOG, 'escuchando…');
+          setFase('escuchando');
+          globalVoiceEngine.triggerHapticVibration(60);
+        },
       });
+      if (res.errores.length) console.log(LOG, 'error al iniciar micrófono (códigos):', res.errores);
+      if (!vigente() || res.estado === 'cancelado') return;
       setFase('resultado');
-      await hablar(`${texto}.`);
-      terminar();
-      return;
+
+      // 4 y 5. Comparar y responder en el banner y en voz alta
+      if (res.estado === 'ok') {
+        const acierto = res.alternativas.find((a) => coincide(a, item.variantes));
+        console.log(LOG, 'resultado:', { alternativas: res.alternativas, acierto: acierto ?? null });
+        if (acierto) {
+          setBanner({
+            tipo: 'exito',
+            titulo: 'RECONOCIMIENTO EXITOSO',
+            texto: `Escuché «${acierto}». ¡Comando reconocido!`,
+          });
+          await hablar(`Te escuché bien. Dijiste ${item.frase}. Comando reconocido.`);
+        } else {
+          const escuchado = res.alternativas[0];
+          setBanner({ tipo: 'aviso', titulo: 'INTENTA DE NUEVO', texto: `Escuché «${escuchado}»` });
+          await hablar(`Escuché ${escuchado}. Intenta de nuevo diciendo ${item.frase}.`);
+        }
+      } else if (res.estado === 'silencio') {
+        console.log(LOG, 'resultado: silencio');
+        setBanner({ tipo: 'aviso', titulo: 'INTENTA DE NUEVO', texto: 'No te escuché' });
+        await hablar('No te escuché. Toca probar e inténtalo de nuevo.');
+      } else {
+        console.log(LOG, 'resultado: micrófono ocupado', res.errores);
+        setBanner({ tipo: 'aviso', titulo: 'MICRÓFONO OCUPADO', texto: MSG_OCUPADO });
+        await hablar(`${MSG_OCUPADO}.`);
+      }
+    } catch (e) {
+      console.log(LOG, 'error inesperado:', e);
+      if (vigente()) {
+        setBanner({ tipo: 'aviso', titulo: 'MICRÓFONO OCUPADO', texto: MSG_OCUPADO });
+      }
+    } finally {
+      // Siempre: micrófono cerrado, sin listeners y estado inactivo.
+      // Si el intento ya no es vigente (Detener o salir), eso ya se hizo y no se toca el nuevo.
+      if (vigente()) {
+        await detenerEscucha();
+        volverAInactivo();
+        console.log(LOG, 'inactivo');
+      }
     }
-
-    // 1. Indicación en voz alta (velocidad de Ajustes)
-    await hablar(`Di: «${item.frase}»`);
-    if (!vigente()) return;
-
-    // 2. Pausa para no captar la voz de la app, luego abrir micrófono + vibración corta
-    await esperar(PAUSA_ANTES_DE_ESCUCHAR_MS);
-    if (!vigente()) return;
-    setFase('escuchando');
-    globalVoiceEngine.triggerHapticVibration(60);
-
-    // 3. Escuchar hasta 6 segundos en español
-    const alternativas = await escuchar({ idioma: 'es-ES', maxMs: TIEMPO_MAX_ESCUCHA_MS });
-    if (!vigente()) return;
-    setFase('resultado');
-
-    // 4. Comparar (se revisan todas las alternativas del reconocedor)
-    const acierto = alternativas.find((a) => coincide(a, item.variantes));
-
-    // 5. Resultado en el banner y en voz alta
-    if (acierto) {
-      setBanner({
-        tipo: 'exito',
-        titulo: 'RECONOCIMIENTO EXITOSO',
-        texto: `Escuché «${acierto}». ¡Comando reconocido!`,
-      });
-      await hablar(`Te escuché bien. Dijiste ${item.frase}. Comando reconocido.`);
-    } else if (alternativas.length > 0) {
-      const escuchado = alternativas[0];
-      setBanner({ tipo: 'aviso', titulo: 'INTENTA DE NUEVO', texto: `Escuché «${escuchado}»` });
-      await hablar(`Escuché ${escuchado}. Intenta de nuevo diciendo ${item.frase}.`);
-    } else {
-      setBanner({ tipo: 'aviso', titulo: 'INTENTA DE NUEVO', texto: 'No te escuché' });
-      await hablar('No te escuché. Toca probar e inténtalo de nuevo.');
-    }
-    terminar();
   };
 
   const enProceso = activeTestingId !== null;
 
+  /** Botones de la cabecera que hablan: se bloquean durante una práctica. */
+  const hablarDesdeCabecera = async (texto: string) => {
+    if (enCursoRef.current) return;
+    await detenerVoz();
+    await hablar(texto);
+  };
+
+  const leerUbicacion = async () => {
+    if (enCursoRef.current) return;
+    await detenerVoz();
+    const gps = await getCurrentGpsCoordinates();
+    if (enCursoRef.current || !montadoRef.current) return;
+    await hablar(
+      gps.hasFix
+        ? `Tengo tu ubicación GPS, con una precisión de ${gps.precision_gps_m} metros.`
+        : 'No pude obtener tu ubicación. Revisa que el GPS esté activado.'
+    );
+  };
+
+  const botonIcono =
+    'w-12 h-12 rounded-xl bg-[#E3EFFB] flex items-center justify-center text-[#2B5784] hover:bg-[#D4E6F8] active:scale-95 transition-all touch-target disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
+
   return (
     <div className="px-5 py-6 space-y-5">
-      {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-[#D8D2C2] pb-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate('/inicio')}
-            className="p-2 -ml-2 rounded-xl text-[#2B5784] hover:bg-[#E7EFF6] touch-target"
-            aria-label="Volver al inicio"
-          >
-            <ArrowLeft className="w-6 h-6" />
+      {/* Barra superior: inicio + ubicación | ASISTENTE | leer instrucciones */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => navigate('/inicio')} className={botonIcono} aria-label="Ir al inicio">
+            <Home className="w-6 h-6" aria-hidden="true" />
           </button>
-          <div>
-            <span className="text-[11px] font-black tracking-widest text-[#2B5784] uppercase">
-              ASISTENTE
-            </span>
-            <h1 className="text-xl font-black text-[#1C2B38]">Práctica de voz</h1>
-          </div>
+          <button
+            type="button"
+            onClick={leerUbicacion}
+            disabled={enProceso}
+            className={botonIcono}
+            aria-label="Ubicación"
+          >
+            <MapPin className="w-6 h-6" aria-hidden="true" />
+          </button>
+        </div>
+        <span className="text-xs font-black tracking-[0.3em] text-[#1E3E5F] uppercase">ASISTENTE</span>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => hablarDesdeCabecera(INSTRUCCIONES)}
+            disabled={enProceso}
+            className={`${botonIcono} rounded-full`}
+            aria-label="Leer instrucciones"
+          >
+            <Volume2 className="w-6 h-6" aria-hidden="true" />
+          </button>
         </div>
       </div>
 
-      <p className="text-xs font-semibold text-[#586B7B]">
-        Prueba la voz y aprende los comandos disponibles. La velocidad se configura en Ajustes.
-      </p>
+      <div>
+        <h1 className="text-3xl font-black text-[#1C2B38]">Práctica de voz</h1>
+        <p className="text-sm font-semibold text-[#586B7B] mt-1">Prueba la voz y practica los comandos</p>
+      </div>
+
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={() => hablarDesdeCabecera(MSG_PROBAR_VOZ)}
+          disabled={enProceso}
+          aria-label="Probar voz con la velocidad actual"
+          className="w-full py-4 rounded-2xl bg-[#2B5784] hover:bg-[#1E3E5F] text-white text-base font-black shadow-xs flex items-center justify-center gap-2 active:scale-[0.98] transition-all touch-target cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Volume2 className="w-5 h-5" aria-hidden="true" />
+          Probar voz
+        </button>
+        <p className="text-xs font-semibold text-[#586B7B] text-center">La velocidad se cambia en Ajustes.</p>
+      </div>
 
       {/* Resultado del reconocimiento (región viva siempre presente para TalkBack) */}
       <div aria-live="assertive" aria-atomic="true">
@@ -236,7 +351,7 @@ export const VoicePracticeScreen: React.FC = () => {
           ))}
       </div>
 
-      {/* Commands List with Individual "Probar" Buttons */}
+      {/* Lista de comandos con su botón "Probar" */}
       <div className="space-y-3">
         <span className="text-xs font-black tracking-wider text-[#2B5784] uppercase">
           COMANDOS DE VOZ
@@ -268,6 +383,7 @@ export const VoicePracticeScreen: React.FC = () => {
               </div>
 
               <button
+                type="button"
                 onClick={() => (activo ? detener() : handleTestCommand(item))}
                 onFocus={() => triggerFieldFeedback(`Probar comando ${item.frase}`)}
                 disabled={bloqueado}
