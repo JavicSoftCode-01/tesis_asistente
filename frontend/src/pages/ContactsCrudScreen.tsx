@@ -193,18 +193,22 @@ export const ContactsCrudScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => openEditModal(c)}
-                    aria-label={`Editar contacto ${c.name}`}
+                    aria-label={`Editar ${c.name}`}
+                    title={`Editar ${c.name}`}
                     className="w-11 h-11 rounded-xl bg-[#E3EFFB] hover:bg-[#D4E6F8] text-[#2B5784] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
-                    <Pencil className="w-5 h-5" />
+                    <Pencil className="w-5 h-5" aria-hidden="true" />
+                    <span className="sr-only">{`Editar ${c.name}`}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setContactToDelete(c)}
-                    aria-label={`Eliminar contacto ${c.name}`}
+                    aria-label={`Eliminar ${c.name}`}
+                    title={`Eliminar ${c.name}`}
                     className="w-11 h-11 rounded-xl bg-[#FBE9E6] hover:bg-[#F6D5CF] text-[#D94834] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
-                    <Trash2 className="w-5 h-5" />
+                    <Trash2 className="w-5 h-5" aria-hidden="true" />
+                    <span className="sr-only">{`Eliminar ${c.name}`}</span>
                   </button>
                 </div>
               </div>
