@@ -22,7 +22,7 @@ export const navigateSchema = z.object({
 export const navigationSectorSchema = z.object({
   estado: z.enum(['libre', 'ocupado', 'peligro']),
   etiqueta: z.string().min(1).max(40),
-  distancia_m: z.number().min(0.2).max(30).nullable(),
+  distancia_m: z.number().min(0.2).max(30).nullable().optional(),
   detalle: z.string().min(1).max(50),
 });
 

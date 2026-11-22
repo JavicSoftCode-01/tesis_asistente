@@ -75,13 +75,14 @@ export class GeminiService {
   }
 
   private markModelCooldown(model: string, status: number, errText: string) {
+    // Solo aplicar cooldown ante 429 (cuota agotada); un 503 puntual no debe expulsar a Gemini 3.1/3.5 hacia Gemma 4
+    if (status !== 429) return;
     const now = Date.now();
     const isDailyLimit =
       errText.includes('PerDay') ||
       errText.includes('quotaId=GenerateRequestsPerDay') ||
       errText.includes('quotaId=GenerateContentInputTokensPerModelPerDay');
-    // Si agotó RPD (límite diario): 15 minutos de enfriamiento; si es RPM/503: 35 segundos
-    const durationMs = isDailyLimit ? 15 * 60 * 1000 : status === 429 ? 35 * 1000 : 20 * 1000;
+    const durationMs = isDailyLimit ? 15 * 60 * 1000 : 35 * 1000;
     GeminiService.modelCooldowns.set(model, now + durationMs);
   }
 
@@ -243,7 +244,7 @@ export class GeminiService {
       ultimoModelo = targetModel;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
       const isGemma4 = targetModel.startsWith('gemma-4');
-      const perAttemptTimeoutMs = isGemma4 ? 6000 : 10000;
+      const perAttemptTimeoutMs = isGemma4 ? 6000 : idx === 0 ? 12000 : 18000;
       const maxModelTries = isGemma4 ? 1 : 2;
       const disableThinking =
         !isGemma4 &&

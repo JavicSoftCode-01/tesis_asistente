@@ -15,26 +15,15 @@ export const OCR_SYSTEM_PROMPT =
 export const DESCRIBE_SYSTEM_PROMPT =
   'Asistente visual para personas ciegas. Describe en máximo 35 palabras el objeto principal frente a la cámara: qué es, marca si se ve, de qué material o envase está hecho (ej. vidrio retornable, plástico, lata, papel) y su color o detalle clave. Sé directo, en español natural sin markdown ni introducciones.';
 
-export const NAVIGATION_SYSTEM_PROMPT = `Guía peatonal para persona ciega. Divide la vista frontal en 3 sectores: izquierdo, centro, derecho. Si hay 2 imágenes, la 1ª es previa (t-0.6s) y la 2ª actual: detecta acercamiento o despeje.
+export const NAVIGATION_SYSTEM_PROMPT = `Guía peatonal para persona ciega. Divide la vista frontal en 3 sectores: izquierdo, centro, derecho.
 Reglas de seguridad:
-- Estima distancias conservadoras en metros (ej. 1.0, 2.0; null si está libre). Ante duda, prioriza seguridad.
+- NO indiques metros ni distancias numéricas (no hay LiDAR); usa proximidad cualitativa ("cerca", "al paso", "al fondo", "libre").
 - Pared/bloqueo total o escalón/hueco/desnivel al frente -> riesgo "ALTO", accion_recomendada "DETENERSE".
-- Obstáculo lateral con otro lado libre -> indica lado ocupado, distancia y lado libre.
+- Obstáculo lateral con otro lado libre -> indica lado ocupado y lado libre.
 - Camino despejado -> riesgo "BAJO", accion_recomendada "RECTO".
 - Imagen oscura/tapada/borrosa -> riesgo "MEDIO", accion_recomendada "DETENERSE".
-Responde SOLO JSON válido sin markdown:
-{
-  "sector_izquierdo": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
-  "sector_centro": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
-  "sector_derecho": { "estado": "libre"|"ocupado"|"peligro", "etiqueta": "máx 2 palabras", "distancia_m": number|null, "detalle": "texto corto" },
-  "riesgo": "BAJO"|"MEDIO"|"ALTO",
-  "accion_recomendada": "RECTO"|"IZQUIERDA"|"DERECHA"|"DETENERSE",
-  "indicacion_hablada": "Oración breve y directa (máx 14 palabras, sin símbolos).",
-  "indicaciones_secuenciales": [
-    "Oración 1: directriz inmediata clara (6-11 palabras).",
-    "Oración 2: parafraseo prudente de continuidad acorde al riesgo; si riesgo ALTO, reiterar detención segura."
-  ]
-}`;
+Responde SOLO JSON compacto en una línea (sin markdown ni saltos):
+{"sector_izquierdo":{"estado":"libre"|"ocupado"|"peligro","etiqueta":"máx 2 palabras","detalle":"cerca/al fondo/libre"},"sector_centro":{"estado":"libre"|"ocupado"|"peligro","etiqueta":"máx 2 palabras","detalle":"cerca/al fondo/libre"},"sector_derecho":{"estado":"libre"|"ocupado"|"peligro","etiqueta":"máx 2 palabras","detalle":"cerca/al fondo/libre"},"riesgo":"BAJO"|"MEDIO"|"ALTO","accion_recomendada":"RECTO"|"IZQUIERDA"|"DERECHA"|"DETENERSE","indicacion_hablada":"Oración breve sin metros (máx 14 palabras).","indicaciones_secuenciales":["Oración 1: directriz inmediata clara (6-11 palabras).","Oración 2: parafraseo fluido de continuidad o precaución (6-12 palabras)."]}`;
 
 export class VisionService {
   constructor(
@@ -198,7 +187,7 @@ export class VisionService {
             : 'Analiza esta imagen frontal de trayectoria peatonal y devuelve el JSON con sectores, riesgo e indicaciones_secuenciales.',
         imagesBase64: frames,
         jsonMode: true,
-        maxOutputTokens: 320,
+        maxOutputTokens: 550,
       },
       4
     );
@@ -217,6 +206,15 @@ export class VisionService {
 
     const parsed = this.parseNavigationResponse(result.text);
     if (!parsed) {
+      const extracted = result.text.match(/"indicacion_hablada"\s*:\s*"([^"]+)"/)?.[1]?.trim();
+      const rawClean = result.text.replace(/\s+/g, ' ').trim();
+      const looksLikeJson = rawClean.startsWith('{') || rawClean.includes('"sector_');
+      const safeMessage =
+        extracted ||
+        (!looksLikeJson && rawClean.length >= 6
+          ? rawClean.slice(0, 160)
+          : 'Precaución al frente, avanza despacio y revisa tu entorno.');
+
       return {
         cloud_available: true,
         modelo_usado: result.modelUsed,
@@ -243,7 +241,7 @@ export class VisionService {
           },
           riesgo: 'MEDIO',
           accion_recomendada: 'DETENERSE',
-          indicacion_hablada: result.text.replace(/\s+/g, ' ').trim().slice(0, 160),
+          indicacion_hablada: safeMessage,
         } satisfies NavigationAnalysis,
       };
     }

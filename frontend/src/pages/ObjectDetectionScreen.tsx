@@ -58,16 +58,10 @@ const DEFAULT_NAVIGATION: NavigationResult = {
     'Presiona el botón de subir volumen para iniciar la guía peatonal en tiempo real.',
 };
 
-const CAPTURE_INTERVAL_MS = 6000; // 10 RPM máx: margen seguro bajo 15 RPM (Flash Lite) y 16K TPM (Gemma 4)
-const SECOND_FRAME_DELAY_MS = 600; // 2 frames por ciclo para inferir dirección/acercamiento
+const CAPTURE_INTERVAL_MS = 3500; // Ciclo ágil con 1 frame mientras la voz habla las 2-3 frases
 const QUOTA_BACKOFF_MS = 6500;
 const PHRASE_GAP_MS = 250;
 const OFFLINE_FALLBACK_PHRASE = 'Mantén precaución, actualizando vista.';
-
-function formatMeters(distancia: number | null): string | null {
-  if (distancia === null || Number.isNaN(distancia)) return null;
-  return `${distancia.toFixed(1).replace('.', ',')} m`;
-}
 
 function getSectorCardStyle(estado: SectorStatus, isRecommended: boolean): string {
   if (estado === 'peligro') {
@@ -407,21 +401,9 @@ export const ObjectDetectionScreen: React.FC = () => {
       return;
     }
 
-    await new Promise((resolve) => setTimeout(resolve, SECOND_FRAME_DELAY_MS));
-    if (
-      !isMountedRef.current ||
-      !loopActiveRef.current ||
-      !isGuidingRef.current ||
-      isPausedRef.current
-    ) {
-      return;
-    }
-
-    const frame2 = captureFrameBase64() || frame1;
-
     const controller = new AbortController();
     inFlightAbortRef.current = controller;
-    const timeoutId = setTimeout(() => controller.abort(), 24000);
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
     setIsAnalyzing(true);
 
     try {
@@ -429,8 +411,8 @@ export const ObjectDetectionScreen: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imagen_base64: frame2,
-          imagenes_base64: [frame1, frame2],
+          imagen_base64: frame1,
+          imagenes_base64: [frame1],
         }),
         signal: controller.signal,
       });
@@ -480,12 +462,16 @@ export const ObjectDetectionScreen: React.FC = () => {
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
-      if (err?.name === 'AbortError' || !loopActiveRef.current) {
+      if (!loopActiveRef.current) {
         return;
       }
-      const stillOnline = await checkConnectivity(true);
-      if (!stillOnline) return;
-      speakTransientFallback();
+      if (err?.name === 'AbortError') {
+        speakTransientFallback();
+      } else {
+        const stillOnline = await checkConnectivity(true);
+        if (!stillOnline) return;
+        speakTransientFallback();
+      }
     } finally {
       if (inFlightAbortRef.current === controller) {
         inFlightAbortRef.current = null;
@@ -761,7 +747,6 @@ export const ObjectDetectionScreen: React.FC = () => {
             recommended: navigation.accion_recomendada === 'DERECHA',
           },
         ].map(({ title, sector, recommended }) => {
-          const distLabel = formatMeters(sector.distancia_m);
           return (
             <div
               key={title}
@@ -775,7 +760,6 @@ export const ObjectDetectionScreen: React.FC = () => {
                 <p className="text-xs font-extrabold leading-tight">
                   {recommended && sector.estado === 'libre' ? '▲ Ir por aquí' : sector.etiqueta}
                 </p>
-                {distLabel && <p className="text-[11px] font-bold mt-0.5">{distLabel}</p>}
               </div>
               <span className="text-[10px] font-semibold opacity-85">{sector.detalle}</span>
             </div>
