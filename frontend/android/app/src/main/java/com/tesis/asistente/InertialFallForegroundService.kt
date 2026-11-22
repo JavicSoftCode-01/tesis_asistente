@@ -116,23 +116,23 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
     private var silentTrack: AudioTrack? = null
     private var previousAlarmVolume: Int? = null
 
-    // Algoritmo biomecánico calibrado (+50% más riguroso contra falsos positivos en mano/bolsillo):
-    // Patrón A (Caída libre + Impacto): <0.38G >=100ms -> Impacto >=3.40G + Gyro >=3.00 rad/s
-    // Patrón B (Choque/Voltereta): Impacto >=4.00G + Gyro >=3.30 rad/s + Giro >=38° (o >=5.0G)
-    // Patrón C (Sacudida/Giro violento repetido): >=4 picos (>=3.30G o >=6.00 rad/s) en 1400ms
-    // Post-impacto: Asentamiento 400ms + Pausa/Inmovilidad 1300ms (<0.45G lineal, <1.15 rad/s)
-    private val freeFallThresholdG = 0.38f
-    private val freeFallMinDurationMs = 100L
+    // Algoritmo biomecánico calibrado (80% rigor real estilo Apple Watch contra falsos positivos):
+    // Patrón A (Caída libre + Impacto): <0.34G >=115ms -> Impacto >=4.20G + Gyro >=4.20 rad/s
+    // Patrón B (Choque/Voltereta): Impacto >=4.80G + Gyro >=4.50 rad/s + Giro >=45° (o >=5.8G)
+    // Patrón C (Sacudida/Giro violento repetido): >=4 picos (>=4.20G o >=7.20 rad/s) en 1400ms
+    // Post-impacto: Asentamiento 400ms + Pausa/Inmovilidad 1600ms (<0.45G lineal, <1.15 rad/s)
+    private val freeFallThresholdG = 0.34f
+    private val freeFallMinDurationMs = 115L
     private val freeFallMaxDurationMs = 950L
-    private val impactThresholdG = 3.40f
-    private val directCrashThresholdG = 4.00f
-    private val gyroThresholdRad = 3.00f
-    private val directCrashGyroRad = 3.30f
+    private val impactThresholdG = 4.20f
+    private val directCrashThresholdG = 4.80f
+    private val gyroThresholdRad = 4.20f
+    private val directCrashGyroRad = 4.50f
     private val impactWindowMs = 500L
     private val gyroPeakWindowMs = 300L
     private val settleDurationMs = 400L
-    private val inactivityDurationMs = 1300L
-    private val minTiltDeltaDeg = 38f
+    private val inactivityDurationMs = 1600L
+    private val minTiltDeltaDeg = 45f
     private val cooldownMs = 10000L
 
     private enum class FallPhase { IDLE, FREE_FALL, IMPACT_WAIT, VERIFYING_INACTIVITY }
@@ -422,7 +422,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 while (violentPeakTimestamps.isNotEmpty() && now - violentPeakTimestamps.first() > 1400L) {
                     violentPeakTimestamps.removeFirst()
                 }
-                val isViolentMotion = accelG >= 3.30f || gyroPeak >= 6.00f
+                val isViolentMotion = accelG >= 4.20f || gyroPeak >= 7.20f
                 if (isViolentMotion) {
                     val lastPeak = violentPeakTimestamps.lastOrNull() ?: 0L
                     if (now - lastPeak >= 120L) {
@@ -445,8 +445,8 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 } else if (violentPeakTimestamps.size >= 4) {
                     // Patrón C: sacudida o voltereta violenta repetida seguida de pausa
                     directCrashCandidate = false
-                    peakImpactG = max(accelG, 3.3f)
-                    peakImpactGyroRad = max(gyroPeak, 6.0f)
+                    peakImpactG = max(accelG, 4.2f)
+                    peakImpactGyroRad = max(gyroPeak, 7.2f)
                     impactTime = now
                     inactivityStartTime = 0L
                     violentPeakTimestamps.clear()
@@ -501,7 +501,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
 
                 if (directCrashCandidate) {
                     val tiltDeg = computeTiltDeltaDeg()
-                    if (tiltDeg < minTiltDeltaDeg && peakImpactG < 5.0f) {
+                    if (tiltDeg < minTiltDeltaDeg && peakImpactG < 5.8f) {
                         phase = FallPhase.IDLE
                         directCrashCandidate = false
                         return
