@@ -16,6 +16,8 @@ import { PHONE_MAX_DIGITS } from '../../utils/phoneValidator';
 import { sortPrimaryFirst } from '../../utils/primaryContact';
 import type { ContactFieldKey } from '../../utils/contactValidator';
 import { recordActivity } from '../core/history/activityHistory';
+import { getTextoContactos } from '../core/voice/textosPantalla';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 
 // Inputs del cuadro con el mismo estilo que los del registro (fondo blanco, borde de 2 px)
 const modalInputBase =
@@ -33,6 +35,7 @@ export const ContactsCrudScreen: React.FC = () => {
     triggerFieldFeedback,
     speakAnnouncement,
     userEmail,
+    contactsLoading,
   } = useApp();
   const { showToast } = useToast();
 
@@ -45,7 +48,11 @@ export const ContactsCrudScreen: React.FC = () => {
 
   // El principal siempre primero; los demás en su orden
   const activeContacts = sortPrimaryFirst(contacts.filter((c) => !c.isDeleted));
-  const primaryContact = activeContacts.find((c) => c.isPrimary);
+
+  // Texto de la pantalla: lo usan la lectura automática al entrar y el botón de parlante.
+  // La lectura automática espera a que terminen de llegar los contactos del backend.
+  const textoPantalla = getTextoContactos(activeContacts);
+  useLecturaAutomatica(textoPantalla, !contactsLoading);
 
   // Formulario compartido con el registro (mismas validaciones y avisos)
   const form = useContactForm({
@@ -133,15 +140,9 @@ export const ContactsCrudScreen: React.FC = () => {
     }
   };
 
-  // Parlante: resumen sin leer correos ni teléfonos
+  // Parlante: resumen y cada contacto (nombre, principal, relación, teléfono y medio de aviso)
   const handleReadScreen = () => {
-    const n = activeContacts.length;
-    const base = 'Contactos. Aquí están las personas que reciben tus alertas de emergencia.';
-    speakAnnouncement(
-      n === 0 || !primaryContact
-        ? `${base} Todavía no tienes contactos.`
-        : `${base} Tienes ${n} ${n === 1 ? 'contacto' : 'contactos'}; tu contacto principal es ${primaryContact.name}.`
-    );
+    speakAnnouncement(textoPantalla);
   };
 
   const modalBorder = (field: ContactFieldKey) => (form.errors[field] ? modalBorderError : modalBorderOk);

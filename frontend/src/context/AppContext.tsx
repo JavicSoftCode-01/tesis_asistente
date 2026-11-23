@@ -84,6 +84,8 @@ interface AppContextType {
   updateContact: (id: string, c: Partial<EmergencyContact>) => void;
   deleteContact: (id: string) => void;
   setPrimaryContact: (id: string) => void;
+  /** true mientras se descargan los contactos del backend (para no leer una lista vacía). */
+  contactsLoading: boolean;
 
   // History (las sesiones viven en core/history/sessionHistory.ts)
   alerts: HistoryAlert[];
@@ -153,6 +155,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const userEmailRef = useRef(userEmail);
   userEmailRef.current = userEmail;
+
+  // Descargas de contactos del backend en curso (puede haber más de una a la vez)
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const contactsFetchesRef = useRef(0);
+  const trackContactsFetch = <T,>(p: Promise<T>): Promise<T> => {
+    contactsFetchesRef.current++;
+    setContactsLoading(true);
+    return p.finally(() => {
+      contactsFetchesRef.current = Math.max(0, contactsFetchesRef.current - 1);
+      if (contactsFetchesRef.current === 0) setContactsLoading(false);
+    });
+  };
 
   const [localModelStatus, setLocalModelStatus] = useState<
     'checking' | 'downloading' | 'ready' | 'missing' | 'unreachable'
@@ -253,13 +267,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!token && userEmail) {
       const savedGoogleSub = localStorage.getItem('asistente_google_sub');
       if (savedGoogleSub) {
-        void loginWithGoogleSub(
-          savedGoogleSub,
-          userEmail,
-          userName || userEmail.split('@')[0]
+        void trackContactsFetch(
+          loginWithGoogleSub(savedGoogleSub, userEmail, userName || userEmail.split('@')[0])
         ).then((res) => {
           if (res.ok && res.token) {
-            void fetchBackendContacts(res.token).then((dbList) => {
+            void trackContactsFetch(fetchBackendContacts(res.token)).then((dbList) => {
               if (dbList && dbList.length > 0) {
                 setContacts(ensureSinglePrimary(dbList));
               } else if (contacts.length > 0) {
@@ -270,7 +282,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
     } else if (token && contacts.length === 0) {
-      void fetchBackendContacts(token).then((dbList) => {
+      void trackContactsFetch(fetchBackendContacts(token)).then((dbList) => {
         if (dbList && dbList.length > 0) {
           setContacts(ensureSinglePrimary(dbList));
         }
@@ -343,7 +355,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('asistente_is_logged_in', 'true');
     const token = getStoredJwtToken();
     if (token) {
-      void fetchBackendContacts(token).then((dbList) => {
+      void trackContactsFetch(fetchBackendContacts(token)).then((dbList) => {
         if (dbList) {
           setContacts(ensureSinglePrimary(dbList));
         }
@@ -488,6 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateContact,
         deleteContact,
         setPrimaryContact,
+        contactsLoading,
         alerts,
         addAlertRecord,
         localModelStatus,

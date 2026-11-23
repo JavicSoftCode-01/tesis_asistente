@@ -3,8 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { Vibrate, LogOut, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { ComentarioForm } from '../components/ComentarioForm';
+import {
+  ComentarioForm,
+  MAX_CARACTERES_COMENTARIO,
+  SECCION_COMENTARIO_INICIAL,
+  type SeccionComentario,
+} from '../components/ComentarioForm';
 import { recordActivity } from '../core/history/activityHistory';
+import { getTextoAjustes } from '../core/voice/textosPantalla';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 
 // Rango del slider de velocidad (el motor de voz acepta 0.5x – 2.0x)
 const SPEED_MIN = 0.5;
@@ -34,6 +41,9 @@ export const SettingsScreen: React.FC = () => {
 
   const [localWakeWord, setLocalWakeWord] = useState(wakeWord);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [seccionComentario, setSeccionComentario] = useState<SeccionComentario>(
+    SECCION_COMENTARIO_INICIAL
+  );
   const announceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Historial: valor de velocidad al empezar a moverla y último valor elegido
@@ -101,13 +111,19 @@ export const SettingsScreen: React.FC = () => {
     setTimeout(() => setSavedNotice(false), 2000);
   };
 
-  // Botón de parlante del encabezado: lee el resumen de la configuración actual
+  // Texto de la pantalla: lo usan la lectura automática al entrar y el botón de parlante
+  const textoPantalla = getTextoAjustes({
+    velocidad: formatRate(speechRate),
+    wakeWord,
+    vibrateEnabled,
+    seccionComentario,
+    maxCaracteresComentario: MAX_CARACTERES_COMENTARIO,
+  });
+  useLecturaAutomatica(textoPantalla);
+
+  // Botón de parlante del encabezado: lee la configuración actual y el resto de la pantalla
   const handleReadSettings = () => {
-    speakAnnouncement(
-      `Ajustes. Velocidad de voz en ${formatRate(speechRate)}. ` +
-        `Palabra de activación: ${wakeWord}. ` +
-        `Vibración ${vibrateEnabled ? 'activada' : 'desactivada'}.`
-    );
+    speakAnnouncement(textoPantalla);
   };
 
   const handleLogout = () => {
@@ -242,7 +258,7 @@ export const SettingsScreen: React.FC = () => {
         </section>
 
         {/* Enviar comentario (llega al panel administrativo) */}
-        <ComentarioForm />
+        <ComentarioForm onSeccionChange={setSeccionComentario} />
 
         {/* Cerrar sesión */}
         <div className="pt-2">

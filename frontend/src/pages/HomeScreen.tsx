@@ -2,10 +2,14 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Compass, ScanText, Mic, AlertTriangle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { getTextoInicio } from '../core/voice/textosPantalla';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 
 export const HomeScreen: React.FC = () => {
   const navigate = useNavigate();
   const { userName, wakeWord, triggerFieldFeedback } = useApp();
+  // Al entrar o volver a Inicio: saludo, opciones y menú (no lee "En línea" ni la palabra de activación)
+  useLecturaAutomatica(getTextoInicio({ userName }));
 
   return (
     <div className="px-5 py-6 space-y-6">

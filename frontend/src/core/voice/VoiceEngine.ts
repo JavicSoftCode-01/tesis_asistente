@@ -12,6 +12,8 @@ export interface VoiceEngineConfig {
   lang?: string;
 }
 
+export type SpeakResult = 'ok' | 'bloqueado' | 'cancelado' | 'no-disponible';
+
 export class VoiceEngine {
   private audioCtx: AudioContext | null = null;
   private router: VoiceIntentRouter;
@@ -22,6 +24,10 @@ export class VoiceEngine {
   private isListening = false;
   private onIntentListener: ((intent: RecognizedIntent) => void) | null = null;
   private onTranscriptListener: ((transcript: string, isFinal: boolean) => void) | null = null;
+  /** Lecturas en curso (la escucha se pausa mientras haya al menos una). */
+  private activeSpeechCount = 0;
+  /** La escucha estaba activa y se pausó porque la app empezó a hablar. */
+  private listeningPausedBySpeech = false;
 
   constructor(config?: VoiceEngineConfig) {
     this.router = new VoiceIntentRouter(config?.wakeWord || 'asistente');
@@ -158,24 +164,45 @@ export class VoiceEngine {
    * with fallback to window.speechSynthesis in web browsers.
    */
   public async speak(text: string, onEnd?: () => void): Promise<void> {
-    if (Capacitor.isNativePlatform()) {
-      try {
-        await HardwareControls.speak({ text, rate: this.speechRate });
-        if (onEnd) onEnd();
-        return;
-      } catch (err) {
-        console.warn('Native Android TTS failed, attempting Web Speech fallback:', err);
-      }
-    }
+    await this.speakWithResult(text);
+    if (onEnd) onEnd();
+  }
 
+  /**
+   * Igual que speak(), pero indica cómo terminó la lectura:
+   * - 'ok': se leyó completa.
+   * - 'bloqueado': el navegador no deja hablar hasta que el usuario toque la página.
+   * - 'cancelado': otra lectura o stopSpeaking() la cortó.
+   * - 'no-disponible': no hay síntesis de voz.
+   *
+   * Mientras habla, la escucha de la palabra de activación (startListening) queda en pausa
+   * para que la voz de la app no se reconozca como un comando; se reanuda al terminar.
+   */
+  public async speakWithResult(text: string): Promise<SpeakResult> {
+    this.beginSpeechPause();
+    try {
+      if (Capacitor.isNativePlatform()) {
+        try {
+          await HardwareControls.speak({ text, rate: this.speechRate });
+          return 'ok';
+        } catch (err) {
+          console.warn('Native Android TTS failed, attempting Web Speech fallback:', err);
+        }
+      }
+      return await this.speakWeb(text);
+    } finally {
+      this.endSpeechPause();
+    }
+  }
+
+  private speakWeb(text: string): Promise<SpeakResult> {
     return new Promise((resolve) => {
       if (
         typeof window === 'undefined' ||
         !('speechSynthesis' in window) ||
         typeof SpeechSynthesisUtterance === 'undefined'
       ) {
-        if (onEnd) onEnd();
-        resolve();
+        resolve('no-disponible');
         return;
       }
 
@@ -185,22 +212,45 @@ export class VoiceEngine {
         utterance.rate = this.speechRate;
         utterance.lang = this.lang;
 
-        utterance.onend = () => {
-          if (onEnd) onEnd();
-          resolve();
-        };
+        utterance.onend = () => resolve('ok');
 
-        utterance.onerror = () => {
-          if (onEnd) onEnd();
-          resolve();
+        utterance.onerror = (ev: SpeechSynthesisErrorEvent) => {
+          // Chrome/Edge: "not-allowed" = aún no hubo interacción del usuario con la página
+          resolve(ev?.error === 'not-allowed' ? 'bloqueado' : 'cancelado');
         };
 
         window.speechSynthesis.speak(utterance);
       } catch (e) {
-        if (onEnd) onEnd();
-        resolve();
+        resolve('cancelado');
       }
     });
+  }
+
+  // ── Pausa de la escucha mientras la app habla (evita que su propia voz sea un comando) ──
+
+  private beginSpeechPause(): void {
+    this.activeSpeechCount++;
+    if (this.isListening) {
+      this.listeningPausedBySpeech = true;
+      this.isListening = false; // onresult ignora resultados y onend no reinicia
+      try {
+        this.recognition?.abort();
+      } catch (_) {
+        /* ya estaba detenido */
+      }
+    }
+  }
+
+  private endSpeechPause(): void {
+    this.activeSpeechCount = Math.max(0, this.activeSpeechCount - 1);
+    if (this.activeSpeechCount > 0 || !this.listeningPausedBySpeech) return;
+    this.listeningPausedBySpeech = false;
+    this.isListening = true;
+    try {
+      this.recognition?.start();
+    } catch (_) {
+      /* ya activo */
+    }
   }
 
   /**
@@ -226,6 +276,11 @@ export class VoiceEngine {
 
   public startListening(onIntent?: (intent: RecognizedIntent) => void): void {
     if (onIntent) this.onIntentListener = onIntent;
+    if (this.activeSpeechCount > 0) {
+      // La app está hablando: se empieza a escuchar apenas termine
+      this.listeningPausedBySpeech = true;
+      return;
+    }
     this.isListening = true;
     try {
       this.recognition?.start();
@@ -236,6 +291,7 @@ export class VoiceEngine {
 
   public stopListening(): void {
     this.isListening = false;
+    this.listeningPausedBySpeech = false;
     this.onIntentListener = null;
     try {
       this.recognition?.abort();

@@ -35,6 +35,8 @@ import {
   type LogActividadLocal,
 } from '../core/history/activityHistory';
 import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
+import type { DayGroup } from '../core/history/dayGroups';
 
 const SECTIONS: Record<CategoriaActividad, { name: string; icon: React.FC<{ className?: string }> }> = {
   CONTACTOS: { name: 'Contactos', icon: Users },
@@ -105,6 +107,128 @@ function sessionAriaLabel(s: SesionAsistenciaLocal): string {
   ].join(', ');
 }
 
+function alertSpokenText(a: HistoryAlert): string {
+  const hora = a.fecha ? formatClockSpoken(new Date(a.fecha)) : a.timestamp;
+  const avisados =
+    a.contactsNotifiedCount === 1
+      ? '1 contacto avisado'
+      : `${a.contactsNotifiedCount} contactos avisados`;
+  return `Alerta SOS enviada a las ${hora}, ${avisados}, severidad ${a.severity}, ${a.location}`;
+}
+
+/** Máximo de registros que se leen en voz alta (los más recientes). */
+const MAX_REGISTROS_LEIDOS = 10;
+
+/** Lee los grupos por día ("Hoy: … . Ayer: …") con tope de registros. */
+function groupsSpokenText<T>(groups: DayGroup<T>[], itemText: (item: T) => string): string {
+  const partes: string[] = [];
+  let leidos = 0;
+  let total = 0;
+  for (const g of groups) {
+    total += g.items.length;
+    const restantes = MAX_REGISTROS_LEIDOS - leidos;
+    if (restantes <= 0) continue;
+    const items = g.items.slice(0, restantes);
+    leidos += items.length;
+    // "HOY" / "AYER" en mayúsculas → "Hoy" / "Ayer" (para que no se deletree)
+    const label =
+      g.label === g.label.toUpperCase()
+        ? g.label.charAt(0) + g.label.slice(1).toLowerCase()
+        : g.label;
+    partes.push(`${label}: ${items.map(itemText).join('. ')}.`);
+  }
+  if (total > leidos) {
+    partes.push(`Y ${plural(total - leidos, ['registro anterior', 'registros anteriores'])} más.`);
+  }
+  return partes.join(' ');
+}
+
+/**
+ * Texto de la pantalla Historial: resumen de hoy + registros de la pestaña activa con hora
+ * y detalle. Lo usan la lectura automática al entrar y el botón de parlante.
+ */
+export function getTextoHistorial({
+  activeTab,
+  sessions,
+  activities,
+  alerts,
+  timelineGroups,
+  alertGroups,
+  now,
+}: {
+  activeTab: 'sessions' | 'alerts';
+  sessions: SesionAsistenciaLocal[];
+  activities: LogActividadLocal[];
+  alerts: HistoryAlert[];
+  timelineGroups: DayGroup<TimelineItem>[];
+  alertGroups: DayGroup<HistoryAlert>[];
+  now: Date;
+}): string {
+  const todayKey = localDayKey(now);
+  const counts = new Map<CodigoModulo, number>();
+  for (const s of sessions) {
+    if (localDayKey(new Date(s.fecha_inicio)) === todayKey) {
+      counts.set(s.codigo_modulo, (counts.get(s.codigo_modulo) ?? 0) + 1);
+    }
+  }
+  const used = (Object.keys(MODULES) as CodigoModulo[])
+    .filter((m) => counts.has(m))
+    .map((m) => {
+      const n = counts.get(m)!;
+      return `${MODULES[m].name} ${n} ${n === 1 ? 'vez' : 'veces'}`;
+    });
+
+  const changes = new Map<CategoriaActividad, number>();
+  for (const a of activities) {
+    if (localDayKey(new Date(a.fecha_hora)) === todayKey) {
+      changes.set(a.categoria, (changes.get(a.categoria) ?? 0) + 1);
+    }
+  }
+  // "2 cambios en Contactos y 1 en Ajustes": la palabra "cambio(s)" solo en el primero
+  const changed = (Object.keys(SECTIONS) as CategoriaActividad[])
+    .filter((c) => changes.has(c))
+    .map((c, i) => {
+      const n = changes.get(c)!;
+      return i === 0
+        ? `${plural(n, ['cambio', 'cambios'])} en ${SECTIONS[c].name}`
+        : `${n} en ${SECTIONS[c].name}`;
+    });
+
+  const alertsToday = alerts.filter(
+    (a) => a.fecha && localDayKey(new Date(a.fecha)) === todayKey
+  ).length;
+
+  const parts: string[] = [];
+  if (used.length) parts.push(`usaste ${joinSpanish(used)}`);
+  if (changed.length) parts.push(`hiciste ${joinSpanish(changed)}`);
+  const todayText = parts.length
+    ? `Hoy ${parts.join(', ')}.`
+    : 'Hoy no usaste ninguna sección.';
+  const alertsText = alertsToday
+    ? `Tienes ${plural(alertsToday, ['alerta', 'alertas'])} hoy.`
+    : 'No tienes alertas hoy.';
+
+  let detalle: string;
+  if (activeTab === 'sessions') {
+    detalle =
+      timelineGroups.length === 0
+        ? 'Pestaña Sesiones: aún no tienes actividad registrada.'
+        : 'Pestaña Sesiones. ' +
+          groupsSpokenText(timelineGroups, (item) =>
+            item.kind === 'session'
+              ? sessionAriaLabel(item.session)
+              : activityAriaLabel(item.activity)
+          );
+  } else {
+    detalle =
+      alertGroups.length === 0
+        ? 'Pestaña Alertas: aún no tienes alertas emitidas.'
+        : 'Pestaña Alertas. ' + groupsSpokenText(alertGroups, alertSpokenText);
+  }
+
+  return `Historial. ${todayText} ${alertsText} ${detalle}`;
+}
+
 export const HistoryScreen: React.FC = () => {
   const { alerts, userEmail, speakAnnouncement } = useApp();
   const [activeTab, setActiveTab] = useState<'sessions' | 'alerts'>('sessions');
@@ -167,52 +291,21 @@ export const HistoryScreen: React.FC = () => {
     [alerts, now]
   );
 
+  // Texto de la pantalla (pestaña activa): lectura automática al entrar y botón de parlante.
+  // Sesiones, actividades y alertas se cargan al montar (desde el almacenamiento local).
+  const textoPantalla = getTextoHistorial({
+    activeTab,
+    sessions,
+    activities,
+    alerts,
+    timelineGroups,
+    alertGroups,
+    now,
+  });
+  useLecturaAutomatica(textoPantalla);
+
   const handleReadSummary = () => {
-    const todayKey = localDayKey(now);
-    const counts = new Map<CodigoModulo, number>();
-    for (const s of sessions) {
-      if (localDayKey(new Date(s.fecha_inicio)) === todayKey) {
-        counts.set(s.codigo_modulo, (counts.get(s.codigo_modulo) ?? 0) + 1);
-      }
-    }
-    const used = (Object.keys(MODULES) as CodigoModulo[])
-      .filter((m) => counts.has(m))
-      .map((m) => {
-        const n = counts.get(m)!;
-        return `${MODULES[m].name} ${n} ${n === 1 ? 'vez' : 'veces'}`;
-      });
-
-    const changes = new Map<CategoriaActividad, number>();
-    for (const a of activities) {
-      if (localDayKey(new Date(a.fecha_hora)) === todayKey) {
-        changes.set(a.categoria, (changes.get(a.categoria) ?? 0) + 1);
-      }
-    }
-    // "2 cambios en Contactos y 1 en Ajustes": la palabra "cambio(s)" solo en el primero
-    const changed = (Object.keys(SECTIONS) as CategoriaActividad[])
-      .filter((c) => changes.has(c))
-      .map((c, i) => {
-        const n = changes.get(c)!;
-        return i === 0
-          ? `${plural(n, ['cambio', 'cambios'])} en ${SECTIONS[c].name}`
-          : `${n} en ${SECTIONS[c].name}`;
-      });
-
-    const alertsToday = alerts.filter(
-      (a) => a.fecha && localDayKey(new Date(a.fecha)) === todayKey
-    ).length;
-
-    const parts: string[] = [];
-    if (used.length) parts.push(`usaste ${joinSpanish(used)}`);
-    if (changed.length) parts.push(`hiciste ${joinSpanish(changed)}`);
-    const todayText = parts.length
-      ? `Hoy ${parts.join(', ')}.`
-      : 'Hoy no usaste ninguna sección.';
-    const alertsText = alertsToday
-      ? `Tienes ${plural(alertsToday, ['alerta', 'alertas'])} hoy.`
-      : 'No tienes alertas hoy.';
-
-    void speakAnnouncement(`${todayText} ${alertsText}`);
+    void speakAnnouncement(textoPantalla);
   };
 
   return (
@@ -220,7 +313,7 @@ export const HistoryScreen: React.FC = () => {
       <ScreenHeader
         title="Historial"
         onSpeak={handleReadSummary}
-        speakLabel="Leer en voz alta el resumen de hoy"
+        speakLabel="Leer en voz alta el resumen de hoy y tus registros"
       />
 
       <div className="px-5 py-5 space-y-5">
