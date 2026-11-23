@@ -6,8 +6,10 @@ import type { RecognizedIntent } from './VoiceIntentRouter';
 // Cross-browser SpeechRecognition type definition
 type SpeechRecognitionInstance = any;
 
+/** Palabra de activación de los comandos de voz: fija, ya no se configura en Ajustes. */
+export const PALABRA_ACTIVACION = 'Asistente';
+
 export interface VoiceEngineConfig {
-  wakeWord?: string;
   speechRate?: number; // 0.8 to 2.0
   lang?: string;
 }
@@ -30,7 +32,7 @@ export class VoiceEngine {
   private listeningPausedBySpeech = false;
 
   constructor(config?: VoiceEngineConfig) {
-    this.router = new VoiceIntentRouter(config?.wakeWord || 'asistente');
+    this.router = new VoiceIntentRouter(PALABRA_ACTIVACION);
     if (config?.speechRate) this.speechRate = config.speechRate;
     if (config?.lang) this.lang = config.lang;
 
@@ -304,14 +306,6 @@ export class VoiceEngine {
 
   public setOnTranscript(cb: (text: string, isFinal: boolean) => void): void {
     this.onTranscriptListener = cb;
-  }
-
-  public setWakeWord(word: string): void {
-    this.router.setWakeWord(word);
-  }
-
-  public getWakeWord(): string {
-    return this.router.getWakeWord();
   }
 
   public setSpeechRate(rate: number): void {

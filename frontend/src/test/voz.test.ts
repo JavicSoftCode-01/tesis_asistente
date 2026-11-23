@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizar, coincide, similitud } from '../services/voz';
+import { normalizar, coincide, similitud, esComandoCancelar } from '../services/voz';
 
 describe('servicio de voz: normalizar', () => {
   it('quita mayúsculas, tildes y signos', () => {
@@ -58,5 +58,18 @@ describe('servicio de voz: coincide', () => {
     expect(coincide('leer texto', ['repetir', 'repite'])).toBe(false);
     expect(coincide('hola', ['emergencia'])).toBe(false);
     expect(coincide('', ['emergencia'])).toBe(false);
+  });
+});
+
+describe('servicio de voz: esComandoCancelar', () => {
+  it('acepta "cancelar" y sus variantes sin importar mayúsculas ni tildes', () => {
+    for (const t of ['cancelar', 'Cancela', 'CANCELADO', 'cancelar alerta', 'por favor cancélalo', 'Cancelen']) {
+      expect(esComandoCancelar(t)).toBe(true);
+    }
+  });
+  it('no confunde otras palabras', () => {
+    for (const t of ['', 'canela', 'ayuda', 'me caí', 'sí, envía la alerta']) {
+      expect(esComandoCancelar(t)).toBe(false);
+    }
   });
 });

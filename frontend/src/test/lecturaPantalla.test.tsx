@@ -6,12 +6,17 @@ import { globalVoiceEngine, VoiceEngine } from '../core/voice/VoiceEngine';
 import {
   getTextoAjustes,
   getTextoContactos,
-  getTextoInicio,
+  getTextoTutorialInicio,
+  PREGUNTA_INICIO,
 } from '../core/voice/textosPantalla';
 import type { EmergencyContact } from '../context/AppContext';
 
-const Pantalla: React.FC<{ texto: string; listo?: boolean }> = ({ texto, listo }) => {
-  useLecturaAutomatica(texto, listo);
+const Pantalla: React.FC<{ texto: string; listo?: boolean; clave?: string }> = ({
+  texto,
+  listo,
+  clave,
+}) => {
+  useLecturaAutomatica(texto, listo, clave);
   return null;
 };
 
@@ -99,6 +104,52 @@ describe('useLecturaAutomatica', () => {
   });
 });
 
+describe('useLecturaAutomatica con clave (pestañas)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setUserActivation(true);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    setUserActivation(undefined);
+  });
+
+  it('al cambiar la clave corta la voz y lee el texto nuevo; sin cambio no repite', async () => {
+    const spy = vi.spyOn(globalVoiceEngine, 'speakWithResult').mockResolvedValue('ok');
+    const stop = vi.spyOn(globalVoiceEngine, 'stopSpeaking').mockImplementation(() => {});
+    const { rerender } = render(<Pantalla texto="Leer texto" clave="text" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).toHaveBeenLastCalledWith('Leer texto');
+
+    // Mismo texto/clave en un re-render: no vuelve a leer
+    rerender(<Pantalla texto="Leer texto" clave="text" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    rerender(<Pantalla texto="Describir objeto" clave="object" />);
+    expect(stop).toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenLastCalledWith('Describir objeto');
+  });
+
+  it('no lee un texto vacío', async () => {
+    const spy = vi.spyOn(globalVoiceEngine, 'speakWithResult').mockResolvedValue('ok');
+    render(<Pantalla texto="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
 describe('VoiceEngine: la escucha se pausa mientras la app habla', () => {
   it('detiene el reconocimiento al hablar y lo reanuda al terminar', async () => {
     const engine = new VoiceEngine();
@@ -132,18 +183,19 @@ describe('VoiceEngine: la escucha se pausa mientras la app habla', () => {
 });
 
 describe('Textos de pantalla', () => {
-  it('Inicio: saludo, opciones y menú, sin estado ni palabra de activación', () => {
-    const t = getTextoInicio({ userName: 'Ana' });
+  it('Tutorial de Inicio: saludo, opciones y menú inferior, sin "En línea"', () => {
+    const t = getTextoTutorialInicio({ userName: 'Ana' });
     expect(t).toContain('Hola, Ana');
-    expect(t).toContain('¿Qué quieres hacer?');
+    expect(t).toContain(PREGUNTA_INICIO);
     expect(t.toLowerCase()).not.toContain('en línea');
     expect(t).not.toContain('Di «');
     expect(t).not.toContain('activación');
     for (const o of ['Detección de objetos', 'Escáner visual', 'Práctica de voz', 'SOS']) {
       expect(t).toContain(o);
     }
-    expect(t).toContain('Inicio, Historial, Contactos y Ajustes');
-    expect(t).toContain('Estás en Inicio');
+    for (const s of ['Inicio:', 'Historial:', 'Contactos:', 'Ajustes:']) {
+      expect(t).toContain(s);
+    }
   });
 
   it('Contactos: detalle de cada contacto y opción de agregar', () => {
@@ -169,15 +221,17 @@ describe('Textos de pantalla', () => {
   it('Ajustes: incluye Comentarios y Cerrar sesión', () => {
     const t = getTextoAjustes({
       velocidad: '1.2x',
-      wakeWord: 'Asistente',
       vibrateEnabled: true,
-      seccionComentario: 'Historial',
       maxCaracteresComentario: 1000,
     });
+    // Comentarios: texto fijo, sin mencionar secciones
+    expect(t).toContain(
+      'Enviar comentario. Puedes escribirnos tu opinión sobre cualquier parte de la app, lo que podemos mejorar o lo que te funciona bien. Escribe tu comentario de hasta 1000 caracteres y presiona Enviar comentario.'
+    );
+    expect(t).not.toMatch(/sección|General|seleccionada/i);
     expect(t).toContain('Velocidad de voz en 1.2x');
+    expect(t).not.toContain('activación');
     expect(t).toContain('Vibración activada');
-    expect(t).toContain('sección Historial');
-    expect(t).toContain('1000 caracteres');
     expect(t).toContain('Enviar comentario');
     expect(t).toContain('Cerrar sesión');
   });

@@ -280,12 +280,13 @@ export function activarReporteDeErrores() {
 // Comentarios del usuario (Ajustes)
 // ---------------------------------------------------------------
 
-export async function enviarComentario(texto: string, seccion?: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+/** El backend acepta `seccion` opcional; la app ya no la envía (el comentario queda sin sección). */
+export async function enviarComentario(texto: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
   if (!leerToken()) {
     return { ok: false, mensaje: 'Inicia sesión con conexión a internet para enviar tu comentario.' };
   }
   try {
-    const res = await peticion('/api/comentarios', { method: 'POST', body: JSON.stringify({ texto, seccion }) });
+    const res = await peticion('/api/comentarios', { method: 'POST', body: JSON.stringify({ texto }) });
     if (res.ok) return { ok: true };
     const datos = await res.json().catch(() => ({}));
     if (res.status === 401) return { ok: false, mensaje: 'Tu sesión expiró. Vuelve a iniciar sesión.' };

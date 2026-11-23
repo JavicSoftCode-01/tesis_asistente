@@ -8,33 +8,13 @@ import { MessageSquare, Send, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { enviarComentario } from '../core/backend/sesionBackend';
 
-const SECCIONES = [
-  'General',
-  'Detección de objetos',
-  'Escáner visual',
-  'Práctica de voz',
-  'Historial',
-  'Contactos',
-  'Alerta SOS',
-] as const;
-
-export type SeccionComentario = (typeof SECCIONES)[number];
-/** Sección seleccionada al abrir el formulario. */
-export const SECCION_COMENTARIO_INICIAL: SeccionComentario = 'General';
-
 const MIN = 3;
 export const MAX_CARACTERES_COMENTARIO = 1000;
 const MAX = MAX_CARACTERES_COMENTARIO;
 
-interface ComentarioFormProps {
-  /** Avisa la sección elegida (Ajustes la usa para leerla en voz alta). */
-  onSeccionChange?: (seccion: SeccionComentario) => void;
-}
-
-export const ComentarioForm: React.FC<ComentarioFormProps> = ({ onSeccionChange }) => {
+export const ComentarioForm: React.FC = () => {
   const { speakAnnouncement, triggerFieldFeedback } = useApp();
   const [texto, setTexto] = useState('');
-  const [seccion, setSeccion] = useState<SeccionComentario>(SECCION_COMENTARIO_INICIAL);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +32,7 @@ export const ComentarioForm: React.FC<ComentarioFormProps> = ({ onSeccionChange 
     }
     setError(null);
     setEnviando(true);
-    const r = await enviarComentario(limpio, seccion === 'General' ? undefined : seccion);
+    const r = await enviarComentario(limpio);
     setEnviando(false);
     if (r.ok) {
       setTexto('');
@@ -85,29 +65,6 @@ export const ComentarioForm: React.FC<ComentarioFormProps> = ({ onSeccionChange 
       </div>
 
       <form onSubmit={enviar} className="space-y-3" noValidate>
-        <div className="space-y-1.5">
-          <label htmlFor="comentario-seccion" className="block text-sm font-bold text-[#1C2B38]">
-            Sección
-          </label>
-          <select
-            id="comentario-seccion"
-            value={seccion}
-            onChange={(e) => {
-              const nueva = e.target.value as SeccionComentario;
-              setSeccion(nueva);
-              onSeccionChange?.(nueva);
-            }}
-            onFocus={() => triggerFieldFeedback('Sección del comentario')}
-            className="w-full bg-[#F6F4EC] border border-[#D8D2C2] rounded-xl px-3 py-2.5 text-sm font-bold text-[#1C2B38] touch-target cursor-pointer"
-          >
-            {SECCIONES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div className="space-y-1.5">
           <label htmlFor="comentario-texto" className="block text-sm font-bold text-[#1C2B38]">
             Tu comentario

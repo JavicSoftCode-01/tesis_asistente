@@ -9,6 +9,9 @@
  *   primer toque o tecla del usuario en cualquier parte de la página.
  * - Usa la velocidad de Ajustes (la aplica globalVoiceEngine) y pausa la escucha de la
  *   palabra de activación mientras habla (también lo hace globalVoiceEngine).
+ * - `clave` (opcional): si cambia (p. ej. la pestaña activa), corta la voz en curso y vuelve
+ *   a leer el texto nuevo. Sin `clave`, se lee solo al entrar.
+ * - Un texto vacío no se lee (sirve para omitir la lectura en un estado concreto).
  */
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
@@ -16,6 +19,10 @@ import { globalVoiceEngine } from './VoiceEngine';
 
 /** Pausa antes de leer: deja terminar la navegación y que los datos se asienten. */
 const ESPERA_ANTES_DE_LEER_MS = 450;
+/** Pausa antes de releer cuando cambia la `clave` (la pantalla ya está asentada). */
+const ESPERA_ANTES_DE_RELEER_MS = 150;
+/** Marca de "todavía no se leyó nada en esta visita". */
+const SIN_LEER = Symbol('sin-leer');
 /** Si los datos no terminan de cargar en este tiempo, se lee lo que haya. */
 const ESPERA_MAXIMA_DATOS_MS = 5000;
 /** Eventos que el navegador cuenta como interacción que habilita la voz. */
@@ -29,9 +36,14 @@ function faltaInteraccion(): boolean {
   return ua ? !ua.hasBeenActive : false;
 }
 
-export function useLecturaAutomatica(texto: string, listo = true): void {
+export function useLecturaAutomatica(
+  texto: string,
+  listo = true,
+  clave?: string | number
+): void {
   const textoRef = useRef(texto);
-  const yaLeidoRef = useRef(false);
+  /** Clave de la última lectura hecha (SIN_LEER al entrar). */
+  const claveLeidaRef = useRef<string | number | undefined | typeof SIN_LEER>(SIN_LEER);
   const [tiempoAgotado, setTiempoAgotado] = useState(false);
 
   useEffect(() => {
@@ -48,7 +60,10 @@ export function useLecturaAutomatica(texto: string, listo = true): void {
   const puedeLeer = listo || tiempoAgotado;
 
   useEffect(() => {
-    if (!puedeLeer || yaLeidoRef.current) return;
+    if (!puedeLeer || Object.is(claveLeidaRef.current, clave)) return;
+    const esRelectura = claveLeidaRef.current !== SIN_LEER;
+    // Cambió la clave (otra pestaña): cortar lo que se esté diciendo antes de leer lo nuevo
+    if (esRelectura) globalVoiceEngine.stopSpeaking();
     let activo = true;
     let quitarEscuchas: (() => void) | null = null;
 
@@ -72,22 +87,23 @@ export function useLecturaAutomatica(texto: string, listo = true): void {
     // El temporizador también evita la doble lectura de StrictMode: el montaje de prueba
     // se desmonta antes de que venza y solo el montaje definitivo llega a leer.
     const timer = setTimeout(async () => {
-      if (!activo || yaLeidoRef.current) return;
-      yaLeidoRef.current = true;
+      if (!activo || Object.is(claveLeidaRef.current, clave)) return;
+      claveLeidaRef.current = clave;
+      if (!textoRef.current.trim()) return;
       if (faltaInteraccion()) {
         leerEnPrimeraInteraccion();
         return;
       }
       const resultado = await globalVoiceEngine.speakWithResult(textoRef.current);
       if (activo && resultado === 'bloqueado') leerEnPrimeraInteraccion();
-    }, ESPERA_ANTES_DE_LEER_MS);
+    }, esRelectura ? ESPERA_ANTES_DE_RELEER_MS : ESPERA_ANTES_DE_LEER_MS);
 
     return () => {
       activo = false;
       clearTimeout(timer);
       quitarEscuchas?.();
     };
-  }, [puedeLeer]);
+  }, [puedeLeer, clave]);
 
   // Al salir de la pantalla: cortar la lectura en curso (automática o de la bocina)
   // antes de que la pantalla nueva empiece la suya.

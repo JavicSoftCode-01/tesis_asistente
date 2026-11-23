@@ -1,6 +1,7 @@
 import React from 'react';
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProvider } from '../context/AppContext';
 import { HomeScreen } from '../pages/HomeScreen';
@@ -41,7 +42,31 @@ describe('Frontend UI Components (L2 Tests)', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders SettingsScreen with speech rate and editable wake word', () => {
+  it('HomeScreen: botón "Tutorial" con nombre accesible exacto, único, y sin «Di Asistente»', () => {
+    const speak = vi.spyOn(globalVoiceEngine, 'speak').mockResolvedValue();
+    const stop = vi.spyOn(globalVoiceEngine, 'stopSpeaking').mockImplementation(() => {});
+    localStorage.setItem('asistente_user_name', 'Melanie');
+    render(
+      <AppProvider>
+        <MemoryRouter>
+          <HomeScreen />
+        </MemoryRouter>
+      </AppProvider>
+    );
+
+    const tutorial = screen.getByRole('button', { name: 'Tutorial' });
+    expect(tutorial.tagName).toBe('BUTTON');
+    expect(screen.getAllByText(/Tutorial/i)).toHaveLength(1);
+    expect(screen.queryByText(/Di «/)).not.toBeInTheDocument();
+
+    fireEvent.click(tutorial);
+    expect(speak).toHaveBeenCalledWith(expect.stringContaining('Hola, Melanie'));
+    fireEvent.click(tutorial);
+    expect(stop).toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('renders SettingsScreen with speech rate and without wake word', () => {
     render(
       <AppProvider>
         <MemoryRouter>
@@ -52,7 +77,8 @@ describe('Frontend UI Components (L2 Tests)', () => {
 
     expect(screen.getByText(/Ajustes/i)).toBeInTheDocument();
     expect(screen.getByText(/Velocidad de voz/i)).toBeInTheDocument();
-    expect(screen.getByText(/Palabra de activación/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Palabra de activación/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument();
     expect(screen.getByText(/Vibrar con cada aviso/i)).toBeInTheDocument();
     expect(screen.getByText(/Cerrar sesión/i)).toBeInTheDocument();
   });
