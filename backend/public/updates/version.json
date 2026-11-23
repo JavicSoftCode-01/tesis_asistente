@@ -1,8 +1,8 @@
 {
-  "version": "1.0.66",
+  "version": "1.0.67",
   "apkUrl": "https://pilot-generations-vacation-pursuit.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.66",
-  "updatedAt": "2026-11-23T02:08:23.653Z",
+  "changelog": "Actualización requerida v1.0.67",
+  "updatedAt": "2026-11-23T04:59:05.207Z",
   "mandatory": true,
   "localModel": {
     "modelId": "mlkit-dual-bundled-v2",
