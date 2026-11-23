@@ -10,6 +10,16 @@ import {
   getCurrentGpsCoordinates,
   type SosDispatchResponse,
 } from '../core/api/sosApi';
+import { escucharContinuo, esComandoCancelar, pedirPermisoMicrofono } from '../services/voz';
+
+/** Idioma del reconocimiento de "Cancelar" (el mismo que usa Práctica de voz). */
+const IDIOMA_CANCELAR = 'es-ES';
+/** Tope de espera a que termine de decir "Alerta cancelada" antes de volver a Inicio. */
+const TOPE_AVISO_CANCELADA_MS = 4000;
+const AVISO_MIC_NO_DISPONIBLE =
+  'Micrófono no disponible. Para cancelar, presiona dos veces subir volumen.';
+
+type EstadoMicrofono = 'preparando' | 'activo' | 'no-disponible';
 
 export const SendingAlertScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -29,7 +39,8 @@ export const SendingAlertScreen: React.FC = () => {
 
   const [countdown, setCountdown] = useState(10);
   const [countdownReady, setCountdownReady] = useState(isNativeFallAlarm);
-  const [micActive, setMicActive] = useState(false);
+  const [micEstado, setMicEstado] = useState<EstadoMicrofono>('preparando');
+  const micActive = micEstado === 'activo';
   const [isCancelled, setIsCancelled] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
   const [currentTime, setCurrentTime] = useState('');
@@ -45,6 +56,14 @@ export const SendingAlertScreen: React.FC = () => {
   const dispatchedRef = useRef(false);
   const volumeUpTimestampsRef = useRef<number[]>([]);
   const cancelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Detiene la escucha de "Cancelar" y libera el micrófono (null si no está escuchando). */
+  const detenerMicRef = useRef<(() => Promise<void>) | null>(null);
+
+  const liberarMicrofono = useCallback(() => {
+    const detener = detenerMicRef.current;
+    detenerMicRef.current = null;
+    if (detener) void detener();
+  }, []);
 
   const activeContacts = contacts.filter((c) => !c.isDeleted);
   const hasContacts = activeContacts.length > 0;
@@ -59,42 +78,70 @@ export const SendingAlertScreen: React.FC = () => {
     return () => {
       isMountedRef.current = false;
       if (cancelTimerRef.current) clearTimeout(cancelTimerRef.current);
-      globalVoiceEngine.stopListening();
+      liberarMicrofono();
       globalVoiceEngine.stopSpeaking();
     };
-  }, []);
+  }, [liberarMicrofono]);
 
   const handleCancel = useCallback(() => {
     if (isCancelledRef.current || dispatchedRef.current) return;
     isCancelledRef.current = true;
     setIsCancelled(true);
-    setMicActive(false);
+    setMicEstado('preparando');
 
-    globalVoiceEngine.stopListening();
+    // Primero se cierra el micrófono (no envía nada) y luego se avisa por voz
+    liberarMicrofono();
     globalVoiceEngine.stopSpeaking();
 
     if (Capacitor.isNativePlatform()) {
       void HardwareControls.stopFallAlarm().catch(() => {});
     }
 
-    void globalVoiceEngine.speak('Alerta cancelada. Volviendo al inicio.');
-    cancelTimerRef.current = setTimeout(() => {
-      if (isMountedRef.current) {
-        navigate('/inicio');
-      }
-    }, 900);
-  }, [navigate]);
+    // Se vuelve a Inicio cuando termina de decir "Alerta cancelada" (al salir se corta la voz);
+    // el tope evita quedarse aquí si el TTS no avisa que terminó.
+    let yaVolvio = false;
+    const volverAlInicio = () => {
+      if (yaVolvio) return;
+      yaVolvio = true;
+      if (cancelTimerRef.current) clearTimeout(cancelTimerRef.current);
+      if (isMountedRef.current) navigate('/inicio');
+    };
+    cancelTimerRef.current = setTimeout(volverAlInicio, TOPE_AVISO_CANCELADA_MS);
+    void globalVoiceEngine.speak('Alerta cancelada.').then(volverAlInicio);
+  }, [liberarMicrofono, navigate]);
 
   // Secuencia limpia sin eco acústico:
   // 1) Habla primero (micrófono apagado) -> 2) Pitido 880Hz + Vibración -> 3) Enciende micrófono y arranca 10s reales
   useEffect(() => {
     let active = true;
+    const sigueLaCuenta = () =>
+      active && isMountedRef.current && !isCancelledRef.current && !dispatchedRef.current;
 
-    const handleIntent = (recognized: any) => {
-      if (!active || isCancelledRef.current || dispatchedRef.current) return;
-      if (recognized.intent === 'CANCELAR') {
-        handleCancel();
+    const avisarMicNoDisponible = () => {
+      setMicEstado('no-disponible');
+      void globalVoiceEngine.speak(AVISO_MIC_NO_DISPONIBLE);
+    };
+
+    // Escucha "Cancelar" durante toda la cuenta regresiva con el mismo reconocedor nativo que
+    // Práctica de voz (@capacitor-community/speech-recognition). Reabre el micrófono si se corta.
+    const iniciarEscuchaCancelar = async () => {
+      const permiso = await pedirPermisoMicrofono();
+      if (!sigueLaCuenta()) return;
+      if (permiso !== 'concedido') {
+        avisarMicNoDisponible();
+        return;
       }
+      setMicEstado('activo');
+      detenerMicRef.current = escucharContinuo({
+        idioma: IDIOMA_CANCELAR,
+        alEscuchar: (texto) => {
+          if (sigueLaCuenta() && esComandoCancelar(texto)) handleCancel();
+        },
+        alFallar: () => {
+          detenerMicRef.current = null;
+          if (sigueLaCuenta()) avisarMicNoDisponible();
+        },
+      });
     };
 
     const initVoicePromptThenMic = async () => {
@@ -115,9 +162,9 @@ export const SendingAlertScreen: React.FC = () => {
         if (!active || isCancelledRef.current || !isMountedRef.current) return;
       }
 
+      // El micrófono se abre recién después del pitido, para no captar la voz de la app
       setCountdownReady(true);
-      setMicActive(true);
-      globalVoiceEngine.startListening(handleIntent);
+      void iniciarEscuchaCancelar();
     };
 
     void initVoicePromptThenMic();
@@ -136,7 +183,7 @@ export const SendingAlertScreen: React.FC = () => {
 
     return () => {
       active = false;
-      globalVoiceEngine.stopListening();
+      liberarMicrofono();
       unsubVol();
     };
     // Solo corre al entrar/cambiar modo; nunca se re-dispara al cancelar
@@ -155,7 +202,7 @@ export const SendingAlertScreen: React.FC = () => {
     const onDispatched = (e: Event) => {
       if (dispatchedRef.current || isCancelledRef.current) return;
       dispatchedRef.current = true;
-      globalVoiceEngine.stopListening();
+      liberarMicrofono();
       const detail = (e as CustomEvent<SosDispatchResponse>).detail;
       addAlertRecord(
         detail?.latitud && detail?.longitud
@@ -184,7 +231,7 @@ export const SendingAlertScreen: React.FC = () => {
       if (!alreadyDispatched && !dispatchedRef.current && !isCancelledRef.current) {
         isCancelledRef.current = true;
         setIsCancelled(true);
-        globalVoiceEngine.stopListening();
+        liberarMicrofono();
         navigate('/inicio');
       }
     };
@@ -197,7 +244,7 @@ export const SendingAlertScreen: React.FC = () => {
       window.removeEventListener('nativeFallDispatched', onDispatched);
       window.removeEventListener('nativeFallAlarmStopped', onStopped);
     };
-  }, [addAlertRecord, gps, isNativeFallAlarm, navigate]);
+  }, [addAlertRecord, gps, isNativeFallAlarm, liberarMicrofono, navigate]);
 
   // Temporizador de 10s reales (inicia después del pitido y vibración)
   useEffect(() => {
@@ -205,8 +252,9 @@ export const SendingAlertScreen: React.FC = () => {
 
     if (countdown <= 0) {
       if (dispatchedRef.current || isCancelledRef.current) return;
+      // Llegó a 0 sin cancelación: cerrar el micrófono y enviar la alerta
       dispatchedRef.current = true;
-      globalVoiceEngine.stopListening();
+      liberarMicrofono();
 
       const executeDispatch = async () => {
         setIsDispatching(true);
@@ -277,6 +325,7 @@ export const SendingAlertScreen: React.FC = () => {
     isCancelled,
     isDispatching,
     isNativeFallAlarm,
+    liberarMicrofono,
     motivo,
     navigate,
     speakAnnouncement,
@@ -315,6 +364,8 @@ export const SendingAlertScreen: React.FC = () => {
             {micActive && <Mic className="w-3.5 h-3.5 text-[#D94834] animate-pulse" />}
             {micActive
               ? 'Micrófono activo: di «Cancelar», pulsa 2x Subir Volumen o toca el botón'
+              : micEstado === 'no-disponible'
+              ? 'Micrófono no disponible: pulsa 2x Subir Volumen o toca el botón'
               : 'Preparando micrófono tras el pitido...'}
           </p>
         </div>

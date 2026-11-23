@@ -10,8 +10,12 @@ import {
 } from '../core/voice/textosPantalla';
 import type { EmergencyContact } from '../context/AppContext';
 
-const Pantalla: React.FC<{ texto: string; listo?: boolean }> = ({ texto, listo }) => {
-  useLecturaAutomatica(texto, listo);
+const Pantalla: React.FC<{ texto: string; listo?: boolean; clave?: string }> = ({
+  texto,
+  listo,
+  clave,
+}) => {
+  useLecturaAutomatica(texto, listo, clave);
   return null;
 };
 
@@ -96,6 +100,52 @@ describe('useLecturaAutomatica', () => {
     });
     fireEvent.keyDown(document.body, { key: 'Enter' });
     expect(speak).toHaveBeenCalledWith('Historial');
+  });
+});
+
+describe('useLecturaAutomatica con clave (pestañas)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setUserActivation(true);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    setUserActivation(undefined);
+  });
+
+  it('al cambiar la clave corta la voz y lee el texto nuevo; sin cambio no repite', async () => {
+    const spy = vi.spyOn(globalVoiceEngine, 'speakWithResult').mockResolvedValue('ok');
+    const stop = vi.spyOn(globalVoiceEngine, 'stopSpeaking').mockImplementation(() => {});
+    const { rerender } = render(<Pantalla texto="Leer texto" clave="text" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).toHaveBeenLastCalledWith('Leer texto');
+
+    // Mismo texto/clave en un re-render: no vuelve a leer
+    rerender(<Pantalla texto="Leer texto" clave="text" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    rerender(<Pantalla texto="Describir objeto" clave="object" />);
+    expect(stop).toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenLastCalledWith('Describir objeto');
+  });
+
+  it('no lee un texto vacío', async () => {
+    const spy = vi.spyOn(globalVoiceEngine, 'speakWithResult').mockResolvedValue('ok');
+    render(<Pantalla texto="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(spy).not.toHaveBeenCalled();
   });
 });
 

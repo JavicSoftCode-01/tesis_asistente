@@ -357,6 +357,200 @@ export async function detenerEscucha(): Promise<void> {
   await reiniciarReconocedor();
 }
 
+// ──────────────────────── Escucha continua ────────────────────────
+
+export interface OpcionesEscuchaContinua {
+  /** Idioma del reconocedor. Por defecto "es-ES". */
+  idioma?: string;
+  /** Cada texto reconocido, parcial o final (puede repetirse; la pantalla decide qué hacer). */
+  alEscuchar: (texto: string) => void;
+  /** El micrófono no se pudo abrir de forma repetida (error fatal): la escucha se detuvo. */
+  alFallar?: (codigos: string[]) => void;
+}
+
+/** Cada cuánto se revisa si Android cerró el reconocedor por su cuenta. */
+const REVISION_SESION_MS = 500;
+/** Tras cerrarse la sesión, margen para que llegue el resultado final antes de reabrir. */
+const ESPERA_RESULTADO_FINAL_MS = 700;
+/** Una sesión que termina antes de esto se cuenta como fallo al abrir el micrófono. */
+const SESION_MINIMA_MS = 700;
+/** Fallos seguidos al abrir el micrófono que se consideran fatales. */
+const MAX_FALLOS_SEGUIDOS = 4;
+
+/**
+ * Mantiene el micrófono escuchando hasta que se llame a la función devuelta.
+ * - Android: plugin con partialResults (start() resuelve al instante y todo, parcial y final,
+ *   llega por el evento "partialResults"). El plugin no avisa del fin por silencio o error,
+ *   así que se revisa isListening(): cuando Android cierra la sesión se reabre el micrófono.
+ * - Navegador: Web Speech API (solo para probar en PC) con continuous + interimResults.
+ * - Reintenta solo los cortes no fatales; tras varios fallos seguidos llama a alFallar.
+ * Devuelve una función que detiene la escucha y libera el micrófono.
+ */
+export function escucharContinuo(opciones: OpcionesEscuchaContinua): () => Promise<void> {
+  const idioma = opciones.idioma ?? 'es-ES';
+  let activo = true;
+
+  // Solo una escucha a la vez: corta cualquier otra y evita que una vieja libere esta
+  cancelarEscuchaActual?.();
+  cancelado = false;
+  const mia = ++generacion;
+  /** Liberar el reconocedor solo si ninguna escucha posterior lo tomó. */
+  const liberar = async () => {
+    if (mia === generacion) await reiniciarReconocedor();
+  };
+
+  const detener = async () => {
+    if (!activo) return;
+    activo = false;
+    if (cancelarEscuchaActual === detenerSinEsperar) cancelarEscuchaActual = null;
+    await liberar();
+  };
+  const detenerSinEsperar = () => {
+    void detener();
+  };
+  cancelarEscuchaActual = detenerSinEsperar;
+
+  const sigue = () => activo;
+  const fallar = (codigos: string[]) => {
+    if (!activo) return;
+    console.log(LOG, 'escucha continua: micrófono no disponible', codigos);
+    void detener();
+    opciones.alFallar?.(codigos);
+  };
+
+  if (Capacitor.isNativePlatform()) {
+    // Si se detuvo mientras se abría el micrófono, dejarlo cerrado al salir del bucle
+    void bucleNativo(idioma, opciones.alEscuchar, sigue, fallar).finally(() => {
+      if (!activo) void liberar();
+    });
+  } else {
+    bucleWeb(idioma, opciones.alEscuchar, sigue, fallar);
+  }
+
+  return detener;
+}
+
+async function bucleNativo(
+  idioma: string,
+  alEscuchar: (texto: string) => void,
+  sigue: () => boolean,
+  fallar: (codigos: string[]) => void
+): Promise<void> {
+  const errores: string[] = [];
+  let fallosSeguidos = 0;
+
+  while (sigue()) {
+    await reiniciarReconocedor();
+    if (!sigue()) return;
+
+    let handle: PluginListenerHandle | undefined;
+    const inicio = Date.now();
+    try {
+      handle = await SpeechRecognition.addListener('partialResults', (data) => {
+        if (!sigue()) return;
+        for (const t of data?.matches ?? []) if (t?.trim()) alEscuchar(t.trim());
+      });
+      if (!sigue()) return;
+      console.log(LOG, `escucha continua: abriendo micrófono (${idioma})`);
+      await SpeechRecognition.start({
+        language: idioma,
+        maxResults: 5,
+        popup: false,
+        partialResults: true,
+      });
+      if (!sigue()) return;
+
+      // Esperar a que Android cierre la sesión (fin de frase, silencio o error no fatal)
+      while (sigue()) {
+        await esperar(REVISION_SESION_MS);
+        const r = await conLimite(SpeechRecognition.isListening(), 300);
+        if (r && !r.listening) break;
+      }
+      if (!sigue()) return;
+      // El resultado final llega justo después de cerrarse la sesión
+      await esperar(ESPERA_RESULTADO_FINAL_MS);
+
+      if (Date.now() - inicio < SESION_MINIMA_MS + ESPERA_RESULTADO_FINAL_MS + REVISION_SESION_MS) {
+        fallosSeguidos++;
+        errores.push('sesion-corta');
+      } else {
+        fallosSeguidos = 0;
+      }
+    } catch (e) {
+      const codigo = String((e as any)?.message ?? e ?? 'desconocido');
+      console.log(LOG, 'escucha continua: falló al abrir el micrófono:', codigo);
+      errores.push(codigo);
+      fallosSeguidos++;
+    } finally {
+      handle?.remove().catch(() => {});
+    }
+
+    if (fallosSeguidos >= MAX_FALLOS_SEGUIDOS) {
+      fallar(errores.slice(-MAX_FALLOS_SEGUIDOS));
+      return;
+    }
+    if (fallosSeguidos > 0) await esperar(ESPERA_REINTENTO_MS);
+  }
+}
+
+function bucleWeb(
+  idioma: string,
+  alEscuchar: (texto: string) => void,
+  sigue: () => boolean,
+  fallar: (codigos: string[]) => void
+): void {
+  const Rec = obtenerWebRecognition();
+  if (!Rec) {
+    fallar(['no-disponible']);
+    return;
+  }
+  const FATALES = ['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'];
+  let fallosSeguidos = 0;
+
+  const abrir = () => {
+    if (!sigue()) return;
+    const rec = new Rec();
+    webRecActual = rec;
+    rec.lang = idioma;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    rec.onaudiostart = () => {
+      fallosSeguidos = 0;
+    };
+    rec.onresult = (event: any) => {
+      if (!sigue()) return;
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        for (let j = 0; j < res.length; j++) {
+          const t = String(res[j]?.transcript ?? '').trim();
+          if (t) alEscuchar(t);
+        }
+      }
+    };
+    rec.onerror = (ev: any) => {
+      const codigo = String(ev?.error ?? 'desconocido');
+      if (FATALES.includes(codigo)) fallar([codigo]);
+      // El resto (no-speech, network, aborted…) termina en onend y se reabre
+    };
+    rec.onend = () => {
+      if (webRecActual === rec) webRecActual = null;
+      if (!sigue()) return;
+      if (++fallosSeguidos >= MAX_FALLOS_SEGUIDOS * 2) {
+        fallar(['reinicios-seguidos']);
+        return;
+      }
+      setTimeout(abrir, 250);
+    };
+    try {
+      rec.start();
+    } catch (e) {
+      fallar([String((e as any)?.message ?? e)]);
+    }
+  };
+  abrir();
+}
+
 // ─────────────────────────── Comparación ──────────────────────────
 
 /** Minúsculas, sin tildes, sin signos y con espacios simples. */
@@ -368,6 +562,17 @@ export function normalizar(texto: string): string {
     .replace(/[^a-z0-9ñ\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * ¿El texto contiene la orden "cancelar"? Acepta sus variantes ("cancela", "cancelado",
+ * "cancelar alerta", "cancelen"…) sin importar mayúsculas ni tildes: basta una palabra
+ * que empiece por "cancel".
+ */
+export function esComandoCancelar(texto: string): boolean {
+  return normalizar(texto)
+    .split(' ')
+    .some((palabra) => palabra.startsWith('cancel'));
 }
 
 function levenshtein(a: string, b: string): number {

@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { useRegistroSeccion } from '../core/backend/useRegistroSeccion';
 import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { useSessionTracker } from '../core/history/useSessionTracker';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 import {
   hablar,
   detenerVoz,
@@ -86,6 +87,7 @@ const COMANDOS: VoiceCommandItem[] = [
   },
 ];
 
+/** Explicación de la pantalla: se lee al entrar y con el botón de bocina de la cabecera. */
 const INSTRUCCIONES =
   'Práctica de voz. Prueba la voz y practica los comandos. ' +
   'Toca Probar en un comando, escucha la indicación y, cuando sientas la vibración, di el comando. ' +
@@ -106,6 +108,9 @@ export const VoicePracticeScreen: React.FC = () => {
   const { contar: contarComando } = useRegistroSeccion('PRACTICA_VOZ', 'comandos'); // CU16
   // Historial: una sesión mientras esta pantalla está abierta; cada "Probar" cuenta como comando
   const { countOperation } = useSessionTracker('PRACTICA_VOZ');
+
+  // Al entrar se leen las mismas instrucciones que el botón de bocina (una sola fuente: INSTRUCCIONES)
+  useLecturaAutomatica(INSTRUCCIONES);
 
   const [banner, setBanner] = useState<Banner | null>(null);
   const [activeTestingId, setActiveTestingId] = useState<string | null>(null);

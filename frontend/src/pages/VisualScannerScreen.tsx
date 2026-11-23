@@ -19,6 +19,7 @@ import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { fetchWithApiFallback } from '../config/api';
 import { useSessionTracker } from '../core/history/useSessionTracker';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 
 type ScannerTab = 'text' | 'object';
 type SpeechPlaybackStatus = 'idle' | 'playing' | 'paused' | 'completed';
@@ -620,6 +621,9 @@ export const VisualScannerScreen: React.FC = () => {
   }, [handleCaptureAndAnalyze]);
 
   const currentResult = activeTab === 'text' ? recognizedText : describedObject;
+  // Al entrar se lee el texto en negrita de la tarjeta de la pestaña activa; al cambiar de
+  // pestaña se corta la voz en curso y se lee el de la pestaña nueva (clave = pestaña).
+  useLecturaAutomatica(currentResult, true, activeTab);
 
   const handleTabSwitch = (nextTab: ScannerTab) => {
     if (nextTab !== activeTabRef.current) {

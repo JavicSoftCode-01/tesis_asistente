@@ -11,6 +11,7 @@ import { globalVoiceEngine } from '../core/voice/VoiceEngine';
 import { HardwareControls, subscribeToVolumeKeys } from '../core/hardware/HardwareControls';
 import { fetchWithApiFallback } from '../config/api';
 import { useSessionTracker } from '../core/history/useSessionTracker';
+import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 
 type SectorStatus = 'libre' | 'ocupado' | 'peligro';
 type RiskLevel = 'BAJO' | 'MEDIO' | 'ALTO';
@@ -622,6 +623,12 @@ export const ObjectDetectionScreen: React.FC = () => {
     }
   };
 
+  // Texto en negrita de la tarjeta INDICACIÓN (lo mismo que se muestra en pantalla)
+  const textoIndicacion = isOnline ? navigation.indicacion_hablada : 'No hay conexión a internet.';
+  // Al entrar se lee SOLO la indicación (sin la etiqueta de riesgo ni el resto de la pantalla).
+  // Sin internet no se lee: el aviso "No hay conexión a internet" ya lo dice en voz alta.
+  useLecturaAutomatica(isOnline ? textoIndicacion : '');
+
   const riskBadgeStyle =
     navigation.riesgo === 'ALTO'
       ? 'bg-red-100 text-[#DC2626] border-[#FCA5A5]'
@@ -787,7 +794,7 @@ export const ObjectDetectionScreen: React.FC = () => {
         </div>
 
         <p className="text-base font-bold text-[#1C2B38] leading-snug">
-          {isOnline ? navigation.indicacion_hablada : 'No hay conexión a internet.'}
+          {textoIndicacion}
         </p>
 
         <div className="flex items-center gap-2 text-xs font-semibold text-[#586B7B] pt-1">
