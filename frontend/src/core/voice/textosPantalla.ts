@@ -21,17 +21,23 @@ export function deletrearTelefono(telefono: string): string {
 
 // ───────────────────────────── Menú inferior ─────────────────────────────
 
-export const SECCIONES_MENU = ['Inicio', 'Historial', 'Contactos', 'Ajustes'] as const;
-export type SeccionMenu = (typeof SECCIONES_MENU)[number];
+/** Secciones del menú inferior, en el orden de la barra, con qué hay en cada una. */
+export const MENU_INFERIOR = [
+  { nombre: 'Inicio', descripcion: 'el menú principal con todas las opciones' },
+  { nombre: 'Historial', descripcion: 'el registro de tus actividades y alertas' },
+  { nombre: 'Contactos', descripcion: 'las personas que reciben tus alertas de emergencia' },
+  { nombre: 'Ajustes', descripcion: 'la velocidad de voz, la vibración y los comentarios' },
+] as const;
 
-export function getTextoMenuNavegacion(actual: SeccionMenu): string {
-  return (
-    `Menú inferior de navegación con cuatro opciones: ${unirEnEspanol([...SECCIONES_MENU])}. ` +
-    `Estás en ${actual}.`
-  );
+export function getTextoMenuNavegacion(): string {
+  const secciones = MENU_INFERIOR.map((s) => `${s.nombre}: ${s.descripcion}`);
+  return `Menú inferior de navegación con cuatro opciones. ${unirEnEspanol(secciones)}.`;
 }
 
 // ───────────────────────────────── Inicio ─────────────────────────────────
+
+/** Pregunta de Inicio: es el subtítulo visible y lo único que se lee al entrar. */
+export const PREGUNTA_INICIO = '¿Qué quieres hacer?';
 
 /** Opciones de la pantalla de Inicio (mismos títulos y descripciones que las tarjetas). */
 export const OPCIONES_INICIO = [
@@ -53,14 +59,14 @@ export const OPCIONES_INICIO = [
   },
 ] as const;
 
-/** Saludo, opciones y menú. "En línea" y "Di «…»" se ven en pantalla pero no se leen. */
-export function getTextoInicio({ userName }: { userName: string }): string {
+/** Tutorial de Inicio (botón "Tutorial"): saludo, opciones y menú inferior. "En línea" no se lee. */
+export function getTextoTutorialInicio({ userName }: { userName: string }): string {
   const opciones = OPCIONES_INICIO.map((o, i) => `Opción ${i + 1}: ${o.nombre}. ${o.descripcion}`);
   return [
     `Hola, ${userName || 'usuario'}.`,
-    `¿Qué quieres hacer? Tienes ${OPCIONES_INICIO.length} opciones.`,
+    `${PREGUNTA_INICIO} Tienes ${OPCIONES_INICIO.length} opciones.`,
     ...opciones,
-    getTextoMenuNavegacion('Inicio'),
+    getTextoMenuNavegacion(),
   ].join(' ');
 }
 
@@ -103,28 +109,21 @@ export function getTextoContactos(activos: EmergencyContact[]): string {
 
 export function getTextoAjustes({
   velocidad,
-  wakeWord,
   vibrateEnabled,
-  seccionComentario,
   maxCaracteresComentario,
 }: {
   /** Velocidad ya formateada, p. ej. "1.0x". */
   velocidad: string;
-  wakeWord: string;
   vibrateEnabled: boolean;
-  seccionComentario: string;
   maxCaracteresComentario: number;
 }): string {
   return [
     // Texto original del parlante (Voz y Avisos)
     `Ajustes. Velocidad de voz en ${velocidad}.`,
-    `Palabra de activación: ${wakeWord}.`,
     `Vibración ${vibrateEnabled ? 'activada' : 'desactivada'}.`,
     // Comentarios
-    'Sección Comentarios: puedes enviar un comentario para contarnos qué mejorar o qué te funciona bien.',
-    `Hay un selector de sección; está seleccionada la sección ${seccionComentario}.`,
-    `Luego, un campo para escribir tu opinión, de hasta ${maxCaracteresComentario} caracteres,`,
-    'y el botón «Enviar comentario».',
+    'Enviar comentario. Puedes escribirnos tu opinión sobre cualquier parte de la app, lo que podemos mejorar o lo que te funciona bien.',
+    `Escribe tu comentario de hasta ${maxCaracteresComentario} caracteres y presiona Enviar comentario.`,
     // Final de la pantalla
     'Al final está el botón «Cerrar sesión».',
   ].join(' ');

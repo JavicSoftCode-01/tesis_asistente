@@ -6,7 +6,8 @@ import { globalVoiceEngine, VoiceEngine } from '../core/voice/VoiceEngine';
 import {
   getTextoAjustes,
   getTextoContactos,
-  getTextoInicio,
+  getTextoTutorialInicio,
+  PREGUNTA_INICIO,
 } from '../core/voice/textosPantalla';
 import type { EmergencyContact } from '../context/AppContext';
 
@@ -182,18 +183,19 @@ describe('VoiceEngine: la escucha se pausa mientras la app habla', () => {
 });
 
 describe('Textos de pantalla', () => {
-  it('Inicio: saludo, opciones y menú, sin estado ni palabra de activación', () => {
-    const t = getTextoInicio({ userName: 'Ana' });
+  it('Tutorial de Inicio: saludo, opciones y menú inferior, sin "En línea"', () => {
+    const t = getTextoTutorialInicio({ userName: 'Ana' });
     expect(t).toContain('Hola, Ana');
-    expect(t).toContain('¿Qué quieres hacer?');
+    expect(t).toContain(PREGUNTA_INICIO);
     expect(t.toLowerCase()).not.toContain('en línea');
     expect(t).not.toContain('Di «');
     expect(t).not.toContain('activación');
     for (const o of ['Detección de objetos', 'Escáner visual', 'Práctica de voz', 'SOS']) {
       expect(t).toContain(o);
     }
-    expect(t).toContain('Inicio, Historial, Contactos y Ajustes');
-    expect(t).toContain('Estás en Inicio');
+    for (const s of ['Inicio:', 'Historial:', 'Contactos:', 'Ajustes:']) {
+      expect(t).toContain(s);
+    }
   });
 
   it('Contactos: detalle de cada contacto y opción de agregar', () => {
@@ -219,15 +221,17 @@ describe('Textos de pantalla', () => {
   it('Ajustes: incluye Comentarios y Cerrar sesión', () => {
     const t = getTextoAjustes({
       velocidad: '1.2x',
-      wakeWord: 'Asistente',
       vibrateEnabled: true,
-      seccionComentario: 'Historial',
       maxCaracteresComentario: 1000,
     });
+    // Comentarios: texto fijo, sin mencionar secciones
+    expect(t).toContain(
+      'Enviar comentario. Puedes escribirnos tu opinión sobre cualquier parte de la app, lo que podemos mejorar o lo que te funciona bien. Escribe tu comentario de hasta 1000 caracteres y presiona Enviar comentario.'
+    );
+    expect(t).not.toMatch(/sección|General|seleccionada/i);
     expect(t).toContain('Velocidad de voz en 1.2x');
+    expect(t).not.toContain('activación');
     expect(t).toContain('Vibración activada');
-    expect(t).toContain('sección Historial');
-    expect(t).toContain('1000 caracteres');
     expect(t).toContain('Enviar comentario');
     expect(t).toContain('Cerrar sesión');
   });

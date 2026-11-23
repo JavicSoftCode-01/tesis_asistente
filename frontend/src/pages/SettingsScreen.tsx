@@ -1,36 +1,25 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Vibrate, LogOut, Check } from 'lucide-react';
+import { Vibrate, LogOut } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ScreenHeader } from '../components/ScreenHeader';
-import {
-  ComentarioForm,
-  MAX_CARACTERES_COMENTARIO,
-  SECCION_COMENTARIO_INICIAL,
-  type SeccionComentario,
-} from '../components/ComentarioForm';
+import { ComentarioForm, MAX_CARACTERES_COMENTARIO } from '../components/ComentarioForm';
 import { recordActivity } from '../core/history/activityHistory';
 import { getTextoAjustes } from '../core/voice/textosPantalla';
 import { useLecturaAutomatica } from '../core/voice/useLecturaAutomatica';
 
-// Rango del slider de velocidad (el motor de voz acepta 0.5x – 2.0x)
-const SPEED_MIN = 0.5;
-const SPEED_MAX = 2.0;
-const SPEED_STEP = 0.1;
-// Espera tras el último movimiento antes de anunciar el valor (evita hablar en cada paso al arrastrar)
-const SPEED_ANNOUNCE_DELAY_MS = 450;
-// Historial: el cambio de velocidad se registra al soltar el control o tras 1,5 s sin cambios
-const SPEED_RECORD_DELAY_MS = 1500;
+// Velocidades disponibles, de la más lenta a la más rápida (orden visual y del lector de pantalla)
+const SPEED_OPTIONS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0] as const;
 
-const formatRate = (rate: number) => `${rate.toFixed(1)}x`;
+/** "1.0x", "0.75x", "2.0x": un decimal, salvo que haga falta el segundo. */
+const formatRate = (rate: number) =>
+  `${Number.isInteger(Math.round(rate * 100) / 10) ? rate.toFixed(1) : rate.toFixed(2)}x`;
 
 export const SettingsScreen: React.FC = () => {
   const navigate = useNavigate();
   const {
     speechRate,
     setSpeechRate,
-    wakeWord,
-    setWakeWord,
     vibrateEnabled,
     setVibrateEnabled,
     logout,
@@ -39,84 +28,43 @@ export const SettingsScreen: React.FC = () => {
     userEmail,
   } = useApp();
 
-  const [localWakeWord, setLocalWakeWord] = useState(wakeWord);
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [seccionComentario, setSeccionComentario] = useState<SeccionComentario>(
-    SECCION_COMENTARIO_INICIAL
-  );
-  const announceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speedButtonsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // Historial: valor de velocidad al empezar a moverla y último valor elegido
-  const rateStartRef = useRef<number | null>(null);
-  const rateLatestRef = useRef<number>(speechRate);
-  const rateRecordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const userEmailRef = useRef(userEmail);
-  useEffect(() => {
-    userEmailRef.current = userEmail;
-  }, [userEmail]);
-
-  /** Registra UNA vez el cambio de velocidad (inicial → final); si terminó igual, no registra. */
-  const commitRateChange = useCallback(() => {
-    if (rateRecordTimerRef.current) clearTimeout(rateRecordTimerRef.current);
-    rateRecordTimerRef.current = null;
-    const start = rateStartRef.current;
-    rateStartRef.current = null;
-    if (start === null) return;
-    const from = formatRate(start);
-    const to = formatRate(rateLatestRef.current);
-    if (from === to) return;
-    recordActivity(userEmailRef.current, 'AJUSTES', 'VELOCIDAD_VOZ', {
-      descripcion: `Cambió la velocidad de voz de ${from} a ${to}`,
-      valor_anterior: Number(start.toFixed(1)),
-      valor_nuevo: Number(rateLatestRef.current.toFixed(1)),
-    });
-  }, []);
-
-  // Limpiar el anuncio pendiente al salir de la pantalla y registrar un cambio de velocidad pendiente
-  useEffect(() => {
-    return () => {
-      if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
-      commitRateChange();
-    };
-  }, [commitRateChange]);
-
-  // Al mover el slider: se aplica al instante en el motor de voz global
-  // y se anuncia por voz (sin toast) cuando el usuario deja de moverlo.
-  const handleSpeedChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rate = Math.round(parseFloat(e.target.value) * 10) / 10;
-    if (rateStartRef.current === null) rateStartRef.current = speechRate;
-    rateLatestRef.current = rate;
-    setSpeechRate(rate);
-
-    if (rateRecordTimerRef.current) clearTimeout(rateRecordTimerRef.current);
-    rateRecordTimerRef.current = setTimeout(commitRateChange, SPEED_RECORD_DELAY_MS);
-
-    if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
-    announceTimerRef.current = setTimeout(() => {
-      speakAnnouncement(`Velocidad de voz en ${formatRate(rate)}`);
-    }, SPEED_ANNOUNCE_DELAY_MS);
-  };
-
-  const handleWakeWordSave = () => {
-    const changed = localWakeWord.trim() !== wakeWord.trim();
-    setWakeWord(localWakeWord);
-    // Historial: sin mostrar la palabra elegida
-    if (changed) {
-      recordActivity(userEmail, 'AJUSTES', 'PALABRA_ACTIVACION', {
-        descripcion: 'Cambió la palabra de activación',
+  // Al tocar un cuadro: se aplica al instante en el motor de voz global (setSpeechRate también
+  // la guarda en el teléfono) y se confirma por voz ya a la nueva velocidad.
+  const handleSpeedSelect = (rate: number) => {
+    if (rate !== speechRate) {
+      recordActivity(userEmail, 'AJUSTES', 'VELOCIDAD_VOZ', {
+        descripcion: `Cambió la velocidad de voz de ${formatRate(speechRate)} a ${formatRate(rate)}`,
+        valor_anterior: speechRate,
+        valor_nuevo: rate,
       });
     }
-    setSavedNotice(true);
-    speakAnnouncement(`Palabra de activación actualizada a ${localWakeWord}`);
-    setTimeout(() => setSavedNotice(false), 2000);
+    setSpeechRate(rate);
+    speakAnnouncement(`Velocidad ${rate}`);
   };
+
+  // Teclado: las flechas mueven la selección dentro del grupo, como un grupo de radio
+  const handleSpeedKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = SPEED_OPTIONS.length - 1;
+    let next: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = index === last ? 0 : index + 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = index === 0 ? last : index - 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = last;
+    if (next === null) return;
+    e.preventDefault();
+    speedButtonsRef.current[next]?.focus();
+    handleSpeedSelect(SPEED_OPTIONS[next]);
+  };
+
+  // Cuadro que recibe el foco con Tab: el seleccionado (o 1.0x si el valor guardado no está en la lista)
+  const focusableRate = SPEED_OPTIONS.some((r) => r === speechRate) ? speechRate : 1.0;
 
   // Texto de la pantalla: lo usan la lectura automática al entrar y el botón de parlante
   const textoPantalla = getTextoAjustes({
     velocidad: formatRate(speechRate),
-    wakeWord,
     vibrateEnabled,
-    seccionComentario,
     maxCaracteresComentario: MAX_CARACTERES_COMENTARIO,
   });
   useLecturaAutomatica(textoPantalla);
@@ -130,8 +78,6 @@ export const SettingsScreen: React.FC = () => {
     logout();
     navigate('/login');
   };
-
-  const speedPercent = ((speechRate - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100;
 
   return (
     <div>
@@ -152,66 +98,47 @@ export const SettingsScreen: React.FC = () => {
             Voz
           </h2>
 
-          {/* Velocidad de voz (slider) */}
-          <div className="space-y-3">
+          {/* Velocidad de voz (cuadros seleccionables, uno a la vez) */}
+          <div className="space-y-3 @container">
             <div className="flex items-end justify-between">
-              <label htmlFor="speech-rate" className="text-base font-bold text-[#1C2B38]">
-                Velocidad de voz
-              </label>
+              <span className="text-base font-bold text-[#1C2B38]">Velocidad de voz</span>
               <span className="text-base font-black text-[#2B5784]" aria-hidden="true">
                 {formatRate(speechRate)}
               </span>
             </div>
-            <input
-              id="speech-rate"
-              type="range"
-              min={SPEED_MIN}
-              max={SPEED_MAX}
-              step={SPEED_STEP}
-              value={speechRate}
-              onChange={handleSpeedChange}
-              onPointerUp={commitRateChange}
-              onTouchEnd={commitRateChange}
-              onBlur={commitRateChange}
-              onFocus={() => triggerFieldFeedback('Velocidad de voz')}
-              aria-valuetext={`${formatRate(speechRate)} de velocidad de voz`}
-              className="speed-slider w-full touch-target"
-              style={{ '--slider-fill': `${speedPercent}%` } as React.CSSProperties}
-            />
-          </div>
-
-          {/* Palabra de activación editable */}
-          <div className="space-y-2">
-            <div>
-              <label htmlFor="wakeword-input" className="block text-base font-bold text-[#1C2B38]">
-                Palabra de activación
-              </label>
-              <p className="text-sm text-[#586B7B]">Lo que dices para llamar al asistente</p>
+            {/* Una fila de 6; si la tarjeta es angosta, 2 filas de 3 (mismo orden de lectura) */}
+            <div
+              role="radiogroup"
+              aria-label="Velocidad de voz"
+              className="grid grid-cols-3 @xs:grid-cols-6 gap-1.5"
+            >
+              {SPEED_OPTIONS.map((rate, index) => {
+                const selected = rate === speechRate;
+                return (
+                  <button
+                    key={rate}
+                    ref={(el) => {
+                      speedButtonsRef.current[index] = el;
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`Velocidad ${rate} equis, ${selected ? 'seleccionado' : 'no seleccionado'}`}
+                    tabIndex={rate === focusableRate ? 0 : -1}
+                    onClick={() => handleSpeedSelect(rate)}
+                    onKeyDown={(e) => handleSpeedKeyDown(e, index)}
+                    onFocus={() => triggerFieldFeedback('Velocidad de voz')}
+                    className={`min-w-12 min-h-12 w-full rounded-xl border text-sm font-bold cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[#2B5784] border-[#2B5784] text-white'
+                        : 'bg-[#F6F4EC] border-[#D8D2C2] text-[#2B5784]'
+                    }`}
+                  >
+                    {formatRate(rate)}
+                  </button>
+                );
+              })}
             </div>
-
-            <div className="flex gap-2">
-              <input
-                id="wakeword-input"
-                type="text"
-                value={localWakeWord}
-                onChange={(e) => setLocalWakeWord(e.target.value)}
-                onFocus={() => triggerFieldFeedback('Palabra de activación')}
-                className="flex-1 bg-[#F6F4EC] border border-[#D8D2C2] rounded-xl px-3 py-2 text-sm font-bold text-[#1C2B38]"
-                placeholder="Asistente"
-              />
-              <button
-                type="button"
-                onClick={handleWakeWordSave}
-                className="bg-[#2B5784] text-white px-4 py-2 rounded-xl text-xs font-bold touch-target cursor-pointer"
-              >
-                Guardar
-              </button>
-            </div>
-            {savedNotice && (
-              <p className="text-xs font-bold text-green-600 flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" /> Palabra guardada
-              </p>
-            )}
           </div>
         </section>
 
@@ -258,7 +185,7 @@ export const SettingsScreen: React.FC = () => {
         </section>
 
         {/* Enviar comentario (llega al panel administrativo) */}
-        <ComentarioForm onSeccionChange={setSeccionComentario} />
+        <ComentarioForm />
 
         {/* Cerrar sesión */}
         <div className="pt-2">

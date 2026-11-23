@@ -73,8 +73,6 @@ interface AppContextType {
   // Settings
   speechRate: number;
   setSpeechRate: (rate: number) => void;
-  wakeWord: string;
-  setWakeWord: (word: string) => void;
   vibrateEnabled: boolean;
   setVibrateEnabled: (v: boolean) => void;
   
@@ -126,9 +124,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem('asistente_speech_rate');
     return saved ? parseFloat(saved) : 1.0;
   });
-  const [wakeWord, setWakeWordState] = useState<string>(() => {
-    return localStorage.getItem('asistente_wake_word') || 'Asistente';
-  });
   const [vibrateEnabled, setVibrateEnabledState] = useState<boolean>(() => {
     const saved = localStorage.getItem('asistente_vibrate_enabled');
     return saved !== null ? saved === 'true' : true;
@@ -178,6 +173,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     globalVoiceEngine.setSpeechRate(speechRate);
     globalVoiceEngine.setVibrationEnabled(vibrateEnabled);
+    // La palabra de activación ya no se configura (es fija en VoiceEngine): borrar la guardada antes
+    localStorage.removeItem('asistente_wake_word');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -208,12 +205,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSpeechRateState(rate);
     localStorage.setItem('asistente_speech_rate', String(rate));
     globalVoiceEngine.setSpeechRate(rate);
-  };
-
-  const setWakeWord = (word: string) => {
-    setWakeWordState(word);
-    localStorage.setItem('asistente_wake_word', word);
-    globalVoiceEngine.setWakeWord(word);
   };
 
   // 5. Inicialización global al abrir la app (desde Login / Registro / Inicio):
@@ -491,8 +482,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         logout,
         speechRate,
         setSpeechRate,
-        wakeWord,
-        setWakeWord,
         vibrateEnabled,
         setVibrateEnabled,
         contacts,
