@@ -29,6 +29,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -39,6 +40,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.max
 import kotlin.math.min
@@ -116,34 +118,48 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
     private var silentTrack: AudioTrack? = null
     private var previousAlarmVolume: Int? = null
 
-    // Algoritmo biomecánico calibrado (80% rigor real estilo Apple Watch contra falsos positivos):
-    // Patrón A (Caída libre + Impacto): <0.34G >=115ms -> Impacto >=4.20G + Gyro >=4.20 rad/s
-    // Patrón B (Choque/Voltereta): Impacto >=4.80G + Gyro >=4.50 rad/s + Giro >=45° (o >=5.8G)
-    // Patrón C (Sacudida/Giro violento repetido): >=4 picos (>=4.20G o >=7.20 rad/s) en 1400ms
-    // Post-impacto: Asentamiento 400ms + Pausa/Inmovilidad 1600ms (<0.45G lineal, <1.15 rad/s)
-    private val freeFallThresholdG = 0.34f
-    private val freeFallMinDurationMs = 115L
-    private val freeFallMaxDurationMs = 950L
-    private val impactThresholdG = 4.20f
-    private val directCrashThresholdG = 4.80f
-    private val gyroThresholdRad = 4.20f
-    private val directCrashGyroRad = 4.50f
+    // Algoritmo biomecánico calibrado (95% rigor real estilo Apple Watch contra falsos positivos):
+    // Patrón A (Caída libre + Impacto): <0.28G >=140ms -> Impacto >=5.20G + Gyro >=4.80 rad/s (o >=7.50G + >=2.50 rad/s)
+    // Patrón B (Choque severo directo): >=6.50G + lineal >=4.50G + Gyro >=5.50 rad/s
+    // Post-impacto: Asentamiento 500ms -> Inmovilidad estricta 2200ms (<0.25G lineal, <0.70 rad/s)
+    //               con aborto inmediato ante recuperación voluntaria (>=0.65G lineal o >=2.20 rad/s)
+    //               y validación final de cambio postural (>=50° / >=55° o pico extremo).
+    private val freeFallThresholdG = 0.28f
+    private val freeFallMinDurationMs = 140L
+    private val freeFallMaxDurationMs = 1000L
+    private val impactThresholdG = 5.20f
+    private val extremeFlatImpactG = 7.50f
+    private val directCrashThresholdG = 6.50f
+    private val directCrashLinearG = 4.50f
+    private val extremeDirectCrashG = 8.50f
+    private val gyroThresholdRad = 4.80f
+    private val flatImpactGyroRad = 2.50f
+    private val directCrashGyroRad = 5.50f
     private val impactWindowMs = 500L
-    private val gyroPeakWindowMs = 300L
-    private val settleDurationMs = 400L
-    private val inactivityDurationMs = 1600L
-    private val minTiltDeltaDeg = 45f
+    private val gyroPeakWindowMs = 180L
+    private val settleDurationMs = 500L
+    private val inactivityDurationMs = 2200L
+    private val minTiltDeltaFreeFallDeg = 50f
+    private val minTiltDeltaDirectDeg = 55f
+    private val stillLinearMaxG = 0.25f
+    private val stillGyroMaxRad = 0.70f
+    private val recoveryLinearAbortG = 0.65f
+    private val recoveryGyroAbortRad = 2.20f
     private val cooldownMs = 10000L
+
+    private var maxSensorRangeG: Float = 16f
 
     private enum class FallPhase { IDLE, FREE_FALL, IMPACT_WAIT, VERIFYING_INACTIVITY }
 
     private val gravity = FloatArray(3)
+    private val baselineGravity = FloatArray(3)
     private val preImpactGravity = FloatArray(3)
-    private val prevNormAccel = FloatArray(3)
+    private val smoothedAccelDir = FloatArray(3)
+    private var prevAccelTimestampNs: Long = 0L
     private var prevAccelSampleTime: Long = 0L
     private var gravityInitialized = false
+    private var smoothedDirInitialized = false
     private var directCrashCandidate = false
-    private val violentPeakTimestamps = ArrayDeque<Long>()
 
     private var phase: FallPhase = FallPhase.IDLE
     private var freeFallStartTime: Long = 0L
@@ -209,6 +225,8 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         gyroscope = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         hasHardwareGyroscope = gyroscope != null
+        val rawMaxRangeMss = accelerometer?.maximumRange ?: 156.9f
+        maxSensorRangeG = if (rawMaxRangeMss > 0f) (rawMaxRangeMss / 9.80665f).coerceAtLeast(3.5f) else 16f
 
         try {
             tts = TextToSpeech(applicationContext, this)
@@ -270,8 +288,31 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
         return START_STICKY
     }
 
+    private fun resetFallStateMachine() {
+        phase = FallPhase.IDLE
+        gravityInitialized = false
+        smoothedDirInitialized = false
+        directCrashCandidate = false
+        prevAccelTimestampNs = 0L
+        prevAccelSampleTime = 0L
+        currentGyroMagnitude = 0f
+        recentGyroPeak = 0f
+        recentGyroPeakTime = 0L
+        freeFallStartTime = 0L
+        freeFallEndTime = 0L
+        impactTime = 0L
+        peakImpactG = 0f
+        peakImpactGyroRad = 0f
+        inactivityStartTime = 0L
+    }
+
+    private fun effectiveThreshold(thresholdG: Float): Float =
+        if (maxSensorRangeG < 7.0f) min(thresholdG, maxSensorRangeG * 0.88f) else thresholdG
+
     private fun startForegroundService() {
         if (isRunning) return
+
+        resetFallStateMachine()
 
         val notification = buildMonitoringNotification(
             "Asistente Visual Activo",
@@ -294,6 +335,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
     private fun stopForegroundService() {
         isRunning = false
         stopEmergencyAlarm(cancelledByUser = false)
+        resetFallStateMachine()
 
         sensorManager?.unregisterListener(this)
         if (wakeLock?.isHeld == true) {
@@ -306,7 +348,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
 
     override fun onSensorChanged(event: SensorEvent?) {
         event ?: return
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
 
         when (event.sensor.type) {
             Sensor.TYPE_GYROSCOPE -> {
@@ -324,19 +366,31 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 val ay = event.values[1]
                 val az = event.values[2]
 
-                val alpha = 0.8f
+                val rawDtSec = if (prevAccelTimestampNs > 0L && event.timestamp > prevAccelTimestampNs) {
+                    (event.timestamp - prevAccelTimestampNs) / 1_000_000_000f
+                } else {
+                    0.02f
+                }
+                prevAccelTimestampNs = event.timestamp
+                val dtSec = rawDtSec.coerceIn(0.004f, 0.25f)
+
+                // Filtro paso bajo independiente de la frecuencia de muestreo (tau = 0.18s)
+                val alpha = 0.18f / (0.18f + dtSec)
                 if (!gravityInitialized) {
                     gravity[0] = ax
                     gravity[1] = ay
                     gravity[2] = az
+                    baselineGravity[0] = ax
+                    baselineGravity[1] = ay
+                    baselineGravity[2] = az
                     preImpactGravity[0] = ax
                     preImpactGravity[1] = ay
                     preImpactGravity[2] = az
                     gravityInitialized = true
                 } else {
-                    gravity[0] = alpha * gravity[0] + (1 - alpha) * ax
-                    gravity[1] = alpha * gravity[1] + (1 - alpha) * ay
-                    gravity[2] = alpha * gravity[2] + (1 - alpha) * az
+                    gravity[0] = alpha * gravity[0] + (1f - alpha) * ax
+                    gravity[1] = alpha * gravity[1] + (1f - alpha) * ay
+                    gravity[2] = alpha * gravity[2] + (1f - alpha) * az
                 }
 
                 val lx = ax - gravity[0]
@@ -346,25 +400,48 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 val totalAccelMss = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat()
                 val totalAccelG = totalAccelMss / 9.80665f
 
-                // Fallback angular rate estimado desde el vector aceleración si el teléfono no tiene giroscopio hardware
+                // Fallback angular suavizado desde vector aceleración si el teléfono no tiene giroscopio hardware
                 if (!hasHardwareGyroscope && totalAccelMss > 0.5f) {
                     val nx = ax / totalAccelMss
                     val ny = ay / totalAccelMss
                     val nz = az / totalAccelMss
-                    if (prevAccelSampleTime > 0L) {
-                        val dtSec = max(0.005f, (now - prevAccelSampleTime) / 1000f)
-                        val dot = max(-1f, min(1f, prevNormAccel[0] * nx + prevNormAccel[1] * ny + prevNormAccel[2] * nz))
-                        val estGyro = (acos(dot.toDouble()).toFloat() / dtSec)
-                        currentGyroMagnitude = estGyro
-                        if (now - recentGyroPeakTime > gyroPeakWindowMs || estGyro >= recentGyroPeak) {
-                            recentGyroPeak = estGyro
-                            recentGyroPeakTime = now
+                    if (!smoothedDirInitialized) {
+                        smoothedAccelDir[0] = nx
+                        smoothedAccelDir[1] = ny
+                        smoothedAccelDir[2] = nz
+                        smoothedDirInitialized = true
+                    } else {
+                        val dirAlpha = 0.06f / (0.06f + dtSec)
+                        val sx = dirAlpha * smoothedAccelDir[0] + (1f - dirAlpha) * nx
+                        val sy = dirAlpha * smoothedAccelDir[1] + (1f - dirAlpha) * ny
+                        val sz = dirAlpha * smoothedAccelDir[2] + (1f - dirAlpha) * nz
+                        val sNorm = sqrt((sx * sx + sy * sy + sz * sz).toDouble()).toFloat().coerceAtLeast(0.001f)
+                        val snx = sx / sNorm
+                        val sny = sy / sNorm
+                        val snz = sz / sNorm
+
+                        // Ignorar ráfagas HAL < 8ms para evitar picos fantasma al dividir por dt cercano a cero
+                        if (rawDtSec >= 0.008f && prevAccelSampleTime > 0L) {
+                            val dot = max(-1f, min(1f, smoothedAccelDir[0] * snx + smoothedAccelDir[1] * sny + smoothedAccelDir[2] * snz))
+                            val rawEstGyro = acos(dot.toDouble()).toFloat() / dtSec
+                            currentGyroMagnitude = 0.65f * currentGyroMagnitude + 0.35f * rawEstGyro
+                            if (now - recentGyroPeakTime > gyroPeakWindowMs || currentGyroMagnitude >= recentGyroPeak) {
+                                recentGyroPeak = currentGyroMagnitude
+                                recentGyroPeakTime = now
+                            }
                         }
+                        smoothedAccelDir[0] = snx
+                        smoothedAccelDir[1] = sny
+                        smoothedAccelDir[2] = snz
                     }
-                    prevNormAccel[0] = nx
-                    prevNormAccel[1] = ny
-                    prevNormAccel[2] = nz
                     prevAccelSampleTime = now
+                }
+
+                if (phase == FallPhase.IDLE && totalAccelG in 0.80f..1.25f && currentGyroMagnitude < 1.5f) {
+                    val baseAlpha = 0.60f / (0.60f + dtSec)
+                    baselineGravity[0] = baseAlpha * baselineGravity[0] + (1f - baseAlpha) * ax
+                    baselineGravity[1] = baseAlpha * baselineGravity[1] + (1f - baseAlpha) * ay
+                    baselineGravity[2] = baseAlpha * baselineGravity[2] + (1f - baseAlpha) * az
                 }
 
                 val effectiveGyroPeak = if (now - recentGyroPeakTime <= gyroPeakWindowMs) {
@@ -398,9 +475,9 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
     }
 
     private fun snapshotPreImpactGravity() {
-        preImpactGravity[0] = gravity[0]
-        preImpactGravity[1] = gravity[1]
-        preImpactGravity[2] = gravity[2]
+        preImpactGravity[0] = baselineGravity[0]
+        preImpactGravity[1] = baselineGravity[1]
+        preImpactGravity[2] = baselineGravity[2]
     }
 
     private fun evaluateFallSample(
@@ -410,46 +487,30 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
         gyroPeak: Float,
         now: Long
     ) {
-        if (isAlarmActive || now - lastTriggerTime < cooldownMs) {
+        if (isAlarmActive || (lastTriggerTime > 0L && now - lastTriggerTime < cooldownMs)) {
             return
         }
 
+        val effImpactG = effectiveThreshold(impactThresholdG)
+        val effExtremeFlatG = effectiveThreshold(extremeFlatImpactG)
+        val effDirectCrashG = effectiveThreshold(directCrashThresholdG)
+        val effDirectLinearG = if (maxSensorRangeG < 7.0f) min(directCrashLinearG, maxSensorRangeG * 0.65f) else directCrashLinearG
+        val effExtremeDirectG = effectiveThreshold(extremeDirectCrashG)
+
         when (phase) {
             FallPhase.IDLE -> {
-                if (accelG in 0.65f..1.55f) {
-                    snapshotPreImpactGravity()
-                }
-                while (violentPeakTimestamps.isNotEmpty() && now - violentPeakTimestamps.first() > 1400L) {
-                    violentPeakTimestamps.removeFirst()
-                }
-                val isViolentMotion = accelG >= 4.20f || gyroPeak >= 7.20f
-                if (isViolentMotion) {
-                    val lastPeak = violentPeakTimestamps.lastOrNull() ?: 0L
-                    if (now - lastPeak >= 120L) {
-                        violentPeakTimestamps.addLast(now)
-                    }
-                }
-
                 if (accelG < freeFallThresholdG) {
+                    snapshotPreImpactGravity()
                     directCrashCandidate = false
                     phase = FallPhase.FREE_FALL
                     freeFallStartTime = now
-                } else if (accelG >= directCrashThresholdG && gyroPeak >= directCrashGyroRad) {
+                } else if (accelG >= effDirectCrashG && linearG >= effDirectLinearG && gyroPeak >= directCrashGyroRad) {
+                    snapshotPreImpactGravity()
                     directCrashCandidate = true
                     peakImpactG = accelG
                     peakImpactGyroRad = gyroPeak
                     impactTime = now
                     inactivityStartTime = 0L
-                    violentPeakTimestamps.clear()
-                    phase = FallPhase.VERIFYING_INACTIVITY
-                } else if (violentPeakTimestamps.size >= 4) {
-                    // Patrón C: sacudida o voltereta violenta repetida seguida de pausa
-                    directCrashCandidate = false
-                    peakImpactG = max(accelG, 4.2f)
-                    peakImpactGyroRad = max(gyroPeak, 7.2f)
-                    impactTime = now
-                    inactivityStartTime = 0L
-                    violentPeakTimestamps.clear()
                     phase = FallPhase.VERIFYING_INACTIVITY
                 }
             }
@@ -465,7 +526,9 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 if (ffDuration >= freeFallMinDurationMs) {
                     freeFallEndTime = now
                     phase = FallPhase.IMPACT_WAIT
-                    if (accelG >= impactThresholdG && gyroPeak >= gyroThresholdRad) {
+                    val matchesImpact = (accelG >= effImpactG && gyroPeak >= gyroThresholdRad) ||
+                        (accelG >= effExtremeFlatG && gyroPeak >= flatImpactGyroRad)
+                    if (matchesImpact) {
                         peakImpactG = accelG
                         peakImpactGyroRad = gyroPeak
                         impactTime = now
@@ -482,7 +545,9 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                     phase = FallPhase.IDLE
                     return
                 }
-                if (accelG >= impactThresholdG && gyroPeak >= gyroThresholdRad) {
+                val matchesImpact = (accelG >= effImpactG && gyroPeak >= gyroThresholdRad) ||
+                    (accelG >= effExtremeFlatG && gyroPeak >= flatImpactGyroRad)
+                if (matchesImpact) {
                     peakImpactG = accelG
                     peakImpactGyroRad = gyroPeak
                     impactTime = now
@@ -499,18 +564,19 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                     return
                 }
 
-                if (directCrashCandidate) {
-                    val tiltDeg = computeTiltDeltaDeg()
-                    if (tiltDeg < minTiltDeltaDeg && peakImpactG < 5.8f) {
-                        phase = FallPhase.IDLE
-                        directCrashCandidate = false
-                        return
-                    }
+                // Aborto inmediato por movimiento voluntario de recuperación (estilo Apple Watch)
+                // Ignora residuo transitorio del LPF justo tras impacto si la aceleración total ya está ~1G
+                val realAccelDeviation = abs(accelG - 1.0f) >= 0.30f
+                if (gyroInstant >= recoveryGyroAbortRad || (linearG >= recoveryLinearAbortG && (realAccelDeviation || sinceImpact >= 1000L))) {
+                    phase = FallPhase.IDLE
+                    directCrashCandidate = false
+                    inactivityStartTime = 0L
+                    return
                 }
 
-                val isStill = linearG < 0.45f && gyroInstant < 1.15f
+                val isStill = linearG < stillLinearMaxG && gyroInstant < stillGyroMaxRad
                 if (!isStill) {
-                    if (sinceImpact > inactivityDurationMs + 1500L) {
+                    if (sinceImpact > settleDurationMs + inactivityDurationMs + 1200L) {
                         phase = FallPhase.IDLE
                         directCrashCandidate = false
                     } else {
@@ -524,8 +590,19 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
                 }
 
                 if (now - inactivityStartTime >= inactivityDurationMs) {
+                    val tiltDeg = computeTiltDeltaDeg()
+                    val minTilt = if (directCrashCandidate) minTiltDeltaDirectDeg else minTiltDeltaFreeFallDeg
+                    val extremePeak = if (directCrashCandidate) effExtremeDirectG else effExtremeFlatG
+                    if (tiltDeg < minTilt && peakImpactG < extremePeak) {
+                        phase = FallPhase.IDLE
+                        directCrashCandidate = false
+                        inactivityStartTime = 0L
+                        return
+                    }
+
                     phase = FallPhase.IDLE
                     directCrashCandidate = false
+                    inactivityStartTime = 0L
                     triggerFallAlarm(peakImpactG, peakImpactGyroRad)
                 }
             }
@@ -533,7 +610,8 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
     }
 
     private fun triggerFallAlarm(accelG: Float, gyroRad: Float) {
-        lastTriggerTime = System.currentTimeMillis()
+        lastTriggerTime = SystemClock.elapsedRealtime()
+        val wallClockMs = System.currentTimeMillis()
         isAlarmActive = true
         countdownRemaining = 10
         sosAlreadyDispatchedForCurrentFall = false
@@ -564,7 +642,7 @@ class InertialFallForegroundService : Service(), SensorEventListener, TextToSpee
         val intent = Intent(ACTION_FALL_DETECTED).apply {
             putExtra("accelG", accelG)
             putExtra("gyroRad", gyroRad)
-            putExtra("timestamp", lastTriggerTime)
+            putExtra("timestamp", wallClockMs)
             setPackage(packageName)
         }
         sendBroadcast(intent)

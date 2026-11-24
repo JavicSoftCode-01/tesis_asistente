@@ -1,8 +1,8 @@
 {
-  "version": "1.0.67",
-  "apkUrl": "https://pilot-generations-vacation-pursuit.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.67",
-  "updatedAt": "2026-11-23T04:59:05.207Z",
+  "version": "1.0.70",
+  "apkUrl": "https://atlas-frozen-instructions-conversation.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.70",
+  "updatedAt": "2026-11-23T16:12:20.988Z",
   "mandatory": true,
   "localModel": {
     "modelId": "mlkit-dual-bundled-v2",

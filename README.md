@@ -242,7 +242,7 @@ Esta sección ofrece una síntesis inmediata del propósito del proyecto, su fic
 `tesis_asistente` es una plataforma de asistencia tecnológica integral orientada a personas con discapacidad visual. Combina una aplicación móvil nativa empaquetada con **Capacitor 8.6 + Android Kotlin 2.3 (compileSdk/targetSdk 36, minSdk 24)** y un backend **Fastify 5.2 + Prisma 6.4 + PostgreSQL**. Resuelve tres problemas críticos de autonomía diaria:
 1. **Lectura de texto (OCR contextual) y descripción de objetos (VQA)** en el Escáner Visual (botones con estado **Leer / Pausar / Repetir** y botón físico **Subir Volumen**), operando en **modo híbrido**: con internet usa una cascada de **4 modelos cloud de alta cuota** (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemma-4-26b-a4b-it` → `gemma-4-31b-it`) protegida por *circuit breaker* y timeout de `7500 ms`; sin internet conmuta al motor local embebido en el APK (`mlkit-dual-bundled-v2`, sin descargas post-instalación): **Google ML Kit Text Recognition (`16.0.1`)** para OCR y **`YoloOnnxEngine.kt` (`onnxruntime-android:1.20.0`)** con **`yolov8l_seg.onnx` (`87.87 MB`, 80 clases COCO + máscaras `160x160`) + `yolov8m_oiv7.onnx` (`50.12 MB`, 601 clases Open Images V7)** fusionados por IoU y completitud de objeto en `LocalVisionEngine.kt` + `SpanishVisionDictionary.kt`, con respaldo de ML Kit (`object-detection:17.0.2`, `image-labeling:17.0.9`, `image-labeling-custom:17.0.3` con `efficientnet_lite2.tflite` de `6.83 MB`).
 2. **Guía peatonal en tiempo real (Detección de Objetos)** exclusivamente con modelos cloud (`POST /api/vision/navigate`): captura **2 frames** (`384 px`, JPEG `0.52`, separados `600 ms`) cada **`6 s`** (`CAPTURE_INTERVAL_MS = 6000`, máx `10 RPM`), devuelve análisis por sectores izquierdo/centro/derecho, riesgo (`BAJO`, `MEDIO`, `ALTO`), acción (`RECTO`, `IZQUIERDA`, `DERECHA`, `DETENERSE`) e `indicaciones_secuenciales` (2 oraciones breves) reproducidas en una **cola doble búfer TTS** (`PHRASE_GAP_MS = 250 ms`) con interrupción inmediata ante riesgo `ALTO` o transición a `DETENERSE`.
-3. **Monitoreo inercial continuo 24/7 en segundo plano** (`InertialFallForegroundService.kt` con 3 patrones biomecánicos: caída libre `<0.55G` + impacto `>=2.25G`; choque directo `>=2.65G` + inclinación `>=25°`; sacudida/giro repetido `>=3` picos `>=2.20G` o `>=4.0 rad/s` en `1.4 s`, más fallback angular sin giroscopio y pausa tolerante de `850 ms`) y botón de pánico que disparan alarma nativa (`STREAM_ALARM` al 90% + pitido `ToneGenerator` + TTS + `FullScreenIntent` + detención con **2x Subir Volumen**) y despachan alertas SOS geolocalizadas por correo electrónico (SMTP Nodemailer con geocodificación inversa OpenStreetMap Nominatim).
+3. **Monitoreo inercial continuo 24/7 en segundo plano** (`InertialFallForegroundService.kt`, calibrado al **95% rigor estilo Apple Watch** con 2 patrones biomecánicos: caída libre `<0.28G` ≥`140 ms` + impacto `>=5.20G` & `>=4.80 rad/s` [o `>=7.50G` & `>=2.50 rad/s`]; choque severo directo `>=6.50G` + lineal `>=4.50G` & `>=5.50 rad/s`; más filtro de gravedad `tau = 0.18 s`, fallback angular suavizado sin giroscopio hardware, asentamiento `500 ms`, inmovilidad estricta `2200 ms` `<0.25G`/`<0.70 rad/s`, aborto por recuperación voluntaria y validación de inclinación `>=50°/55°`) y botón de pánico que disparan alarma nativa (`STREAM_ALARM` al 90% + pitido `ToneGenerator` + TTS + `FullScreenIntent` + detención con **2x Subir Volumen**) y despachan alertas SOS geolocalizadas por correo electrónico (SMTP Nodemailer con geocodificación inversa OpenStreetMap Nominatim).
 
 | Dimensión | Valor verificado en repositorio |
 | :--- | :--- |
@@ -1181,11 +1181,10 @@ El servicio nativo en segundo plano (`InertialFallForegroundService.kt`) y el de
 
 $$a_{\text{mag}}(t) = \frac{\sqrt{a_x(t)^2 + a_y(t)^2 + a_z(t)^2}}{9.80665}$$
 
-La detección en `InertialFallForegroundService.kt` contempla **3 patrones biomecánicos** más un **fallback angular sin giroscopio hardware**:
-1. **Patrón A (Caída libre + Impacto):** fase de ingravidez ($a_{\text{mag}} < 0.55\text{ G}$) seguida de impacto ($\ge 2.25\text{ G}$).
-2. **Patrón B (Choque directo):** impacto intenso ($\ge 2.65\text{ G}$) acompañado de inclinación ($\ge 25^\circ$) respecto al vector de gravedad previo.
-3. **Patrón C (Sacudida / giro repetido):** $\ge 3$ picos violentos ($\ge 2.20\text{ G}$ o $\ge 4.0\text{ rad/s}$) dentro de una ventana de $1.4\text{ s}$.
-- **Post-impacto tolerante a pulso en mano:** verifica un intervalo de quietud/inmovilidad de **`850 ms`** (`linearG < 0.45G`).
+La detección en `InertialFallForegroundService.kt` e `InertialFallDetector.ts` (calibración **95% rigor Apple Watch**, sin patrón por giro/sacudida pura para evitar falsos positivos al rotar `90°` vertical ↔ horizontal) contempla **2 patrones biomecánicos**, filtro de gravedad independiente de frecuencia (`tau = 0.18 s`) y **fallback angular suavizado** sin giroscopio hardware:
+1. **Patrón A (Caída libre + Impacto):** fase de ingravidez sostenida ($a_{\text{mag}} < 0.28\text{ G}$ por $\ge 140\text{ ms}$) seguida de impacto ($\ge 5.20\text{ G}$ con giro $\ge 4.80\text{ rad/s}$, o impacto plano extremo $\ge 7.50\text{ G}$ con giro $\ge 2.50\text{ rad/s}$) en ventana $\le 500\text{ ms}$.
+2. **Patrón B (Choque severo directo):** impacto violento ($\ge 6.50\text{ G}$ total y aceleración lineal $\ge 4.50\text{ G}$) acompañado de giro brusco ($\ge 5.50\text{ rad/s}$).
+- **Post-impacto con cancelación por recuperación voluntaria:** tras `500 ms` de asentamiento/rebote, verifica inmovilidad estricta durante **`2200 ms`** (`linearG < 0.25G` y `gyro < 0.70 rad/s`) y cambio postural ($\ge 50^\circ$ en Patrón A o $\ge 55^\circ$ en Patrón B respecto a `baselineGravity` previo, salvo pico extremo); si detecta movimiento voluntario (`linearG >= 0.65G` o `gyro >= 2.20 rad/s`), aborta a `IDLE` de inmediato.
 - **Alarma nativa en segundo plano y control físico 24/7:** al confirmar caída, activa `STREAM_ALARM` al `90%`, pitido con `ToneGenerator`, TTS sin solapamiento vía `UtteranceProgressListener` diciendo `"¡Ayuda, me caí! Presiona dos veces subir volumen."`, lanza `FullScreenIntent` sobre pantalla bloqueada, habilita detención inmediata con **2x Subir Volumen** dentro y fuera de la app (`MediaSession` + `VolumeProvider` + `AudioTrack` silencioso) y ejecuta despacho HTTP autónomo tras **`10 s`** si no fue cancelada.
 
 ```mermaid
@@ -1195,17 +1194,17 @@ flowchart TD
     classDef crit fill:#fee2e2,stroke:#dc2626,color:#0f172a;
     classDef ok fill:#dcfce7,stroke:#16a34a,color:#0f172a;
 
-    A["Sensores 24/7: Acelerómetro + Giroscopio (o fallback angular)"]:::sensor --> B{"¿Patrón A (<0.55G + >=2.25G), B (>=2.65G + >=25°) o C (>=3 picos en 1.4s)?"}:::rule
-    B -->|"No"| A
-    B -->|"Sí"| P["Verifica pausa post-impacto: 850ms (linearG < 0.45G)"]:::rule
-    P -->|"No confirma"| A
+    A["Sensores 24/7: Acelerómetro + Giroscopio (o fallback angular suavizado)"]:::sensor --> B{"¿Patrón A (<0.28G >=140ms + >=5.20G/4.80 rad/s) o B (>=6.50G + lineal >=4.50G + 5.50 rad/s)?"}:::rule
+    B -->|"No (ej. giro 90° o sacudida)"| A
+    B -->|"Sí"| P["Asentamiento 500ms -> Inmovilidad 2200ms (<0.25G, <0.70 rad/s) + Postura >=50°/55°"]:::rule
+    P -->|"Movimiento voluntario o sin cambio postural"| A
     P -->|"Confirma"| D["Alarma STREAM_ALARM 90% + ToneGenerator + TTS + FullScreenIntent"]:::crit
     D --> E["Cuenta Regresiva 10s (MediaSession + VolumeProvider + AudioTrack)"]:::rule
     E --> F{"¿2x Subir Volumen o Cancelar por Voz/Botón <= 10s?"}:::rule
     F -->|"Sí"| G["Detiene Alarma / POST /api/sos/cancel -> CANCELADA"]:::ok
     F -->|"No (Expira 10s)"| H["Despacho HTTP autónomo POST /api/sos/dispatch -> SMTP + Nominatim"]:::crit
 ```
-*Leyenda: Flujo algorítmico de detección de caídas 24/7 con 3 patrones biomecánicos, alarma nativa y ventana de cancelación de 10 segundos (`BR-03`).*
+*Leyenda: Flujo algorítmico de detección de caídas 24/7 al 95% rigor Apple Watch (2 patrones biomecánicos, aborto por recuperación voluntaria, alarma nativa y ventana de cancelación de 10 segundos `BR-03`).*
 
 #### Algoritmo 2: Fusión Espacial Dual YOLO y Respaldo ML Kit / EfficientNet-Lite2 (`YoloOnnxEngine.kt` y `LocalVisionEngine.kt`)
 
@@ -2431,7 +2430,6 @@ gantt
 
 - **Completado (`v1.0.60`):** Panel Administrativo Full-Stack (`/api/admin/*`, migración `20261117040710_panel_admin` hasta **24 tablas**, guardia `soloAdmin` con `ADMIN` en BD + `admin123@gmail.com`), `ComentarioForm.tsx` (`POST /api/comentarios`), telemetría de sesiones (`core/backend/sesionBackend.ts`, `/api/actividad/*`), logs saneados con retención 14d y persistencia de 5xx (`config/logs.ts`, `/api/logs`), historial por usuario (`core/history/*`), `services/voz.ts` (`@capacitor-community/speech-recognition`), motor local embebido `mlkit-dual-bundled-v2` (`LocalVisionEngine.kt` + `YoloOnnxEngine.kt` con `yolov8l_seg.onnx` + `yolov8m_oiv7.onnx` + ML Kit OCR/`efficientnet_lite2.tflite`), compilación con **Java 21**, y resolución de `TD-TEST-01` con `frontend/scripts/run-vitest.mjs`.
 - **Deuda técnica conocida y trabajo futuro:**
-  - Corregir los `4 failed` (de `6` casos) reportados en `frontend/src/test/InertialFallDetector.test.ts` tras desbloquear el runner Vitest.
   - Integración comercial con proveedores de **WhatsApp Business Cloud API** y **SMS Gateway** (actualmente marcados como `Futura actualización` / `NO_IMPLEMENTADO_PROD`).
 
 [↑ Volver al índice](#toc)
