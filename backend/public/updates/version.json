@@ -1,8 +1,8 @@
 {
-  "version": "1.0.78",
-  "apkUrl": "https://marilyn-arm-burning-designer.trycloudflare.com/public/updates/AsistenteVisual.apk",
-  "changelog": "Actualización requerida v1.0.78",
-  "updatedAt": "2026-11-30T04:42:54.657Z",
+  "version": "1.0.79",
+  "apkUrl": "https://given-guns-pcs-com.trycloudflare.com/public/updates/AsistenteVisual.apk",
+  "changelog": "Actualización requerida v1.0.79",
+  "updatedAt": "2026-11-30T05:16:13.907Z",
   "mandatory": true,
   "localModel": {
     "modelId": "mlkit-dual-bundled-v2",
