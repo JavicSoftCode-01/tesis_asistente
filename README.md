@@ -12,12 +12,12 @@
 ![Tests Backend](https://img.shields.io/badge/tests%20backend-37%2F37%20passed-16a34a)
 ![Tests Frontend](https://img.shields.io/badge/tests%20frontend-76%2F76%20passed%20(9%2F9%20suites)-16a34a)
 
-[Repositorio GitHub](https://github.com/JavicSoftCode-01/tesis_asistente) · [Inicio Rápido](#s0-2) · [Arquitectura C4](#s6) · [Modelos de IA Híbridos](#s7) · [Contratos de API](#s10) · [Changelog](#s25-3)
+[Inicio Rápido](#s0-2) · [Arquitectura C4](#s6) · [Modelos de IA Híbridos](#s7) · [Contratos de API](#s10) · [Changelog](#s25-3)
 
 </div>
 
 > [!NOTE]
-> **Estado:** MVP / Producción Académica (Tesis de Ingeniería) · **Versión actual:** `1.0.75` · **Última actualización:** `2026-11-29` · **Repositorio:** `JavicSoftCode-01/tesis_asistente`
+> **Estado:** MVP / Producción Académica (Tesis de Ingeniería) · **Versión actual:** `1.0.75` · **Última actualización:** `2026-11-29` · **Repositorio:** `tesis_asistente`
 
 ---
 
@@ -381,7 +381,7 @@ mindmap
 - **Incluye:**
   - Aplicación móvil Android (`com.tesis.asistente`) con componentes nativos en Kotlin (`HardwareControlsPlugin`, `NativeGoogleAuthPlugin`, `InertialFallForegroundService`, `LocalVisionEngine`, `YoloOnnxEngine`, `SpanishVisionDictionary`).
   - Backend RESTful con Fastify, validación con Zod, autenticación real PostgreSQL + Argon2id + JWT + Google ID Token, y persistencia en PostgreSQL (`24` tablas en 3FN).
-  - Despacho real de alertas SOS exclusivo por **Correo Electrónico (SMTP / Nodemailer)** desde la cuenta del sistema (`javicsoftcode@gmail.com`) con geocodificación inversa OpenStreetMap Nominatim.
+  - Despacho real de alertas SOS exclusivo por **Correo Electrónico (SMTP / Nodemailer)** desde la cuenta SMTP configurada en `backend/.env` con geocodificación inversa OpenStreetMap Nominatim.
   - Panel Administrativo Full-Stack (`/admin/*`) conectado a PostgreSQL vía `adminApi.ts` y `/api/admin/*`, con guardia `soloAdmin` (`ADMIN` en BD + fallback `admin123@gmail.com` en `esAdmin.ts`), `ComentarioForm.tsx` (`POST /api/comentarios`), telemetría de sesiones (`POST /api/actividad/*`) y registro de errores (`POST /api/logs`).
   - Distribución y auto-actualización obligatoria de APK vía túnel global HTTPS (`--protocol http2 --edge-ip-version 4`) o red local (`build-apk.mjs` + `/api/app/latest-version`).
 - **Excluye (Fuera del alcance de producción actual):**
@@ -561,7 +561,7 @@ Pobladas automáticamente mediante `backend/prisma/seed.ts` sobre el esquema Pos
 <a id="s3-4"></a>
 ### 3.4 Procesamiento transaccional y flujo de negocio
 
-- **Despacho SOS (`SosService.dispatch` en `sos.service.ts` / `sos.routes.ts`):** `POST /api/sos/dispatch` admite JWT o respaldo por `correo_usuario` + `contactos_respaldo` para garantizar despacho en emergencias aunque expire el token. Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), ejecuta envío real exclusivo por **Correo Electrónico (SMTP Nodemailer)** desde la cuenta del sistema (`javicsoftcode@gmail.com`) con geocodificación inversa **OpenStreetMap Nominatim** (calle/sector, cantón/ciudad, provincia, país), hora Ecuador y enlace Google Maps; WhatsApp y SMS permanecen como trazas `NO_IMPLEMENTADO_PROD`.
+- **Despacho SOS (`SosService.dispatch` en `sos.service.ts` / `sos.routes.ts`):** `POST /api/sos/dispatch` admite JWT o respaldo por `correo_usuario` + `contactos_respaldo` para garantizar despacho en emergencias aunque expire el token. Registra la alerta con coordenadas GPS (`latitud`, `longitud`, `precision_gps_m`) y telemetría inercial (`pico_aceleracion_g`, `pico_giroscopio_rad_s`), ejecuta envío real exclusivo por **Correo Electrónico (SMTP Nodemailer)** desde la cuenta SMTP configurada en `backend/.env` con geocodificación inversa **OpenStreetMap Nominatim** (calle/sector, cantón/ciudad, provincia, país), hora Ecuador y enlace Google Maps; WhatsApp y SMS permanecen como trazas `NO_IMPLEMENTADO_PROD`.
 - **Cancelación SOS (`SosService.cancel` en `sos.routes.ts`):** Protegido con `app.authenticate`. Verifica propiedad de la alerta (anti-BOLA) y calcula $\Delta t = t_{\text{actual}} - t_{\text{creación}}$. Si $\Delta t \le 10000\text{ ms}$, cambia el estado a `CANCELADA`; si $\Delta t > 10000\text{ ms}$, rechaza con `409 Conflict` (`CANCEL_WINDOW_EXPIRED`).
 - **Contactos de emergencia (`ContactsService`):** Sincronizados con PostgreSQL (`GET/POST/PUT/DELETE /api/contacts`). En `RegisterStep2EmergencyScreen.tsx`, las vías de alerta muestran **Correo electrónico** (`Disponible`), mientras **WhatsApp** y **SMS** muestran `Futura actualización`. En `ContactsCrudScreen.tsx`, los botones de editar y eliminar incorporan `aria-label`, `title` y `<span className="sr-only">` con el nombre del contacto (`Editar ...` / `Eliminar ...`) para compatibilidad con **Google Voice Access**. En la navegación global, se removió el botón flotante tipo píldora `SOS` en `AppLayout.tsx`, manteniendo la tarjeta principal en `HomeScreen.tsx`.
 
@@ -573,7 +573,7 @@ Pobladas automáticamente mediante `backend/prisma/seed.ts` sobre el esquema Pos
   - **OCR local:** Google ML Kit Text Recognition (`com.google.mlkit:text-recognition:16.0.1`).
   - **Descripción de objetos local:** `YoloOnnxEngine.kt` (`com.microsoft.onnxruntime:onnxruntime-android:1.20.0`) ejecutando **`yolov8l_seg.onnx`** (`87.87 MB`, 80 clases COCO + máscaras `160x160`) y **`yolov8m_oiv7.onnx`** (`50.12 MB`, 601 clases Open Images V7), fusionados por IoU y completitud de objeto junto con `SpanishVisionDictionary.kt`; con respaldo de Google ML Kit (`object-detection:17.0.2`, `image-labeling:17.0.9` e `image-labeling-custom:17.0.3` con `efficientnet_lite2.tflite` de `6.83 MB`).
 - **Túnel global (`backend/scripts/start-tunnel.mjs`):** Cloudflare Quick Tunnel configurado con `--protocol http2 --edge-ip-version 4` (ya no usa QUIC por defecto en Windows) con reintentos y fallback SSH a `localhost.run`; la URL activa se escribe en `backend/public/updates/active-tunnel-url.txt`.
-- **Nodemailer SMTP + Nominatim (`mailer.service.ts`):** Despacho de alertas de emergencia por correo desde `javicsoftcode@gmail.com` con geocodificación inversa OpenStreetMap Nominatim (timeout `2500 ms`), y modo de simulación seguro cuando no se configuran credenciales SMTP externas.
+- **Nodemailer SMTP + Nominatim (`mailer.service.ts`):** Despacho de alertas de emergencia por correo desde la cuenta SMTP configurada en `backend/.env` con geocodificación inversa OpenStreetMap Nominatim (timeout `2500 ms`), y modo de simulación seguro cuando no se configuran credenciales SMTP externas.
 
 <a id="s3-6"></a>
 ### 3.6 Trazabilidad, auditoría y notificaciones
@@ -1169,7 +1169,7 @@ Esta sección especifica las reglas declarativas del dominio, los algoritmos mat
 | **BR-01** | Solicitud de borrado de usuario o contacto | Prohibido ejecutar borrado físico (`DELETE`) sobre las tablas `usuarios` y `contactos_emergencia`. | Ejecuta `UPDATE` asignando `activo = false` y `eliminado_en = NOW()`. | Si el registro no pertenece al usuario autenticado, devuelve `404 Not Found`. | `RF-03`, `RF-09` |
 | **BR-02** | Creación o edición de contacto de emergencia | Un mismo usuario no puede registrar dos contactos activos con el mismo número de teléfono. | Verifica unicidad sobre `(id_usuario, telefono, activo = true, eliminado_en = null)`. | Devuelve `409 Conflict` con diagnóstico descriptivo. | `RF-09` |
 | **BR-03** | Intento de cancelación de alerta SOS | Una alerta SOS solo puede cancelarse dentro de los primeros **10 segundos** ($\le 10000\text{ ms}$) posteriores a su creación. | Calcula `elapsedMs = Date.now() - alerta.fecha_creacion.getTime()`. Si $\le 10000$, actualiza a `CANCELADA`. | Si `elapsedMs > 10000`, rechaza con `409 Conflict` (`CANCEL_WINDOW_EXPIRED`). | `RF-10`, `RF-11` |
-| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por canal `CORREO` (`Disponible` vía SMTP Nodemailer desde `javicsoftcode@gmail.com` + Nominatim) y mantiene `WHATSAPP` y `SMS` como `Futura actualización` (trazas `NO_IMPLEMENTADO_PROD`). | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
+| **BR-04** | Selección de canales de alerta SOS | Solo los canales con `implementado_produccion = true` en `canales_notificacion` ejecutan despacho externo real. | Despacha correo por canal `CORREO` (`Disponible` vía SMTP Nodemailer (`SMTP_FROM`) + Nominatim) y mantiene `WHATSAPP` y `SMS` como `Futura actualización` (trazas `NO_IMPLEMENTADO_PROD`). | Si ningún contacto tiene correo válido, registra intento fallido en bitácora. | `RF-11` |
 | **BR-05** | Navegación entre Paso 1 y Paso 2 de registro | El retroceso desde Contacto de Emergencia (Paso 2) hacia Datos Personales (Paso 1) y el avance posterior deben conservar todos los campos previamente llenados. | Sincroniza instantáneamente los estados en `asistente_step1_data` y `asistente_step2_data` (`localStorage`). | Se limpia únicamente tras completar el registro con éxito (`201 Created`). | `RF-01` |
 | **BR-06** | Coexistencia de voz con Android TalkBack | Las pestañas y botones de navegación no deben emitir voz propia al recibir foco o cambiar entre *Leer texto* y *Describir objeto*. | Emite únicamente retroalimentación háptica (`50 ms`); la voz propia se reserva para `Toast`, validaciones `onBlur` y lectura de resultados de cámara. | — | `RF-12` |
 | **BR-07** | Bloqueo de login manual en cuentas creadas con Google | Si una cuenta tiene `google_sub` y `password_hash = null`, no debe validarse por contraseña local. | Rechaza con `HTTP 401` y `code: 'GOOGLE_ACCOUNT_NO_PASSWORD'` indicando presionar «Continuar con Google». | `401 Unauthorized` (`GOOGLE_ACCOUNT_NO_PASSWORD`). | `RF-02` |
@@ -2026,7 +2026,7 @@ En concordancia con los principios de la **Ley Orgánica de Protección de Datos
 <a id="s16-8"></a>
 ### 16.8 Divulgación responsable
 
-Cualquier hallazgo de seguridad o vulnerabilidad debe reportarse de forma privada a través del repositorio oficial en GitHub (`https://github.com/JavicSoftCode-01/tesis_asistente/issues`) antes de su divulgación pública.
+Cualquier hallazgo de seguridad o vulnerabilidad debe reportarse de forma privada a través de los *Issues* del repositorio oficial del proyecto (`tesis_asistente`) antes de su divulgación pública.
 
 [↑ Volver al índice](#toc)
 
@@ -2132,7 +2132,7 @@ Crea el archivo `backend/.env` basándote en la siguiente especificación verifi
 | `SMTP_PORT` | No | `587` | Puerto del servidor SMTP. | No |
 | `SMTP_USER` | No | `<TU_USUARIO_SMTP>` | Usuario de autenticación SMTP (si está vacío, opera en modo simulado seguro). | **Sí** |
 | `SMTP_PASS` | No | `<TU_PASSWORD_SMTP>` | Contraseña de aplicación SMTP. | **Sí** |
-| `SMTP_FROM` | No | `alerta-sos@asistente-vision.local` (prod: `javicsoftcode@gmail.com`) | Dirección remitente de las alertas SOS. | No |
+| `SMTP_FROM` | No | `alerta-sos@asistente-vision.local` (o cuenta SMTP configurada en producción) | Dirección remitente de las alertas SOS. | No |
 | `GEMINI_API_KEY` | Sí (Modo Cloud) | `<TU_GEMINI_API_KEY>` | Clave de API de Google AI Studio enviada por cabecera `x-goog-api-key`. | **Sí** |
 | `GEMINI_MODEL` | No | `gemini-3.1-flash-lite` | Modelo multimodal primario para OCR, descripción de objetos y guía peatonal. | No |
 | `GEMINI_FALLBACK_MODELS` | No | `gemini-3.5-flash-lite,gemma-4-26b-a4b-it,gemma-4-31b-it` | Cadena ordenada de 3 modelos de respaldo de alta cuota en la nube. | No |
@@ -2373,7 +2373,7 @@ El desarrollo sigue una metodología **Iterativa e Incremental guiada por Especi
 <a id="s23-2"></a>
 ### 23.2 Gobernanza y roles
 
-- **Investigador y Desarrollador Principal:** Responsable del levantamiento de requerimientos de accesibilidad, arquitectura full-stack/móvil, pruebas en dispositivo físico y documentación de tesis (`JavicSoftCode-01`).
+- **Investigador y Desarrollador Principal:** Responsable del levantamiento de requerimientos de accesibilidad, arquitectura full-stack/móvil, pruebas en dispositivo físico y documentación de tesis (Equipo de Tesis — UNEMI).
 
 <a id="s23-3"></a>
 ### 23.3 Ramas y revisión de código
@@ -2398,7 +2398,7 @@ gitGraph
     commit id: "v1.0.67: Tutorial Inicio + Voz Continua Cancelar + Voice Access sr-only"
     commit id: "v1.0.75: Caídas 95% Apple Watch (2 Patrones) + Endpoints Túnel/LAN"
 ```
-*Leyenda: Historial de evolución de versiones sincronizado desde la rama activa `javicsoftcode` hacia todas las ramas del proyecto.*
+*Leyenda: Historial de evolución de versiones sincronizado en las ramas principales del proyecto.*
 
 <a id="s23-4"></a>
 ### 23.4 Definition of Done (DoD)
@@ -2470,7 +2470,7 @@ Esta sección reúne las soluciones verificadas a los problemas técnicos más c
 <a id="s24-3"></a>
 ### 24.3 Cómo reportar un problema
 
-Abre un *Issue* en `https://github.com/JavicSoftCode-01/tesis_asistente/issues` adjuntando:
+Abre un *Issue* en el repositorio oficial del proyecto (`tesis_asistente`) adjuntando:
 1. Versión del APK instalada (visible en `version.json`, p. ej. `1.0.75`).
 2. Modelo del teléfono y versión de Android.
 3. Si el fallo ocurrió con internet activo (Modo Cloud) o sin internet (Modo IA Local).
@@ -2488,7 +2488,7 @@ Esta sección define las normas de contribución, la convención de commits, el 
 <a id="s25-1"></a>
 ### 25.1 Guía de contribución
 
-1. Crea una rama descriptiva a partir de la rama activa (`javicsoftcode` / `master`) con `git checkout -b feat/nueva-mejora` o `fix/correccion`.
+1. Crea una rama descriptiva a partir de la rama principal (`master`) con `git checkout -b feat/nueva-mejora` o `fix/correccion`.
 2. Ejecuta las pruebas de backend (`cd backend && npm test`) y frontend (`cd frontend && npm test -- --run`) verificando que el $100\%$ pase.
 3. Si modificaste código del frontend o plugins nativos Android, ejecuta `cd frontend && npm run build:apk` para validar la compilación completa del APK.
 
@@ -2531,7 +2531,7 @@ El proyecto utiliza **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `tes
 #### `[1.0.51]` — 2026-11-18
 - **Added:** Detección de caídas 24/7 en `InertialFallForegroundService.kt` e `InertialFallDetector.ts` con **3 patrones biomecánicos** (caída libre `<0.55G` + impacto `>=2.25G`; choque directo `>=2.65G` + inclinación `>=25°`; sacudida/giro repetido `>=3` picos `>=2.20G` o `>=4.0 rad/s` en `1.4 s`), fallback angular sin giroscopio hardware y pausa tolerante a pulso en mano (`850 ms`, `linearG < 0.45G`).
 - **Added:** Alarma nativa en segundo plano (`STREAM_ALARM` al 90% + pitido `ToneGenerator` + TTS sin solapamiento vía `UtteranceProgressListener` diciendo `"¡Ayuda, me caí! Presiona dos veces subir volumen."`), detención con **2x Subir Volumen** dentro y fuera de la app (`MediaSession` + `VolumeProvider` + `AudioTrack` silencioso), `FullScreenIntent` sobre pantalla bloqueada y despacho HTTP autónomo tras `10 s`.
-- **Added:** Despacho SOS real exclusivo por **Correo Electrónico (SMTP Nodemailer)** desde `javicsoftcode@gmail.com` (`mailer.service.ts`) con geocodificación inversa **OpenStreetMap Nominatim**, coordenadas reales, precisión GPS, hora Ecuador y enlace Google Maps; `POST /api/sos/dispatch` admite JWT o respaldo (`correo_usuario` + `contactos_respaldo`), mientras `POST /api/sos/cancel` mantiene `app.authenticate`.
+- **Added:** Despacho SOS real exclusivo por **Correo Electrónico (SMTP Nodemailer)** desde la cuenta SMTP configurada (`mailer.service.ts`) con geocodificación inversa **OpenStreetMap Nominatim**, coordenadas reales, precisión GPS, hora Ecuador y enlace Google Maps; `POST /api/sos/dispatch` admite JWT o respaldo (`correo_usuario` + `contactos_respaldo`), mientras `POST /api/sos/cancel` mantiene `app.authenticate`.
 - **Added:** En `SendingAlertScreen.tsx`, secuencia sin eco acústico (habla aviso con micrófono apagado → pitido `880 Hz` + vibración `140 ms` → enciende micrófono + `10 s` reales) con botón rojo central ampliado (`w-72 h-72`); en `HardwareControlsPlugin.requestStartupPermissions`, solicitud de permisos `POST_NOTIFICATIONS`, `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, GPS activo, `SYSTEM_ALERT_WINDOW` y exención de batería.
 
 #### `[1.0.50]` — 2026-11-18
@@ -2594,7 +2594,7 @@ Este proyecto se distribuye bajo la licencia **ISC** (según consta en [`backend
 <a id="s26-2"></a>
 ### 26.2 Autores y agradecimientos
 
-- **Autor / Investigador:** Desarrollador principal del repositorio `JavicSoftCode-01/tesis_asistente` (Universidad Estatal de Milagro — UNEMI).
+- **Autor / Investigador:** Equipo de Investigación del proyecto `tesis_asistente` (Universidad Estatal de Milagro — UNEMI).
 - **Tecnologías de terceros agradecidas:** Equipos de Google AI (Gemini & ML Kit), Fastify, Prisma ORM, React y Capacitor.
 
 <a id="s26-3"></a>
@@ -2612,7 +2612,7 @@ authors:
 version: "1.0.75"
 date-released: "2026-11-29"
 license: "ISC"
-repository-code: "https://github.com/JavicSoftCode-01/tesis_asistente"
+repository-code: "tesis_asistente"
 ```
 
 [↑ Volver al índice](#toc)
