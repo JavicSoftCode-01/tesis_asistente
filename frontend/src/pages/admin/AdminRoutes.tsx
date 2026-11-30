@@ -1,15 +1,31 @@
 /** Rutas y guardas por rol del Panel Administrativo (CU02, CU17). */
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { esAdmin } from './esAdmin';
-import { AdminLayout } from './AdminLayout';
-import { ResumenScreen } from './ResumenScreen';
-import { AuditoriaScreen } from './AuditoriaScreen';
-import { ComentariosScreen } from './ComentariosScreen';
-import { ErroresScreen } from './ErroresScreen';
-import { ErrorDetalleScreen } from './ErrorDetalleScreen';
-import { CuentaScreen } from './CuentaScreen';
+
+// El panel solo lo abre el administrador: se carga aparte (chunk propio) para que no pese en
+// el arranque de la app de los usuarios. Dentro del APK los archivos son locales: carga inmediata.
+const AdminLayout = lazy(() => import('./AdminLayout').then((m) => ({ default: m.AdminLayout })));
+const ResumenScreen = lazy(() => import('./ResumenScreen').then((m) => ({ default: m.ResumenScreen })));
+const AuditoriaScreen = lazy(() =>
+  import('./AuditoriaScreen').then((m) => ({ default: m.AuditoriaScreen }))
+);
+const ComentariosScreen = lazy(() =>
+  import('./ComentariosScreen').then((m) => ({ default: m.ComentariosScreen }))
+);
+const ErroresScreen = lazy(() => import('./ErroresScreen').then((m) => ({ default: m.ErroresScreen })));
+const ErrorDetalleScreen = lazy(() =>
+  import('./ErrorDetalleScreen').then((m) => ({ default: m.ErrorDetalleScreen }))
+);
+const CuentaScreen = lazy(() => import('./CuentaScreen').then((m) => ({ default: m.CuentaScreen })));
+
+/** Mientras se carga una pantalla del panel. */
+const CargandoPanel: React.FC = () => (
+  <p role="status" className="p-6 text-sm font-semibold text-[#586B7B]">
+    Cargando panel…
+  </p>
+);
 
 /** Solo el administrador; un usuario normal vuelve a /inicio. */
 export const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -31,7 +47,9 @@ export const rutasAdmin = (
     path="/admin"
     element={
       <AdminRoute>
-        <AdminLayout />
+        <Suspense fallback={<CargandoPanel />}>
+          <AdminLayout />
+        </Suspense>
       </AdminRoute>
     }
   >

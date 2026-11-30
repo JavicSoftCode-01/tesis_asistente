@@ -3,7 +3,7 @@
  * Móvil: barra de navegación inferior de 5 pestañas (sin botón SOS).
  * PC (≥1024 px): barra superior con pestañas segmentadas y datos de sesión.
  */
-import React from 'react';
+import React, { Suspense } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Activity, Bug, LayoutGrid, LogOut, MessageSquare, User } from 'lucide-react';
 import './admin.css';
@@ -166,7 +166,16 @@ export const AdminLayout: React.FC = () => {
       <AdminProvider>
         <NavSuperior onSalir={salir} correo={userEmail} nombre={userName} />
         <main className="mx-auto max-w-md px-4 pb-28 pt-6 lg:max-w-7xl lg:px-8 lg:pb-12 lg:pt-8">
-          <Outlet context={{ salir }} />
+          {/* Las pantallas del panel se cargan aparte; la navegación queda visible mientras tanto */}
+          <Suspense
+            fallback={
+              <p role="status" className="text-sm font-semibold text-[#586B7B]">
+                Cargando…
+              </p>
+            }
+          >
+            <Outlet context={{ salir }} />
+          </Suspense>
         </main>
         <NavInferior />
       </AdminProvider>

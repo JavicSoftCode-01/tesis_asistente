@@ -8,8 +8,8 @@ android {
         applicationId "com.tesis.asistente"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10075
-        versionName "1.0.75"
+        versionCode 10078
+        versionName "1.0.78"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -33,12 +33,8 @@ android {
     }
 }
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
-
+// Sin repositorio flatDir: no hay librerías .aar locales en libs/ (si algún día se agregan,
+// declararlas con implementation files('libs/archivo.aar')).
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.3.20"

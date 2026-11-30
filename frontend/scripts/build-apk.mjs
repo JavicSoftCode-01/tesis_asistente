@@ -14,10 +14,18 @@ const backendUpdatesDir = path.resolve(rootDir, 'backend', 'public', 'updates');
 
 // 0. Detectar IP LAN local y URL activa del túnel ANTES de compilar Vite
 function detectLanIp() {
+  // Permite forzar la IP (p. ej. si hay adaptadores virtuales): $env:LAN_IP='192.168.x.x'
+  if (process.env.LAN_IP) return process.env.LAN_IP;
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
     for (const net of nets[name] || []) {
-      if (net.family === 'IPv4' && !net.internal && !net.address.startsWith('172.')) {
+      if (
+        net.family === 'IPv4' &&
+        !net.internal &&
+        !net.address.startsWith('172.') && // Docker / WSL / Hyper-V
+        !net.address.startsWith('169.254.') && // sin DHCP (APIPA)
+        !net.address.startsWith('192.168.56.') // VirtualBox Host-Only
+      ) {
         return net.address;
       }
     }
