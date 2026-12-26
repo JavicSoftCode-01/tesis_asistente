@@ -263,19 +263,28 @@ Esta sección ofrece una síntesis inmediata del propósito del proyecto, su fic
 Ejecuta los siguientes comandos desde la raíz del repositorio para poner en marcha el backend, activar el túnel global HTTPS y levantar el frontend web o compilar el APK móvil:
 
 ```bash
-# 1. Configurar base de datos y levantar servidor API Fastify (puerto 3000)
-cd backend && npm install && npx prisma migrate dev && npm run prisma:seed && npm run dev
+# 0. Crear la base de datos en PostgreSQL (solo la primera vez)
+psql -U postgres -c "CREATE DATABASE tesis_asistente;"
 
-# 2. En otra terminal: Iniciar Túnel Global HTTPS (Cloudflare Quick Tunnel; fallback automático a localhost.run)
+# 1. Configurar entorno, aplicar migraciones existentes y levantar servidor API Fastify (puerto 3000)
+cd backend && npm install && cp .env.example .env
+npx prisma migrate deploy && npm run prisma:seed && npm run dev
+# (Usa `npx prisma migrate dev` solo al crear nuevas migraciones de esquema)
+
+# 2. En otra terminal: Iniciar Túnel Global HTTPS (requiere backend/cloudflared.exe; fallback SSH a localhost.run)
 cd backend && npm run tunnel
 
 # 3. En otra terminal: Iniciar Frontend para pruebas en navegador Web (puerto 5173)
 cd frontend && npm install && npm run dev
 
 # 4. En otra terminal: Compilar nueva versión del APK Android y publicarla por OTA
-#    (si el túnel cambió de subdominio, actualizar antes FALLBACK_GLOBAL_URL en frontend/src/config/api.ts)
+#    (si el túnel cambió de subdominio, actualizar antes FALLBACK_GLOBAL_URL en frontend/src/config/api.ts;
+#    build-apk.mjs inyecta backend/public/updates/active-tunnel-url.txt si existe y usa android-tools/)
 cd frontend && npm run build:apk
 ```
+
+> [!NOTE]
+> El repositorio versiona ~145 MB (`144.82 MB`) de modelos IA embebidos en `frontend/android/app/src/main/assets/models/` (`yolov8l_seg.onnx`, `yolov8m_oiv7.onnx`, `efficientnet_lite2.tflite`). Ver detalles de configuración inicial (`backend/cloudflared.exe`, `android-tools/`, `local.properties`) en la [Sección 18](#s18).
 
 > [!IMPORTANT]
 > Los *Quick Tunnels* de Cloudflare generan un subdominio nuevo en cada reinicio (URL activa en `backend/public/updates/active-tunnel-url.txt`). Como los testers usan el APK fuera de la red Wi-Fi local, cada cambio de URL exige actualizar `FALLBACK_GLOBAL_URL` y recompilar el APK. El backend (`tsx watch`) recarga solo ante cambios de código y **no** requiere reinicio.
@@ -2137,26 +2146,41 @@ Crea el archivo `backend/.env` basándote en la siguiente especificación verifi
 | `GEMINI_MODEL` | No | `gemini-3.1-flash-lite` | Modelo multimodal primario para OCR, descripción de objetos y guía peatonal. | No |
 | `GEMINI_FALLBACK_MODELS` | No | `gemini-3.5-flash-lite,gemma-4-26b-a4b-it,gemma-4-31b-it` | Cadena ordenada de 3 modelos de respaldo de alta cuota en la nube. | No |
 | `LOCAL_VISION_MODEL_DIR` | No | `src/modules/vision/models` | Carpeta local donde reside `model-manifest.json` (`mlkit-dual-bundled-v2` está embebido en el APK y configurado en `version.json`/`api.ts`). | No |
+| `LOG_DIR` | No | `logs` | Directorio de archivos diarios de log del backend (`backend-AAAA-MM-DD.log`, retención `14` días; leído en [`backend/src/config/logs.ts`](backend/src/config/logs.ts)). | No |
+| `ADMIN_DEFAULT_PASSWORD` | No | `""` (fallback dev en seed) | Contraseña inicial para `admin123@gmail.com` usada por `npm run prisma:seed` ([`backend/prisma/seed.ts`](backend/prisma/seed.ts)). Si queda vacía, usa la clave por defecto de desarrollo definida en `seed.ts`. Cambiar en producción. | **Sí** |
 
 <a id="s18-3"></a>
 ### 18.3 Puesta en marcha local y acceso global
+
+#### Paso previo — Crear la base de datos PostgreSQL
+En una instalación limpia, crea la base de datos antes de migrar:
+```sql
+CREATE DATABASE tesis_asistente;
+```
+O desde terminal (`psql` en `PATH` o ruta completa de PostgreSQL en Windows):
+```bash
+psql -U postgres -h localhost -c "CREATE DATABASE tesis_asistente;"
+```
 
 #### Terminal 1 — Servidor Backend API (Fastify + PostgreSQL)
 ```bash
 cd backend
 npm install
-npx prisma migrate dev --name init
+# Copia backend/.env.example a backend/.env y completa DATABASE_URL, JWT_SECRET, SMTP_* y GEMINI_API_KEY
+npx prisma migrate deploy
 npm run prisma:seed
 npm run dev
 ```
+*Nota: las migraciones iniciales (`20261115001256_init`, `20261117040710_panel_admin`) ya están versionadas en `backend/prisma/migrations/`. Usa `npx prisma migrate deploy` en clones nuevos y `npx prisma migrate dev` únicamente cuando modifiques `schema.prisma` y necesites generar una nueva migración.*
 
 #### Terminal 2 — Túnel Global HTTPS (Cloudflare Tunnel)
 Permite que teléfonos en cualquier red externa (datos móviles 4G/5G o Wi-Fi ajeno) se conecten al backend y consuman la cascada cloud y actualizaciones OTA sin bloqueos (`--protocol http2 --edge-ip-version 4` para evitar problemas con QUIC en Windows):
+- **Requisito (`backend/cloudflared.exe`):** el binario de Cloudflare (~55 MB) está excluido en `.gitignore`. En un equipo nuevo, descarga `cloudflared-windows-amd64.exe` desde los *releases* oficiales de Cloudflare y colócalo como `backend/cloudflared.exe` (o en la raíz del proyecto). Si el archivo no existe, `scripts/start-tunnel.mjs` omite Cloudflare y levanta automáticamente el respaldo SSH vía `localhost.run` (requiere `ssh` en `PATH`).
 ```bash
 cd backend
 npm run tunnel
 ```
-*Genera una URL global segura (ej. `https://xxxx.trycloudflare.com`) y la guarda automáticamente en `backend/public/updates/active-tunnel-url.txt`.*
+*Genera una URL global segura (ej. `https://xxxx.trycloudflare.com`) y la guarda automáticamente en `backend/public/updates/active-tunnel-url.txt`. Si la URL cambia respecto a la compilada en el APK, actualiza `FALLBACK_GLOBAL_URL` en `frontend/src/config/api.ts` (o vuelve a ejecutar `npm run build:apk`, que la inyecta desde `active-tunnel-url.txt`).*
 
 #### Terminal 3 — Frontend en Navegador Web
 ```bash
@@ -2174,6 +2198,21 @@ npm run dev
 <a id="s18-5"></a>
 ### 18.5 Despliegue a producción y compilación APK
 
+> [!NOTE]
+> **Pesos de modelos versionados en Git (~145 MB):** al clonar el repositorio se descargan `~144.82 MB` de activos IA offline en `frontend/android/app/src/main/assets/models/`:
+> - `yolov8l_seg.onnx` (`87.87 MB`)
+> - `yolov8m_oiv7.onnx` (`50.12 MB`)
+> - `efficientnet_lite2.tflite` (`6.83 MB`)
+>
+> **Preparación del SDK Android en un equipo nuevo (archivos ignorados por Git):**
+> 1. **`android-tools/` (en la raíz del repo):** carpeta portable excluida en `.gitignore` que contiene el JDK 21 (`android-tools/jdk-21.0.6+7`) y el Android SDK (`platform-tools`, `platforms;android-36`, `build-tools`).
+> 2. **`frontend/android/local.properties`:** excluido en `.gitignore`; debe crearse con la ruta absoluta a tu Android SDK (en Windows escapar barras invertidas):
+>    ```properties
+>    sdk.dir=C:\\ruta\\a\\tesis_asistente\\android-tools
+>    ```
+> 3. **Rutas fijas en `frontend/scripts/build-apk.mjs`:** el script define `JAVA_HOME` como `<raiz>/android-tools/jdk-21.0.6+7` y `ANDROID_HOME` como `<raiz>/android-tools` (además usa `;` como separador de `PATH`, propio de Windows). Si instalaste JDK 21 o Android SDK en otra ubicación (o en macOS/Linux), ajusta `javaHome`, `androidHome` y el separador `path.delimiter` en `frontend/scripts/build-apk.mjs` antes de compilar.
+> 4. **URL de túnel (`FALLBACK_GLOBAL_URL`):** `build-apk.mjs` lee `backend/public/updates/active-tunnel-url.txt` y sobreescribe `FALLBACK_GLOBAL_URL` y `FALLBACK_LAN_URL` en `frontend/src/config/api.ts` antes de compilar Vite; para despliegues con dominio fijo, actualiza `FALLBACK_GLOBAL_URL` manualmente o define `VITE_API_URL`.
+
 Para compilar e incrementar automáticamente la versión del APK (`v1.0.30+`):
 
 ```bash
@@ -2182,12 +2221,13 @@ npm run build:apk
 ```
 
 Este comando:
-1. Incrementa el parche semántico en `frontend/package.json` y `src/version.ts`.
-2. Sincroniza `frontend/android/app/build.gradle` (`versionCode 10075` y `versionName "1.0.75"`).
-3. Compila el bundle web con Vite (`npm run build`) y sincroniza Capacitor (`npx cap sync android`).
-4. Ejecuta Gradle con **OpenJDK 21** local (`gradlew.bat assembleDebug`, `compileSdk 36` / `targetSdk 36`).
-5. Enlaza la URL activa del túnel Cloudflare HTTPS en `backend/public/updates/version.json`.
-6. Deposita el archivo `AsistenteVisual.apk` en la carpeta pública del backend para descarga OTA inmediata.
+1. Actualiza `FALLBACK_GLOBAL_URL` y `FALLBACK_LAN_URL` en `frontend/src/config/api.ts` (desde `active-tunnel-url.txt` e IP LAN detectada).
+2. Incrementa el parche semántico en `frontend/package.json` y `src/version.ts`.
+3. Sincroniza `frontend/android/app/build.gradle` (`versionCode 10075` y `versionName "1.0.75"`).
+4. Compila el bundle web con Vite (`npm run build`) y sincroniza Capacitor (`npx cap sync android`).
+5. Ejecuta Gradle con **OpenJDK 21** local (`gradlew.bat assembleDebug`, `compileSdk 36` / `targetSdk 36`) usando `android-tools/`.
+6. Enlaza la URL activa del túnel Cloudflare HTTPS en `backend/public/updates/version.json`.
+7. Deposita el archivo `AsistenteVisual.apk` en la carpeta pública del backend para descarga OTA inmediata.
 
 <a id="s18-6"></a>
 ### 18.6 Verificación post-despliegue y rollback
