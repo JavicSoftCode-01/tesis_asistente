@@ -47,6 +47,11 @@
     "prisma": "^6.4.1",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.7"
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.3",
+    "effect": "^3.22.6",
+    "minimatch": "^11.0.27"
   }
 }
