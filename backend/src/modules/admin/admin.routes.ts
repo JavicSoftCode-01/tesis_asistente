@@ -44,14 +44,14 @@ export const adminRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   /** Valida y ejecuta; traduce errores con statusCode a la respuesta JSON del proyecto. */
   const manejar =
     <Q, P>(
-      esquemas: { query?: ZodType<Q, any, any>; params?: ZodType<P, any, any> },
+      esquemas: { query?: ZodType<Q, any>; params?: ZodType<P, any> },
       fn: (args: { query: Q; params: P; request: FastifyRequest }) => Promise<unknown>
     ) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
       const q = esquemas.query ? esquemas.query.safeParse(request.query ?? {}) : { success: true as const, data: undefined as Q };
       const p = esquemas.params ? esquemas.params.safeParse(request.params ?? {}) : { success: true as const, data: undefined as P };
       if (!q.success || !p.success) {
-        const errores = [...(!q.success ? q.error.errors : []), ...(!p.success ? p.error.errors : [])];
+        const errores = [...(!q.success ? q.error.issues : []), ...(!p.success ? p.error.issues : [])];
         return reply.status(400).send({
           statusCode: 400,
           error: 'Bad Request',

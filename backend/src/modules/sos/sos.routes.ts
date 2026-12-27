@@ -20,7 +20,7 @@ export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación de alerta SOS fallida',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 
@@ -46,7 +46,7 @@ export const sosRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         statusCode: 400,
         error: 'Bad Request',
         message: 'Parámetros de cancelación inválidos',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 

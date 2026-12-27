@@ -32,8 +32,8 @@ export const comentariosRoutes: FastifyPluginAsync = async (app: FastifyInstance
       return reply.status(400).send({
         statusCode: 400,
         error: 'Bad Request',
-        message: r.error.errors[0]?.message ?? 'Comentario inválido',
-        diagnostics: r.error.errors.map((e) => e.message),
+        message: r.error.issues[0]?.message ?? 'Comentario inválido',
+        diagnostics: r.error.issues.map((e) => e.message),
       });
     }
     const c = await prisma.comentario.create({

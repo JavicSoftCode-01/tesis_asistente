@@ -2,7 +2,6 @@ import cors from '@fastify/cors';
 import fastifyJwt from '@fastify/jwt';
 import fastifyStatic from '@fastify/static';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import Fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { env } from './config/env.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -16,9 +15,6 @@ import { registrosRoutes } from './modules/registros/registros.routes.js';
 import { registrar } from './modules/registros/registro.service.js';
 import { streamLogs } from './config/logs.js';
 import fs from 'fs';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // Polyfill seguro BigInt toJSON para serialización Fastify
 if (typeof BigInt !== 'undefined' && !(BigInt.prototype as any).toJSON) {

@@ -39,7 +39,7 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación de imagen OCR fallida',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 
@@ -72,7 +72,7 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación de descripción visual fallida',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 
@@ -104,7 +104,7 @@ export const visionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación de imagen para navegación fallida',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 

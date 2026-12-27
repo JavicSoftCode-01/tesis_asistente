@@ -35,7 +35,7 @@ export const contactsRoutes: FastifyPluginAsync = async (app: FastifyInstance) =
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación de contacto fallida',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 
@@ -69,7 +69,7 @@ export const contactsRoutes: FastifyPluginAsync = async (app: FastifyInstance) =
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación de actualización fallida',
-        diagnostics: bodyResult.error.errors.map((e) => e.message),
+        diagnostics: bodyResult.error.issues.map((e) => e.message),
       });
     }
 

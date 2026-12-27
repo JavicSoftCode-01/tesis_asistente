@@ -21,7 +21,7 @@ export const actividadRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   // POST /api/actividad/sesion/inicio
   app.post('/sesion/inicio', async (request, reply) => {
     const r = inicioSesionSchema.safeParse(request.body ?? {});
-    if (!r.success) return invalido(reply, r.error.errors);
+    if (!r.success) return invalido(reply, r.error.issues);
     const sesion = await servicio.iniciarSesion(BigInt(request.user.id_usuario), r.data.dispositivo);
     return reply.status(201).send({ statusCode: 201, ...sesion });
   });
@@ -29,7 +29,7 @@ export const actividadRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   // POST /api/actividad/sesion/fin
   app.post('/sesion/fin', async (request, reply) => {
     const r = finSesionSchema.safeParse(request.body ?? {});
-    if (!r.success) return invalido(reply, r.error.errors);
+    if (!r.success) return invalido(reply, r.error.issues);
     const res = await servicio.cerrarSesion(BigInt(request.user.id_usuario), r.data.id_sesion_app);
     return reply.send({ statusCode: 200, ...res });
   });
@@ -37,7 +37,7 @@ export const actividadRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   // POST /api/actividad/evento
   app.post('/evento', async (request, reply) => {
     const r = eventoSchema.safeParse(request.body);
-    if (!r.success) return invalido(reply, r.error.errors);
+    if (!r.success) return invalido(reply, r.error.issues);
     await servicio.registrarEvento(BigInt(request.user.id_usuario), r.data);
     return reply.status(201).send({ statusCode: 201, registrado: true });
   });

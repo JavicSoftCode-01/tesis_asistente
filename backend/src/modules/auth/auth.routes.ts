@@ -14,7 +14,7 @@ export const authRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         statusCode: 400,
         error: 'Bad Request',
         message: 'Validación diagnóstica fallida',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 
@@ -45,7 +45,7 @@ export const authRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
         statusCode: 400,
         error: 'Bad Request',
         message: 'Parámetros de inicio de sesión inválidos',
-        diagnostics: parseResult.error.errors.map((e) => e.message),
+        diagnostics: parseResult.error.issues.map((e) => e.message),
       });
     }
 
